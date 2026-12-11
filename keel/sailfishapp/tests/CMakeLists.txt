@@ -40,3 +40,14 @@ target_include_directories(tst_keyboardlink PRIVATE ../src)
 target_link_libraries(tst_keyboardlink PRIVATE Qt6::Gui Qt6::DBus Qt6::Test)
 add_test(NAME keel_keyboardlink COMMAND tst_keyboardlink)
 set_tests_properties(keel_keyboardlink PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
+
+# Keel's platform theme reports the colour scheme the app asks for.
+if(TARGET keel-theme)
+    qt_add_executable(tst_keeltheme tst_keeltheme.cpp)
+    target_link_libraries(tst_keeltheme PRIVATE Qt6::Gui Qt6::Test)
+    add_dependencies(tst_keeltheme keel-theme)
+    add_test(NAME keel_theme COMMAND tst_keeltheme)
+    set_tests_properties(keel_theme PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORMTHEME=keel;QT_PLUGIN_PATH=${CMAKE_BINARY_DIR}/plugins"
+        TIMEOUT 30)
+endif()
