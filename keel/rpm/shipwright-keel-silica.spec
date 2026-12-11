@@ -19,7 +19,7 @@
 
 Name:       shipwright-keel-silica
 Version:    0.1.0
-Release:    36.1
+Release:    36.2
 Summary:    Sailfish.Silica compatibility module for Qt6 apps (Keel)
 # Clean-room QML and C++ are Shipwright's; most QML files are Silica's own
 # BSD-3-Clause QML (Jolla Ltd), ported to Qt 6: keel/silica/PROVENANCE.md
@@ -169,6 +169,14 @@ systemctl-user try-restart 'booster-keel@*.service' >/dev/null 2>&1 || :
 %license LICENSES/MIT.txt
 
 %changelog
+* Fri Dec 11 2026 apt-get-update <spam@neptune.one> - 0.1.0-36.2
+- Page stack swipes follow the page's orientation.
+- A pulley drag that may not open the menu no longer opens it.
+- Closing the keyboard takes the text field's focus, so the next tap opens the keyboard again.
+- Closing the app's card ends the app.
+- A tap on an open ComboBox closes its menu, and a menu near the foot of the page scrolls into sight.
+- Plain text items use the ambience's font.
+- Qt's colour scheme follows the ambience (light or dark).
 * Tue Oct 20 2026 Shipwright - 0.1.0-36
 - Keel apps start a little faster and Keel takes less room: its Silica components are about half the size, without the names of their internals and without a second, uncompiled copy of their interface.
 * Sun Oct 18 2026 Shipwright - 0.1.0-35
