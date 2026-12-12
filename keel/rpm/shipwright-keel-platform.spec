@@ -18,7 +18,7 @@
 
 Name:       shipwright-keel-platform
 Version:    0.1.0
-Release:    22.1
+Release:    22.2
 Summary:    Sailfish platform QML modules for Qt6 apps (Keel)
 # Clean-room code is Shipwright's; sailfish-secrets, nemo-qml-plugin-accounts,
 # nemo-qml-plugin-thumbnailer, libmce-qt and sailfish-components-accounts
@@ -454,6 +454,8 @@ install -D -m 0644 keel/platform/policy/sailjail/KeelPolicy.permission \
 %{_libdir}/pkgconfig/accounts-qt6.pc
 
 %changelog
+* Sat Dec 12 2026 apt-get-update <spam@neptune.one> - 0.1.0-22.2
+- The Sailfish.Policy plugin and apps using the policy headers link with a Qt built for protected visibility.
 * Fri Dec 11 2026 apt-get-update <spam@neptune.one> - 0.1.0-22.1
 - The content picker lists Downloads and File system, as Sailfish's own does.
 * Tue Oct 20 2026 Shipwright - 0.1.0-22
