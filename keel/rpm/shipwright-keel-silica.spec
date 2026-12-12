@@ -19,7 +19,7 @@
 
 Name:       shipwright-keel-silica
 Version:    0.1.0
-Release:    36.3
+Release:    36.4
 Summary:    Sailfish.Silica compatibility module for Qt6 apps (Keel)
 # Clean-room QML and C++ are Shipwright's; most QML files are Silica's own
 # BSD-3-Clause QML (Jolla Ltd), ported to Qt 6: keel/silica/PROVENANCE.md
@@ -169,6 +169,8 @@ systemctl-user try-restart 'booster-keel@*.service' >/dev/null 2>&1 || :
 %license LICENSES/MIT.txt
 
 %changelog
+* Sat Dec 12 2026 apt-get-update <spam@neptune.one> - 0.1.0-36.4
+- An app that quits by itself (SIGTERM, a timer) no longer restarts the home screen.
 * Sat Dec 12 2026 apt-get-update <spam@neptune.one> - 0.1.0-36.3
 - An app no longer crashes when it closes (the palette asked a closing QML engine for its ambience).
 * Fri Dec 11 2026 apt-get-update <spam@neptune.one> - 0.1.0-36.2
