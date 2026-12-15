@@ -12,7 +12,7 @@
 
 Name:       shipwright-keel-nemo-compat
 Version:    0.1.0
-Release:    8
+Release:    8.1
 Summary:    Nemo QML plugins (DBus, Notifications, KeepAlive, Configuration) for Qt6 (Keel)
 # Upstream sources keep their licences (keel/nemo-compat/PROVENANCE.md):
 # nemo-qml-plugin-dbus plugin, nemo-keepalive, libngf-qt, libresourceqt,
@@ -138,6 +138,8 @@ install -D -m 0644 keel/nemo-compat/PROVENANCE.md %{buildroot}%{_datadir}/doc/%{
 %{_libdir}/qt6/qml/Nemo/Configuration
 
 %changelog
+* Sat Dec 12 2026 apt-get-update <spam@neptune.one> - 0.1.0-8.1
+- The fork's own release, so Reef's nemo-compat 0.1.0-8 (a different build) does not stand in for it.
 * Mon Oct 12 2026 Shipwright - 0.1.0-8
 - Keel's Nemo.Configuration says that it provides Chum's nemo-qml-plugin-configuration-qt6 (it is the same plugin), so installing a Chum app that needs Chum's no longer asks to remove Keel's, and the other way round.
 
