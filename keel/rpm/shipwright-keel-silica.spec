@@ -19,7 +19,7 @@
 
 Name:       shipwright-keel-silica
 Version:    0.1.0
-Release:    36.4
+Release:    36.5
 Summary:    Sailfish.Silica compatibility module for Qt6 apps (Keel)
 # Clean-room QML and C++ are Shipwright's; most QML files are Silica's own
 # BSD-3-Clause QML (Jolla Ltd), ported to Qt 6: keel/silica/PROVENANCE.md
@@ -87,6 +87,12 @@ Requires:       dconf
 # Qt 6 app that needs Chum's; with either accepted, a phone that has Chum's
 # keeps it.
 Requires:       (shipwright-keel-nemo-compat-configuration or nemo-qml-plugin-configuration-qt6)
+# Keel.Actions 1.0 (ADR-0018) ships here, not in its own subpackage: the old
+# shipwright-keel-actions required this package at its exact version, so an
+# installed copy held every Silica update back. This one replaces it, and
+# apps that require it (Reef, Shoal) take it from here.
+Provides:       shipwright-keel-actions = %{version}-%{release}
+Obsoletes:      shipwright-keel-actions < %{version}-%{release}
 Suggests:       shipwright-keel-shell
 # SilicaWebView shows web content through Sailfish.WebView, made at run time.
 Suggests:       shipwright-keel-platform-webview
@@ -100,24 +106,6 @@ extension module, plus Sailfish.Share 1.0 (ShareAction opens the system
 share dialog, or copies to the clipboard without it; ShareProvider receives
 shares). Installed into Qt6's QML import path; the system Qt5
 Silica is not touched.
-
-%package -n shipwright-keel-actions
-Summary:    Keel Actions: typed app actions for Pilot and MCP clients
-License:    MIT
-Requires:   qt6-qtbase >= 6.8
-Requires:   qt6-qtdeclarative >= 6.8
-# Qt 6.8 only, as the main package (compiled QML); also held by the exact
-# dependency on it below.
-Requires:   qt6-qtdeclarative < 6.9
-# Owns the Keel QML directory this module sits in.
-Requires:   %{name} = %{version}-%{release}
-
-%description -n shipwright-keel-actions
-The Keel.Actions 1.0 QML module (ADR-0018): KeelAction, KeelParam,
-KeelResult, KeelEntity, KeelContext and KeelShortcut, with the runtime
-that validates calls against the app's generated actions.json and serves
-them on D-Bus (org.shipwright.Keel.Actions), so that keel-mcp can offer
-the app's actions, entities, context and shortcuts to MCP clients.
 
 %prep
 %setup -q -n %{name}-%{version}
@@ -159,16 +147,13 @@ systemctl-user try-restart 'booster-keel@*.service' >/dev/null 2>&1 || :
 %{_libdir}/qt6/qml/Sailfish/Silica
 %{_libdir}/qt6/qml/Sailfish/Share
 %{_libdir}/qt6/qml/Keel
-%exclude %{_libdir}/qt6/qml/Keel/Actions
 %dir %{_libdir}/qt6/qml/Sailfish
 %license LICENSES/BSD-3-Clause.txt LICENSES/MIT.txt
 %{_datadir}/doc/%{name}
 
-%files -n shipwright-keel-actions
-%{_libdir}/qt6/qml/Keel/Actions
-%license LICENSES/MIT.txt
-
 %changelog
+* Tue Dec 15 2026 apt-get-update <spam@neptune.one> - 0.1.0-36.5
+- Keel Actions is now part of this package and replaces shipwright-keel-actions, which held every Silica update back.
 * Sat Dec 12 2026 apt-get-update <spam@neptune.one> - 0.1.0-36.4
 - An app that quits by itself (SIGTERM, a timer) no longer restarts the home screen.
 * Sat Dec 12 2026 apt-get-update <spam@neptune.one> - 0.1.0-36.3
