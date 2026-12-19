@@ -114,6 +114,18 @@ void KeelPulleyMenuLogic::monitorFlick()
     if (!towards)
         return;
     const qreal distance = qAbs(m_pullDown ? y - inactive : inactive - y);
+    // The menu rests at the flickable's own bound when it does not overshoot:
+    // the flick then stops there by itself, with the flickable's deceleration,
+    // and a tap still stops it. An animation in its place ran too fast and let
+    // a tap through to the item below.
+    const int boundsBehavior = m_flickable->property("boundsBehavior").toInt();
+    const qreal originY = m_flickable->property("originY").toReal();
+    const qreal bound = m_pullDown
+        ? originY - m_flickable->property("topMargin").toReal()
+        : originY + m_flickable->property("contentHeight").toReal()
+              + m_flickable->property("bottomMargin").toReal() - m_flickable->height();
+    if (!(boundsBehavior & 2) && qAbs(bound - inactive) < 1)
+        return;
     const qreal travel = v * v / (2 * decel);
     if (travel > distance && distance > 0) {
         // Time to cover `distance` while decelerating from |v|.
