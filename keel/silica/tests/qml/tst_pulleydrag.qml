@@ -4,7 +4,7 @@
 // PulleyMenuLogic's drag rules, as Silica's C++ has them: a drag that began
 // away from the top, or went from it into the content, never opens the
 // menu; a page that fits stays still under it; a page at its top stays
-// there when its header grows.
+// there when its header grows, and when a push-up menu's content fills in.
 import QtQuick 2.6
 import QtTest 1.0
 import Sailfish.Silica 1.0
@@ -48,6 +48,22 @@ Item {
             PullDownMenu {
                 id: listMenu
                 MenuItem { text: "Item" }
+            }
+        }
+    }
+
+    Component {
+        id: growing
+        SilicaFlickable {
+            width: root.width / 3
+            height: root.height
+            contentHeight: col.height
+            property alias rows: rep.model
+            PushUpMenu { MenuItem { text: "Item" } }
+            Column {
+                id: col
+                width: parent.width
+                Repeater { id: rep; model: 0; Label { text: "row " + index; height: Theme.itemSizeSmall } }
             }
         }
     }
@@ -107,6 +123,15 @@ Item {
             tryCompare(list, "moving", false)
             list.headerHeight = 200
             tryCompare(list, "contentY", listMenu._inactivePosition)
+        }
+
+        function test_pushup_content_filling_in_keeps_the_top() {
+            var f = createTemporaryObject(growing, root)
+            tryCompare(f, "contentY", f.originY)
+            f.rows = 60
+            tryVerify(function() { return f.contentHeight > f.height * 2 })
+            wait(50)
+            compare(f.contentY, f.originY, "the page opens at its top, not at the push-up menu")
         }
 
         function test_drag_from_top_still_opens() {
