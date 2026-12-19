@@ -19,7 +19,7 @@
 
 Name:       shipwright-keel-silica
 Version:    0.1.0
-Release:    36.7
+Release:    36.8
 Summary:    Sailfish.Silica compatibility module for Qt6 apps (Keel)
 # Clean-room QML and C++ are Shipwright's; most QML files are Silica's own
 # BSD-3-Clause QML (Jolla Ltd), ported to Qt 6: keel/silica/PROVENANCE.md
@@ -152,6 +152,10 @@ systemctl-user try-restart 'booster-keel@*.service' >/dev/null 2>&1 || :
 %{_datadir}/doc/%{name}
 
 %changelog
+* Sat Dec 19 2026 apt-get-update <spam@neptune.one> - 0.1.0-36.8
+- A page with a push-up menu opens at its top, not at the end of its list.
+- A flick towards a closed pulley menu slows down as the flick itself, and a tap stops it without opening the item under the finger.
+- A pulley menu let go in a flick opens all the way.
 * Fri Dec 18 2026 apt-get-update <spam@neptune.one> - 0.1.0-36.7
 - A swipe on the last page that turns round towards no page no longer slides it off and leaves the page below drawn.
 * Fri Dec 18 2026 apt-get-update <spam@neptune.one> - 0.1.0-36.6
