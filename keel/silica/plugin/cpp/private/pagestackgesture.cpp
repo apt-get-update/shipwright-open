@@ -28,6 +28,7 @@ void KeelPageStackGestureArea::setBackNavigation(bool b)
         return;
     m_back = b;
     emit backNavigationChanged();
+    emit differencesChanged(); // the distances depend on it
 }
 
 void KeelPageStackGestureArea::setForwardNavigation(bool f)
@@ -36,6 +37,7 @@ void KeelPageStackGestureArea::setForwardNavigation(bool f)
         return;
     m_forward = f;
     emit forwardNavigationChanged();
+    emit differencesChanged();
 }
 
 void KeelPageStackGestureArea::setNavigationStyle(int style)
