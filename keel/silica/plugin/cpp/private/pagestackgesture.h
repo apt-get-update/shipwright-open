@@ -58,10 +58,15 @@ public:
     int navigationStyle() const { return m_style; }
     void setNavigationStyle(int style);
     bool horizontalNavigationStyle() const { return m_style == 0; }
-    qreal leftDifference() const { return qMax<qreal>(0, m_delta.x()); }
-    qreal rightDifference() const { return qMax<qreal>(0, -m_delta.x()); }
-    qreal upDifference() const { return qMax<qreal>(0, m_delta.y()); }
-    qreal downDifference() const { return qMax<qreal>(0, -m_delta.y()); }
+    // Only the directions the page can go: a drag that turns round past its
+    // start, towards a direction the page cannot navigate (the last page has
+    // no forward), does not move the page that way (it stays at 0). Ungated,
+    // the last page slid off, nothing navigated on release and the page below
+    // stayed drawn beside it.
+    qreal leftDifference() const { return m_back ? qMax<qreal>(0, m_delta.x()) : 0; }
+    qreal rightDifference() const { return m_forward ? qMax<qreal>(0, -m_delta.x()) : 0; }
+    qreal upDifference() const { return m_back ? qMax<qreal>(0, m_delta.y()) : 0; }
+    qreal downDifference() const { return m_forward ? qMax<qreal>(0, -m_delta.y()) : 0; }
 
     // "Sailfish.Contacts.ContactCardPage" -> the file in the QML import path.
     Q_INVOKABLE QUrl resolveImportPage(const QString &source) const;
