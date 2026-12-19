@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: MIT
 //
 // TextEditor: enum holder for TextField/TextArea `backgroundStyle`
-// (BackgroundStyle: NoBackground, UnderlineBackground, FilledBackground;
-// names from Silica's BSD private/TextBase.qml). Numeric values are Keel's.
+// (BackgroundStyle: UnderlineBackground = 0, FilledBackground = 1,
+// NoBackground = 2; names from Silica's BSD private/TextBase.qml, numeric
+// values Silica's).
 import QtQml
 
 QtObject {
-    enum BackgroundStyle { NoBackground, UnderlineBackground, FilledBackground }
+    enum BackgroundStyle { UnderlineBackground, FilledBackground, NoBackground }
 }
