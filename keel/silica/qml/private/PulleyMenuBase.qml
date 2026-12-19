@@ -759,7 +759,12 @@ SilicaMouseArea {
             }
         }
         // Modified by Shipwright for Qt 6: Connections handler as a function
-        function onMovementStarted(): void { _stopAnimations() } // Modified by Shipwright for Qt 6: typed
+        // Modified by Keel: Qt 6 starts a movement again after a release flick; a drag or an
+        // idle menu stops the animations, _interceptFlick's running flick animation goes on.
+        function onMovementStarted(): void { // Modified by Shipwright for Qt 6: typed
+            if (pulleyBase.flickable.dragging || !flickAnimation.running)
+                pulleyBase._stopAnimations()
+        }
         // Modified by Shipwright for Qt 6: Connections handler as a function
         function onFlickStarted(): void { _interceptFlick() } // Modified by Shipwright for Qt 6: typed
         // Modified by Shipwright for Qt 6: Connections handler as a function
