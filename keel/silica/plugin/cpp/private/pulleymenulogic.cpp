@@ -6,8 +6,10 @@
 #include "pulleymenulogic.h"
 #include "keeltheme.h"
 
+#include <QGuiApplication>
 #include <QMouseEvent>
 #include <QQuickWindow>
+#include <QStyleHints>
 #include <QTouchEvent>
 #include <QtMath>
 
@@ -251,7 +253,8 @@ void KeelBounceEffect::track(const QPointF &scenePos)
     const qreal past = edge < 0 ? local.y() - m_edgeY : m_edgeY - local.y();
     if (past < 0)
         m_edgeY = local.y();
-    setDifference(qMax<qreal>(0.0, past));
+    // As in Silica, the first start drag distance past the bound does not count.
+    setDifference(qMax<qreal>(0.0, past - QGuiApplication::styleHints()->startDragDistance()));
 }
 
 bool KeelBounceEffect::eventFilter(QObject *watched, QEvent *event)
