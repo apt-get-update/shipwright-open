@@ -15,7 +15,7 @@ class KeelClipboard : public QObject
     Q_OBJECT
     QML_NAMED_ELEMENT(Clipboard)
     QML_SINGLETON
-    Q_PROPERTY(bool hasText READ hasText NOTIFY textChanged)
+    Q_PROPERTY(bool hasText READ hasText NOTIFY hasTextChanged)
     Q_PROPERTY(QString text READ text WRITE setText NOTIFY textChanged)
 
 public:
@@ -27,6 +27,7 @@ public:
 
 signals:
     void textChanged();
+    void hasTextChanged();
 };
 
 #endif // KEEL_CLIPBOARD_H

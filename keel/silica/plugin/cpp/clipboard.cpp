@@ -9,8 +9,10 @@
 KeelClipboard::KeelClipboard(QObject *parent)
     : QObject(parent)
 {
-    if (QClipboard *cb = QGuiApplication::clipboard())
+    if (QClipboard *cb = QGuiApplication::clipboard()) {
         connect(cb, &QClipboard::dataChanged, this, &KeelClipboard::textChanged);
+        connect(cb, &QClipboard::dataChanged, this, &KeelClipboard::hasTextChanged);
+    }
 }
 
 bool KeelClipboard::hasText() const
@@ -32,4 +34,5 @@ void KeelClipboard::setText(const QString &text)
     cb->setText(text);
     // Some platforms (offscreen, minimal) do not emit dataChanged.
     emit textChanged();
+    emit hasTextChanged();
 }
