@@ -71,6 +71,17 @@ TestCase {
         verify(Theme.fontFamily.length > 0 && Theme.fontFamilyHeading.length > 0)
     }
 
+    // Silica's scaled sizes: the base times pixelRatio, rounded to an even
+    // number (unrounded at ratio 1).
+    function evenScale(v) {
+        var r = Theme.pixelRatio
+        return r === 1 ? v : 2 * Math.round(v * r / 2)
+    }
+
+    function test_line_width() {
+        compare(Theme._lineWidth, evenScale(2))
+    }
+
     function test_dp() {
         compare(Theme.dp(10), 10 * Theme.pixelRatio)
     }

@@ -210,7 +210,7 @@ public:
     int startDragDistance() const { return jsRound(20 * m_pixelRatio); }
     int minimumPressHighlightTime() const { return 64; }
     qreal pageStackIndicatorWidth() const { return jsRound(36 * m_pixelRatio); }
-    qreal lineWidth() const { return measured() ? 4 : qMax(1, jsRound(m_pixelRatio)); }
+    qreal lineWidth() const { return evenScaled(2); }
 
     qreal opacityFaint() const { return 0.2; }
     qreal opacityLow() const { return 0.4; }
@@ -319,6 +319,9 @@ signals:
 private:
     // JavaScript's Math.round for the values Theme.qml computed with it.
     static int jsRound(qreal v) { return static_cast<int>(std::floor(v + 0.5)); }
+    // Silica's scaled sizes: v times pixelRatio rounded to an even number,
+    // unrounded at ratio 1.
+    qreal evenScaled(qreal v) const { return m_pixelRatio == 1.0 ? v : 2 * std::round(v * m_pixelRatio / 2); }
     static QColor toColor(const QVariant &color);
     bool measured() const { return m_pixelRatio == 1.5; }
     // An unset colour (QML's undefined or null) as transparent, as before.
