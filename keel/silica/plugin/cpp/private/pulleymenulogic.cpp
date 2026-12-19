@@ -167,11 +167,9 @@ void KeelPulleyMenuLogic::monitorFlick()
         return;
     const qreal travel = v * v / (2 * decel);
     if (travel > distance && distance > 0) {
-        // Time to cover `distance` while decelerating from |v|.
-        const qreal speed = qAbs(v);
-        const qreal disc = qMax<qreal>(0.0, speed * speed - 2 * decel * distance);
-        const qreal t = (speed - qSqrt(disc)) / decel;
-        emit animateFlick(qMax<qreal>(0.05, t), inactive);
+        // As in Silica: the time to come to rest over `distance` at the
+        // flickable's deceleration (the OutQuad animation's own profile).
+        emit animateFlick(qSqrt(2 * distance / decel), inactive);
     }
 }
 
