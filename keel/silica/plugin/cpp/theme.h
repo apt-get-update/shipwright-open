@@ -154,13 +154,14 @@ public:
     QString fontFamily() const { return m_fontFamily; }
     QString fontFamilyHeading() const { return m_fontFamilyHeading; }
     qreal fontScale() const { return 1.0; }
-    int fontSizeTinyBase() const { return jsRound(20 * m_pixelRatio); }
-    int fontSizeExtraSmallBase() const { return jsRound(24 * m_pixelRatio); }
-    int fontSizeSmallBase() const { return jsRound(28 * m_pixelRatio); }
-    int fontSizeMediumBase() const { return jsRound(32 * m_pixelRatio); }
-    int fontSizeLargeBase() const { return jsRound(40 * m_pixelRatio); }
-    int fontSizeExtraLargeBase() const { return measured() ? 76 : jsRound(50 * m_pixelRatio); }
-    int fontSizeHugeBase() const { return jsRound(64 * m_pixelRatio); }
+    // Silica's: the base sizes scaled and rounded to even numbers.
+    int fontSizeTinyBase() const { return static_cast<int>(evenScaled(20)); }
+    int fontSizeExtraSmallBase() const { return static_cast<int>(evenScaled(24)); }
+    int fontSizeSmallBase() const { return static_cast<int>(evenScaled(28)); }
+    int fontSizeMediumBase() const { return static_cast<int>(evenScaled(32)); }
+    int fontSizeLargeBase() const { return static_cast<int>(evenScaled(40)); }
+    int fontSizeExtraLargeBase() const { return static_cast<int>(evenScaled(50)); }
+    int fontSizeHugeBase() const { return static_cast<int>(evenScaled(64)); }
     // At the person's text size (Settings > Display > Text size), as Silica:
     // Keel.Ambience scales the Base sizes (plugin/src/config.rs).
     int fontSizeTiny() const { return m_fontSizes[0]; }
@@ -179,7 +180,8 @@ public:
     qreal widthScale() const { return m_phoneScreen ? qMax(1.0, m_screenWidth / 540) : m_pixelRatio; }
     qreal horizontalPageMargin() const
     {
-        return m_phoneScreen ? qMax(paddingLarge(), static_cast<qreal>(jsRound(24 * widthScale()))) : 2 * paddingLarge();
+        // Silica's: 24 px per 540 px of screen width on phones, even.
+        return m_phoneScreen ? 2 * std::round(24 * m_screenWidth / 540 / 2) : 2 * paddingLarge();
     }
     qreal itemSizeExtraSmall() const { return measured() ? 106 : jsRound(70 * m_pixelRatio); }
     qreal itemSizeSmall() const { return jsRound(80 * m_pixelRatio); }
@@ -194,11 +196,27 @@ public:
     qreal iconSizeLarge() const { return jsRound(96 * m_pixelRatio); }
     qreal iconSizeExtraLarge() const { return jsRound(128 * m_pixelRatio); }
     qreal iconSizeLauncher() const { return measured() ? 128 : jsRound(86 * m_pixelRatio); }
-    qreal buttonWidthTiny() const { return jsRound(108 * widthScale()); }
-    qreal buttonWidthExtraSmall() const { return jsRound(170 * widthScale()); }
-    qreal buttonWidthSmall() const { return measured() ? 450 : jsRound(234 * widthScale()); }
-    qreal buttonWidthMedium() const { return measured() ? 530 : jsRound(292 * widthScale()); }
-    qreal buttonWidthLarge() const { return measured() ? 666 : jsRound(444 * widthScale()); }
+    // Silica's: Tiny is itemSizeExtraSmall; on phones Small and ExtraSmall
+    // share the width between the page margins in two and three (with
+    // paddingLarge between them), Medium and Large are Small plus padding,
+    // at least their defaults; elsewhere the defaults.
+    qreal buttonWidthTiny() const { return itemSizeExtraSmall(); }
+    qreal buttonWidthExtraSmall() const
+    {
+        return m_phoneScreen ? std::floor((buttonRoom() - 2 * paddingLarge()) / 3) : evenScaled(148);
+    }
+    qreal buttonWidthSmall() const
+    {
+        return m_phoneScreen ? std::floor((buttonRoom() - paddingLarge()) / 2) : evenScaled(234);
+    }
+    qreal buttonWidthMedium() const
+    {
+        return m_phoneScreen ? qMax(buttonWidthSmall() + 2 * paddingLarge(), evenScaled(292)) : evenScaled(292);
+    }
+    qreal buttonWidthLarge() const
+    {
+        return m_phoneScreen ? qMax(buttonWidthSmall() + 4 * paddingLarge(), evenScaled(444)) : evenScaled(444);
+    }
     QSize coverSizeLarge() const { return QSize(jsRound(234 * m_pixelRatio), jsRound(374 * m_pixelRatio)); }
     QSize coverSizeSmall() const { return QSize(jsRound(148 * m_pixelRatio), jsRound(237 * m_pixelRatio)); }
 
@@ -210,7 +228,7 @@ public:
     int startDragDistance() const { return jsRound(20 * m_pixelRatio); }
     int minimumPressHighlightTime() const { return 64; }
     qreal pageStackIndicatorWidth() const { return jsRound(36 * m_pixelRatio); }
-    qreal lineWidth() const { return measured() ? 4 : qMax(1, jsRound(m_pixelRatio)); }
+    qreal lineWidth() const { return evenScaled(2); }
 
     qreal opacityFaint() const { return 0.2; }
     qreal opacityLow() const { return 0.4; }
@@ -319,8 +337,13 @@ signals:
 private:
     // JavaScript's Math.round for the values Theme.qml computed with it.
     static int jsRound(qreal v) { return static_cast<int>(std::floor(v + 0.5)); }
+    // Silica's scaled sizes: v times pixelRatio rounded to an even number,
+    // unrounded at ratio 1.
+    qreal evenScaled(qreal v) const { return m_pixelRatio == 1.0 ? v : 2 * std::round(v * m_pixelRatio / 2); }
     static QColor toColor(const QVariant &color);
     bool measured() const { return m_pixelRatio == 1.5; }
+    // The screen width between the page margins.
+    qreal buttonRoom() const { return m_screenWidth - 2 * horizontalPageMargin(); }
     // An unset colour (QML's undefined or null) as transparent, as before.
     static QColor orTransparent(const QColor &c) { return c.isValid() ? c : QColor(Qt::transparent); }
     QColor fromColor(const char *method, const QColor &color, int scheme) const;

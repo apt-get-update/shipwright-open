@@ -39,9 +39,7 @@ TestCase {
         compare(Theme.paddingSmall, 6)
         compare(Theme.paddingMedium, 12)
         compare(Theme.paddingLarge, 24)
-        // Doubled on large screens; the offscreen test screen may count as one.
-        verify(Theme.horizontalPageMargin === Theme.paddingLarge
-               || Theme.horizontalPageMargin === 2 * Theme.paddingLarge)
+        // horizontalPageMargin: test_horizontal_page_margin.
         verify(Theme.itemSizeExtraSmall < Theme.itemSizeSmall)
         verify(Theme.itemSizeSmall < Theme.itemSizeMedium)
         verify(Theme.itemSizeMedium < Theme.itemSizeLarge)
@@ -69,6 +67,57 @@ TestCase {
         verify(Theme.opacityFaint < Theme.opacityLow && Theme.opacityLow < Theme.opacityHigh
                && Theme.opacityHigh < Theme.opacityOverlay)
         verify(Theme.fontFamily.length > 0 && Theme.fontFamilyHeading.length > 0)
+    }
+
+    // Silica's scaled sizes: the base times pixelRatio, rounded to an even
+    // number (unrounded at ratio 1).
+    function evenScale(v) {
+        var r = Theme.pixelRatio
+        return r === 1 ? v : 2 * Math.round(v * r / 2)
+    }
+
+    function test_line_width() {
+        compare(Theme._lineWidth, evenScale(2))
+    }
+
+    function test_font_size_bases() {
+        compare(Theme.fontSizeTinyBase, evenScale(20))
+        compare(Theme.fontSizeExtraSmallBase, evenScale(24))
+        compare(Theme.fontSizeSmallBase, evenScale(28))
+        compare(Theme.fontSizeMediumBase, evenScale(32))
+        compare(Theme.fontSizeLargeBase, evenScale(40))
+        compare(Theme.fontSizeExtraLargeBase, evenScale(50))
+        compare(Theme.fontSizeHugeBase, evenScale(64))
+    }
+
+    // On phones (Screen.sizeCategory under Large) 24 px per 540 px of screen
+    // width, even, with no floor; on larger screens twice paddingLarge.
+    function test_horizontal_page_margin() {
+        if (Silica.Screen.sizeCategory < Silica.Screen.Large)
+            compare(Theme.horizontalPageMargin, 2 * Math.round(24 * Silica.Screen.width / 540 / 2))
+        else
+            compare(Theme.horizontalPageMargin, 2 * Theme.paddingLarge)
+    }
+
+    // buttonWidthTiny is itemSizeExtraSmall. On phones the others follow the
+    // screen width less the page margins and padding (Medium and Large at
+    // least their scaled defaults); on larger screens the scaled defaults.
+    function test_button_widths() {
+        compare(Theme.buttonWidthTiny, Theme.itemSizeExtraSmall)
+        if (Silica.Screen.sizeCategory < Silica.Screen.Large) {
+            var room = Silica.Screen.width - 2 * Theme.horizontalPageMargin
+            var p = Theme.paddingLarge
+            var small = Math.floor((room - p) / 2)
+            compare(Theme.buttonWidthSmall, small)
+            compare(Theme.buttonWidthExtraSmall, Math.floor((room - 2 * p) / 3))
+            compare(Theme.buttonWidthMedium, Math.max(small + 2 * p, evenScale(292)))
+            compare(Theme.buttonWidthLarge, Math.max(small + 4 * p, evenScale(444)))
+        } else {
+            compare(Theme.buttonWidthExtraSmall, evenScale(148))
+            compare(Theme.buttonWidthSmall, evenScale(234))
+            compare(Theme.buttonWidthMedium, evenScale(292))
+            compare(Theme.buttonWidthLarge, evenScale(444))
+        }
     }
 
     function test_dp() {

@@ -78,6 +78,8 @@ TestCase {
         compare(S.Theme.fontSizeExtraSmall, 36)
         compare(S.Theme.fontSizeMedium, 48)
         compare(S.Theme.fontSizeExtraLarge, 76)
+        compare(S.Theme.buttonWidthTiny, 106)
+        compare(S.Theme.buttonWidthExtraSmall, 286)
         compare(S.Theme.buttonWidthSmall, 450)
         compare(S.Theme.buttonWidthMedium, 530)
         compare(S.Theme.buttonWidthLarge, 666)
