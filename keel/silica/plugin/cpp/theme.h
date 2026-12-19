@@ -195,11 +195,27 @@ public:
     qreal iconSizeLarge() const { return jsRound(96 * m_pixelRatio); }
     qreal iconSizeExtraLarge() const { return jsRound(128 * m_pixelRatio); }
     qreal iconSizeLauncher() const { return measured() ? 128 : jsRound(86 * m_pixelRatio); }
-    qreal buttonWidthTiny() const { return jsRound(108 * widthScale()); }
-    qreal buttonWidthExtraSmall() const { return jsRound(170 * widthScale()); }
-    qreal buttonWidthSmall() const { return measured() ? 450 : jsRound(234 * widthScale()); }
-    qreal buttonWidthMedium() const { return measured() ? 530 : jsRound(292 * widthScale()); }
-    qreal buttonWidthLarge() const { return measured() ? 666 : jsRound(444 * widthScale()); }
+    // Silica's: Tiny is itemSizeExtraSmall; on phones Small and ExtraSmall
+    // share the width between the page margins in two and three (with
+    // paddingLarge between them), Medium and Large are Small plus padding,
+    // at least their defaults; elsewhere the defaults.
+    qreal buttonWidthTiny() const { return itemSizeExtraSmall(); }
+    qreal buttonWidthExtraSmall() const
+    {
+        return m_phoneScreen ? std::floor((buttonRoom() - 2 * paddingLarge()) / 3) : evenScaled(148);
+    }
+    qreal buttonWidthSmall() const
+    {
+        return m_phoneScreen ? std::floor((buttonRoom() - paddingLarge()) / 2) : evenScaled(234);
+    }
+    qreal buttonWidthMedium() const
+    {
+        return m_phoneScreen ? qMax(buttonWidthSmall() + 2 * paddingLarge(), evenScaled(292)) : evenScaled(292);
+    }
+    qreal buttonWidthLarge() const
+    {
+        return m_phoneScreen ? qMax(buttonWidthSmall() + 4 * paddingLarge(), evenScaled(444)) : evenScaled(444);
+    }
     QSize coverSizeLarge() const { return QSize(jsRound(234 * m_pixelRatio), jsRound(374 * m_pixelRatio)); }
     QSize coverSizeSmall() const { return QSize(jsRound(148 * m_pixelRatio), jsRound(237 * m_pixelRatio)); }
 
@@ -325,6 +341,8 @@ private:
     qreal evenScaled(qreal v) const { return m_pixelRatio == 1.0 ? v : 2 * std::round(v * m_pixelRatio / 2); }
     static QColor toColor(const QVariant &color);
     bool measured() const { return m_pixelRatio == 1.5; }
+    // The screen width between the page margins.
+    qreal buttonRoom() const { return m_screenWidth - 2 * horizontalPageMargin(); }
     // An unset colour (QML's undefined or null) as transparent, as before.
     static QColor orTransparent(const QColor &c) { return c.isValid() ? c : QColor(Qt::transparent); }
     QColor fromColor(const char *method, const QColor &color, int scheme) const;

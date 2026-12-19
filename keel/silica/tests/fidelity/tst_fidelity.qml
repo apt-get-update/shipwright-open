@@ -60,7 +60,7 @@ Item {
             compare(Theme.horizontalPageMargin, 48)
             compare(Theme.itemSizeExtraSmall, 123)
             compare(Theme.itemSizeSmall, 140)
-            compare(Theme.buttonWidthSmall, 468)
+            compare(Theme.buttonWidthSmall, 471)    // (1080 - 2 x 48 - 42) / 2
             compare(Theme.fontFamily, "Sail Sans Pro Light")
             compare(Theme.fontFamilyHeading, "Sail Sans Pro Light")
         }

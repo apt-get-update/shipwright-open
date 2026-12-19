@@ -89,6 +89,27 @@ TestCase {
             compare(Theme.horizontalPageMargin, 2 * Theme.paddingLarge)
     }
 
+    // buttonWidthTiny is itemSizeExtraSmall. On phones the others follow the
+    // screen width less the page margins and padding (Medium and Large at
+    // least their scaled defaults); on larger screens the scaled defaults.
+    function test_button_widths() {
+        compare(Theme.buttonWidthTiny, Theme.itemSizeExtraSmall)
+        if (Silica.Screen.sizeCategory < Silica.Screen.Large) {
+            var room = Silica.Screen.width - 2 * Theme.horizontalPageMargin
+            var p = Theme.paddingLarge
+            var small = Math.floor((room - p) / 2)
+            compare(Theme.buttonWidthSmall, small)
+            compare(Theme.buttonWidthExtraSmall, Math.floor((room - 2 * p) / 3))
+            compare(Theme.buttonWidthMedium, Math.max(small + 2 * p, evenScale(292)))
+            compare(Theme.buttonWidthLarge, Math.max(small + 4 * p, evenScale(444)))
+        } else {
+            compare(Theme.buttonWidthExtraSmall, evenScale(148))
+            compare(Theme.buttonWidthSmall, evenScale(234))
+            compare(Theme.buttonWidthMedium, evenScale(292))
+            compare(Theme.buttonWidthLarge, evenScale(444))
+        }
+    }
+
     function test_dp() {
         compare(Theme.dp(10), 10 * Theme.pixelRatio)
     }
