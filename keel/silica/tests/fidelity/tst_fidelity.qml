@@ -51,8 +51,9 @@ Item {
             compare(KeelSilica.Screen.width, 1080)
             compare(KeelSilica.Screen.sizeCategory, KeelSilica.Screen.Medium)
             compare(Theme.pixelRatio, 1.75)
+            compare(Theme.fontSizeTiny, 36)
             compare(Theme.fontSizeExtraSmall, 42)
-            compare(Theme.fontSizeSmall, 49)
+            compare(Theme.fontSizeSmall, 50)    // 28 x 1.75 = 49, rounded to even
             compare(Theme.fontSizeMedium, 56)
             compare(Theme.fontSizeLarge, 70)
             compare(Theme.fontSizeExtraLarge, 88)

@@ -154,13 +154,14 @@ public:
     QString fontFamily() const { return m_fontFamily; }
     QString fontFamilyHeading() const { return m_fontFamilyHeading; }
     qreal fontScale() const { return 1.0; }
-    int fontSizeTinyBase() const { return jsRound(20 * m_pixelRatio); }
-    int fontSizeExtraSmallBase() const { return jsRound(24 * m_pixelRatio); }
-    int fontSizeSmallBase() const { return jsRound(28 * m_pixelRatio); }
-    int fontSizeMediumBase() const { return jsRound(32 * m_pixelRatio); }
-    int fontSizeLargeBase() const { return jsRound(40 * m_pixelRatio); }
-    int fontSizeExtraLargeBase() const { return measured() ? 76 : jsRound(50 * m_pixelRatio); }
-    int fontSizeHugeBase() const { return jsRound(64 * m_pixelRatio); }
+    // Silica's: the base sizes scaled and rounded to even numbers.
+    int fontSizeTinyBase() const { return static_cast<int>(evenScaled(20)); }
+    int fontSizeExtraSmallBase() const { return static_cast<int>(evenScaled(24)); }
+    int fontSizeSmallBase() const { return static_cast<int>(evenScaled(28)); }
+    int fontSizeMediumBase() const { return static_cast<int>(evenScaled(32)); }
+    int fontSizeLargeBase() const { return static_cast<int>(evenScaled(40)); }
+    int fontSizeExtraLargeBase() const { return static_cast<int>(evenScaled(50)); }
+    int fontSizeHugeBase() const { return static_cast<int>(evenScaled(64)); }
     // At the person's text size (Settings > Display > Text size), as Silica:
     // Keel.Ambience scales the Base sizes (plugin/src/config.rs).
     int fontSizeTiny() const { return m_fontSizes[0]; }

@@ -80,6 +80,16 @@ TestCase {
         compare(Theme._lineWidth, evenScale(2))
     }
 
+    function test_font_size_bases() {
+        compare(Theme.fontSizeTinyBase, evenScale(20))
+        compare(Theme.fontSizeExtraSmallBase, evenScale(24))
+        compare(Theme.fontSizeSmallBase, evenScale(28))
+        compare(Theme.fontSizeMediumBase, evenScale(32))
+        compare(Theme.fontSizeLargeBase, evenScale(40))
+        compare(Theme.fontSizeExtraLargeBase, evenScale(50))
+        compare(Theme.fontSizeHugeBase, evenScale(64))
+    }
+
     // On phones (Screen.sizeCategory under Large) 24 px per 540 px of screen
     // width, even, with no floor; on larger screens twice paddingLarge.
     function test_horizontal_page_margin() {
