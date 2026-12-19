@@ -18,13 +18,8 @@ void KeelProxyValidator::setValidator(QValidator *validator)
 {
     if (validator == m_validator)
         return;
-    if (m_validator)
-        disconnect(m_validator, nullptr, this, nullptr);
     m_validator = validator;
-    if (validator)
-        connect(validator, &QValidator::changed, this, &QValidator::changed);
     emit validatorChanged();
-    emit changed();
 }
 
 void KeelProxyValidator::setStrictValidation(bool strict)
@@ -33,7 +28,6 @@ void KeelProxyValidator::setStrictValidation(bool strict)
         return;
     m_strict = strict;
     emit strictValidationChanged();
-    emit changed();
 }
 
 QValidator::State KeelProxyValidator::validate(QString &input, int &pos) const
@@ -44,12 +38,6 @@ QValidator::State KeelProxyValidator::validate(QString &input, int &pos) const
     if (state == Invalid && !m_strict)
         return Intermediate;
     return state;
-}
-
-void KeelProxyValidator::fixup(QString &input) const
-{
-    if (m_validator)
-        m_validator->fixup(input);
 }
 
 // --- PreeditText -------------------------------------------------------------

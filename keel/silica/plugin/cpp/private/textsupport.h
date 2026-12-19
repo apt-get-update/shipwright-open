@@ -7,7 +7,8 @@
 // ProxyValidator: `validator`, `strictValidation`. Validates with
 //   `validator`; unless strictValidation, input the validator rejects is
 //   still accepted as intermediate, so it can be typed and is shown as an
-//   error (acceptableInput false) rather than refused.
+//   error (acceptableInput false) rather than refused. fixup() does nothing;
+//   neither setter emits changed().
 // PreeditText: a child of a TextInput/TextEdit; `text` is the editor's text
 //   with the input method's uncommitted pre-edit text at the cursor, and
 //   writing it sets the editor's text.
@@ -48,7 +49,6 @@ public:
     void setStrictValidation(bool strict);
 
     State validate(QString &input, int &pos) const override;
-    void fixup(QString &input) const override;
 
 signals:
     void validatorChanged();
