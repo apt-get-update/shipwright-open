@@ -752,7 +752,12 @@ PageStackBase {
 
         function setTarget(container: var, partner: var): void { // Modified by Shipwright for Qt 6: typed
             if (container.transitionPartner && container.transitionPartner != partner) {
+                // Modified by Keel: hide the partner it drops, as clearTarget does. A drag that
+                // turns round (towards the attached page, then back) left the attached page
+                // drawn where the first drag had put it, over the page below.
                 container.transitionPartner.transitionPartner = null
+                container.transitionPartner.hide()
+                container.transitionPartner.fixDragPosition = false
             }
             container.transitionPartner = partner
             partner.transitionPartner = container
