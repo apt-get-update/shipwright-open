@@ -91,7 +91,7 @@ protected:
 
 private:
     QPointF deltaTo(const QPointF &scenePos) const;
-    bool wantsDrag(const QPointF &delta) const;
+    bool wantsDrag(const QPointF &delta);
     void setDelta(const QPointF &delta);
     void finish(bool release);
 

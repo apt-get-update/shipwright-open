@@ -13,6 +13,7 @@
 #include <QQmlEngine>
 #include <QQuickWindow>
 #include <QStyleHints>
+#include <QtMath>
 
 KeelPageStackGestureArea::KeelPageStackGestureArea(QQuickItem *parent)
     : QQuickItem(parent)
@@ -77,18 +78,25 @@ QPointF KeelPageStackGestureArea::deltaTo(const QPointF &scenePos) const
     return frame->mapFromScene(scenePos) - frame->mapFromScene(m_pressScenePos);
 }
 
-bool KeelPageStackGestureArea::wantsDrag(const QPointF &delta) const
+// As in Silica: the swipe takes the pointer after 1.5 times the start drag
+// distance along the navigation axis; one that went that far across the axis
+// first leaves the whole press to the view below (a list scrolls).
+bool KeelPageStackGestureArea::wantsDrag(const QPointF &delta)
 {
-    const qreal threshold = keel::themeValue(this, "startDragDistance",
-                                             QGuiApplication::styleHints()->startDragDistance());
-    if (horizontalNavigationStyle()) {
-        if (qAbs(delta.x()) <= threshold || qAbs(delta.x()) <= qAbs(delta.y()))
-            return false;
-        return delta.x() > 0 ? m_back : m_forward;
-    }
-    if (qAbs(delta.y()) <= threshold || qAbs(delta.y()) <= qAbs(delta.x()))
+    const qreal threshold = qFloor(1.5 * keel::themeValue(this, "startDragDistance",
+                                                          QGuiApplication::styleHints()->startDragDistance()));
+    const bool horizontal = horizontalNavigationStyle();
+    const qreal along = horizontal ? delta.x() : delta.y();
+    const qreal across = horizontal ? delta.y() : delta.x();
+    if (qAbs(across) > qAbs(along) && qAbs(across) > threshold) {
+        m_tracking = false; // until the next press
         return false;
-    return delta.y() > 0 && m_back;
+    }
+    if (qAbs(along) <= threshold)
+        return false;
+    if (horizontal)
+        return along > 0 ? m_back : m_forward;
+    return along > 0 && m_back;
 }
 
 void KeelPageStackGestureArea::setDelta(const QPointF &delta)
