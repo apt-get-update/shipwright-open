@@ -179,7 +179,8 @@ public:
     qreal widthScale() const { return m_phoneScreen ? qMax(1.0, m_screenWidth / 540) : m_pixelRatio; }
     qreal horizontalPageMargin() const
     {
-        return m_phoneScreen ? qMax(paddingLarge(), static_cast<qreal>(jsRound(24 * widthScale()))) : 2 * paddingLarge();
+        // Silica's: 24 px per 540 px of screen width on phones, even.
+        return m_phoneScreen ? 2 * std::round(24 * m_screenWidth / 540 / 2) : 2 * paddingLarge();
     }
     qreal itemSizeExtraSmall() const { return measured() ? 106 : jsRound(70 * m_pixelRatio); }
     qreal itemSizeSmall() const { return jsRound(80 * m_pixelRatio); }

@@ -39,9 +39,7 @@ TestCase {
         compare(Theme.paddingSmall, 6)
         compare(Theme.paddingMedium, 12)
         compare(Theme.paddingLarge, 24)
-        // Doubled on large screens; the offscreen test screen may count as one.
-        verify(Theme.horizontalPageMargin === Theme.paddingLarge
-               || Theme.horizontalPageMargin === 2 * Theme.paddingLarge)
+        // horizontalPageMargin: test_horizontal_page_margin.
         verify(Theme.itemSizeExtraSmall < Theme.itemSizeSmall)
         verify(Theme.itemSizeSmall < Theme.itemSizeMedium)
         verify(Theme.itemSizeMedium < Theme.itemSizeLarge)
@@ -80,6 +78,15 @@ TestCase {
 
     function test_line_width() {
         compare(Theme._lineWidth, evenScale(2))
+    }
+
+    // On phones (Screen.sizeCategory under Large) 24 px per 540 px of screen
+    // width, even, with no floor; on larger screens twice paddingLarge.
+    function test_horizontal_page_margin() {
+        if (Silica.Screen.sizeCategory < Silica.Screen.Large)
+            compare(Theme.horizontalPageMargin, 2 * Math.round(24 * Silica.Screen.width / 540 / 2))
+        else
+            compare(Theme.horizontalPageMargin, 2 * Theme.paddingLarge)
     }
 
     function test_dp() {
