@@ -19,7 +19,7 @@
 
 Name:       shipwright-keel-silica
 Version:    0.1.0
-Release:    36.5
+Release:    36.7
 Summary:    Sailfish.Silica compatibility module for Qt6 apps (Keel)
 # Clean-room QML and C++ are Shipwright's; most QML files are Silica's own
 # BSD-3-Clause QML (Jolla Ltd), ported to Qt 6: keel/silica/PROVENANCE.md
@@ -152,6 +152,10 @@ systemctl-user try-restart 'booster-keel@*.service' >/dev/null 2>&1 || :
 %{_datadir}/doc/%{name}
 
 %changelog
+* Fri Dec 18 2026 apt-get-update <spam@neptune.one> - 0.1.0-36.7
+- A swipe on the last page that turns round towards no page no longer slides it off and leaves the page below drawn.
+* Fri Dec 18 2026 apt-get-update <spam@neptune.one> - 0.1.0-36.6
+- A swipe that turns round no longer leaves the attached page drawn over the page below.
 * Tue Dec 15 2026 apt-get-update <spam@neptune.one> - 0.1.0-36.5
 - Keel Actions is now part of this package and replaces shipwright-keel-actions, which held every Silica update back.
 * Sat Dec 12 2026 apt-get-update <spam@neptune.one> - 0.1.0-36.4
