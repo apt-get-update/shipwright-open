@@ -105,11 +105,12 @@ int KeelScreen::categoryForDiagonal(qreal inches)
 {
     if (inches <= 0)
         return Medium;
-    if (inches < 3.8)
+    // Silica's thresholds.
+    if (inches < 3.9)
         return Small;
-    if (inches < 7.0)
+    if (inches < 6.9)
         return Medium;
-    if (inches < 11.0)
+    if (inches < 10.5)
         return Large;
     return ExtraLarge;
 }

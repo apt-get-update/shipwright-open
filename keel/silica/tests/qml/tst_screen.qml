@@ -38,6 +38,17 @@ TestCase {
         compare(S.Screen.topLeftCorner.radius, 0)
     }
 
+    // Silica's thresholds on the panel diagonal: under 3.9", 6.9", 10.5"
+    // (an unknown size counts as a phone). Theme's phone metrics follow the
+    // same category.
+    function test_size_category_thresholds() {
+        var d = S.Screen.diagonalInches
+        var expected = d <= 0 ? S.Screen.Medium : d < 3.9 ? S.Screen.Small : d < 6.9 ? S.Screen.Medium
+                     : d < 10.5 ? S.Screen.Large : S.Screen.ExtraLarge
+        compare(S.Screen.sizeCategory, expected, "diagonal " + d)
+        compare(S.Theme._phoneScreen, S.Screen.sizeCategory < S.Screen.Large)
+    }
+
     function test_qualified() {
         compare(S.Screen.Large, 2)
         compare(S.Screen.sizeCategory, probe.category)

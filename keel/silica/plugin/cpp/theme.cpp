@@ -186,7 +186,7 @@ int KeelTheme::screenWidth(const QScreen *screen)
     return screen ? qMin(screen->size().width(), screen->size().height()) : 540;
 }
 
-// Screen.sizeCategory <= Screen.Medium (screen.cpp): a diagonal under 7",
+// Screen.sizeCategory <= Screen.Medium (screen.cpp): a diagonal under 6.9",
 // or unknown; KEEL_SCREEN_DIAGONAL (inches) stands in for the panel's size.
 bool KeelTheme::phoneSized(const QScreen *screen)
 {
@@ -197,7 +197,7 @@ bool KeelTheme::phoneSized(const QScreen *screen)
         inches = mm.width() > 0 && mm.height() > 0
             ? qSqrt(mm.width() * mm.width() + mm.height() * mm.height()) / 25.4 : 0;
     }
-    return inches < 7.0;
+    return inches < 6.9;
 }
 
 QColor KeelTheme::toColor(const QVariant &color)
