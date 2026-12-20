@@ -29,7 +29,9 @@ Item {
     // Keel: the shell reports only exposed or not; the cover passes through
     // Activating and Deactivating on the way, for one turn of the event loop,
     // so handlers that prepare or pause content on those statuses run.
-    readonly property int status: _status
+    // In direct mode, once Lipstick has sent its coverstatus signal, the
+    // status is Lipstick's own (all four states, Shell.lipstickCoverStatus).
+    readonly property int status: Shell.lipstickCoverStatus >= 0 ? Shell.lipstickCoverStatus : _status
     property int _status: Cover.Inactive
     readonly property bool _shown: (Shell.connected || Shell.direct) && Shell.coverStatus === Shell.CoverActive
     on_ShownChanged: {
