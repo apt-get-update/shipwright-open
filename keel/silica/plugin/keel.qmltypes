@@ -111,6 +111,7 @@ Module {
         Property { name: "orientation"; type: "int"; isReadonly: true }
         Property { name: "active"; type: "bool"; isReadonly: true }
         Property { name: "coverStatus"; type: "int"; isReadonly: true }
+        Property { name: "lipstickCoverStatus"; type: "int"; isReadonly: true }
         Property { name: "dpi"; type: "int"; isReadonly: true }
         Property { name: "coverTitle"; type: "QString"; isReadonly: true }
         Property { name: "coverEnabled"; type: "bool"; isReadonly: true }
@@ -128,6 +129,10 @@ Module {
             Parameter { name: "address"; type: "QString" }
         }
         Method { name: "activate" }
+        Method {
+            name: "setLipstickCoverStatus"
+            Parameter { name: "status"; type: "int" }
+        }
         Method {
             name: "setContentOrientation"
             Parameter { name: "degrees"; type: "int" }

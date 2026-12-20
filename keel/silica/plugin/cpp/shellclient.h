@@ -16,7 +16,8 @@
 //   wl_output transform Lipstick sets); content orientation is reported with
 //   QWindow::reportContentOrientationChange (wl_surface.set_buffer_transform);
 //   activation is the application state (keyboard focus); close requests are
-//   the main window's close event and SIGTERM; the cover status follows the
+//   the main window's close event and SIGTERM; the cover status is
+//   Lipstick's coverstatus D-Bus signal, and until one comes follows the
 //   cover window's visibility and exposure; the ambience is read from dconf
 //   (dconfambience.h); the cover's actions are the cover window's
 //   _APP_COVER_ACTION, which Lipstick draws and triggers over D-Bus
@@ -66,6 +67,11 @@ class ShellClient : public QObject
     Q_PROPERTY(int orientation READ orientation NOTIFY orientationChanged)
     Q_PROPERTY(bool active READ active NOTIFY activeChanged)
     Q_PROPERTY(int coverStatus READ coverStatus NOTIFY coverStatusChanged)
+    // Direct mode: the cover status Lipstick last sent (its coverstatus
+    // D-Bus signal, 0..3 = Cover.Inactive, Activating, Active,
+    // Deactivating); -1 until one came, and Cover.status follows
+    // coverStatus (the cover window's visibility) meanwhile.
+    Q_PROPERTY(int lipstickCoverStatus READ lipstickCoverStatus NOTIFY lipstickCoverStatusChanged)
     Q_PROPERTY(int dpi READ dpi NOTIFY dpiChanged)
     Q_PROPERTY(QString coverTitle READ coverTitle CONSTANT)
     Q_PROPERTY(bool coverEnabled READ coverEnabled CONSTANT)
@@ -95,6 +101,7 @@ public:
     int orientation() const { return m_orientation; }
     bool active() const { return m_active; }
     int coverStatus() const { return m_coverStatus; }
+    int lipstickCoverStatus() const { return m_lipstickCoverStatus; }
     int dpi() const { return m_dpi; }
     QString coverTitle() const { return m_coverTitle; }
     bool coverEnabled() const { return m_coverEnabled; }
@@ -151,6 +158,7 @@ signals:
     void orientationChanged();
     void activeChanged();
     void coverStatusChanged();
+    void lipstickCoverStatusChanged();
     void dpiChanged();
     void ambienceChanged();
     // Another ambience is arriving (not only another text size), before it
@@ -160,6 +168,12 @@ signals:
     void deferAmbienceChanged();
     void closeRequested();
     void coverActionTriggered(int index);
+
+public slots:
+    // Lipstick's coverstatus signal (session bus, path /com/jolla/lipstick,
+    // interface com.jolla.lipstick, any sender) lands here; public for
+    // tests. A status outside 0..3 is ignored with a warning.
+    void setLipstickCoverStatus(int status);
 
 private slots:
     void onOrientationChanged(int degrees);
@@ -212,6 +226,7 @@ private:
     int m_orientation = 0;
     bool m_active = true;
     int m_coverStatus = CoverInactive;
+    int m_lipstickCoverStatus = -1;
     int m_dpi = 0;
     QString m_coverTitle;
     bool m_coverEnabled = false;

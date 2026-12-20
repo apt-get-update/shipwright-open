@@ -236,6 +236,18 @@ void ShellClient::onCoverStatusChanged(int status)
     emit coverStatusChanged();
 }
 
+void ShellClient::setLipstickCoverStatus(int status)
+{
+    if (status < 0 || status > 3) {
+        qCWarning(lcKeelShell) << "setLipstickCoverStatus: invalid status:" << status;
+        return;
+    }
+    if (status == m_lipstickCoverStatus)
+        return;
+    m_lipstickCoverStatus = status;
+    emit lipstickCoverStatusChanged();
+}
+
 namespace {
 
 // Text size settings live beside the ambience's keys; changing them is not
@@ -718,6 +730,11 @@ void ShellClient::startDirect()
     connect(app, &QGuiApplication::focusWindowChanged, this, &ShellClient::applyContentOrientation);
     trackScreen(QGuiApplication::primaryScreen());
     m_active = QGuiApplication::applicationState() == Qt::ApplicationActive;
+
+    // Lipstick tells the app's cover when it is being shown and hidden.
+    QDBusConnection::sessionBus().connect(QString(), QStringLiteral("/com/jolla/lipstick"),
+                                          QStringLiteral("com.jolla.lipstick"), QStringLiteral("coverstatus"),
+                                          this, SLOT(setLipstickCoverStatus(int)));
 
     m_dconf = new DconfAmbience(this);
     if (m_dconf->available()) {
