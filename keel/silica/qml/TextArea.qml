@@ -82,6 +82,10 @@ TextBase {
         id: textEdit
         objectName: "textEditor"
 
+        // Keel: what Sailfish's Qt adds to every text editor, the map the
+        // keyboard reads its extensions from (EnterKey, keyboard palette).
+        property var __inputMethodExtensions: ({})
+
         onHorizontalAlignmentChanged: textArea.setImplicitHorizontalAlignment(horizontalAlignment)
 
         x: -parent.contentX + textArea.textLeftPadding

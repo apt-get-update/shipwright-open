@@ -97,6 +97,10 @@ TextBase {
         id: textInput
         objectName: "textEditor"
 
+        // Keel: what Sailfish's Qt adds to every text editor, the map the
+        // keyboard reads its extensions from (EnterKey, keyboard palette).
+        property var __inputMethodExtensions: ({})
+
         // Workaround for cursor delegate unable to reference directly to "textField"
         // Should be fixed in Qt5. To be verified...
         property alias cursorColor: textField.cursorColor
