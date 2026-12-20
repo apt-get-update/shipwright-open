@@ -105,13 +105,18 @@ SilicaPrivate.PagedViewBase {
     property var _window: []
 
     // The items shown now, even in part (Silica's exposedItems), and the
-    // item made for `index`, or null when it is not made (Silica's
-    // itemAt): Silica's TabButton reads both to follow a drag between
-    // tabs. exposedItems changes whenever the pages move, so bindings that
-    // name it re-evaluate itemAt.
+    // item for `index` when it is the current or the alternate page (the
+    // one a drag or a move slides in or out, kept after the slide), else
+    // null, even for a cached page (Silica's itemAt, Keel's Silica spec
+    // 1-page-stack.adoc, PagedView): Silica's TabButton reads both to follow
+    // a drag between tabs. exposedItems changes whenever the pages move, so
+    // bindings that name it re-evaluate itemAt.
     readonly property var exposedItems: _exposedItems
     property var _exposedItems: []
+    property int _alternateIndex: -1
     function itemAt(index) {
+        if (index < 0 || (index !== currentIndex && index !== _alternateIndex))
+            return null
         for (var i = 0; i < _window.length; ++i) {
             if (_window[i].index === index)
                 return _window[i].item
@@ -325,6 +330,7 @@ SilicaPrivate.PagedViewBase {
     function _animateTo(index, dir) {
         moveAnimation.stop()
         var from = currentIndex
+        _alternateIndex = from
         _setCurrent(index)
         // The new page continues from where it was; the old one leaves.
         _offset += dir * _sign * _extent
@@ -348,6 +354,8 @@ SilicaPrivate.PagedViewBase {
             // No page there: resist, as far as a third of the view.
             offset = Math.max(-_extent / 3, Math.min(_extent / 3, offset / 3))
         }
+        if (offset !== 0 && revealing >= 0)
+            _alternateIndex = revealing
         var before = _offset * _sign
         _offset = offset
         if ((before > 0) !== (offset * _sign > 0) || (before < 0) !== (offset * _sign < 0))
