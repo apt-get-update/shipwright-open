@@ -29,6 +29,13 @@ set_tests_properties(keel_silica_ambience_env PROPERTIES
     ENVIRONMENT "${_keel_test_env};KEEL_AMBIENCE_KEYS=/desktop/jolla/theme/color/highlight:/desktop/jolla/theme/color_scheme:/desktop/sailfish/silica/theme_pixel_ratio;KEEL_AMBIENCE_COLOR_HIGHLIGHT=#0055aa;KEEL_AMBIENCE_COLOR_SCHEME=darkonlight;KEEL_SILICA_THEME_PIXEL_RATIO=2.0;KEEL_THEME_ERROR_COLOR=#ff00ff"
     TIMEOUT 120)
 
+# Theme.fontSize* per text size at the Jolla Phone's pixel ratio 1.5.
+add_test(NAME keel_silica_fontsize
+    COMMAND ${KEEL_QMLTESTRUNNER} -import "${KEEL_QML_OUTPUT_DIR}"
+            -input "${CMAKE_CURRENT_SOURCE_DIR}/fontsize")
+set_tests_properties(keel_silica_fontsize PROPERTIES
+    ENVIRONMENT "${_keel_test_env};KEEL_THEME_PIXEL_RATIO=1.5" TIMEOUT 60)
+
 # Direct mode's window close (plugin/cpp/shellclient.cpp), KEEL_DIRECT=1.
 add_test(NAME keel_silica_direct
     COMMAND ${KEEL_QMLTESTRUNNER} -import "${KEEL_QML_OUTPUT_DIR}"

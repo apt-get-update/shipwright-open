@@ -281,42 +281,33 @@ pub struct Resolved {
 /// Settings > Display > Text size, in the order Settings lists them.
 pub const FONT_SIZE_CATEGORIES: [&str; 4] = ["normal", "large", "huge", "gigantic"];
 
-/// Stock Silica's `Theme.fontSize{Tiny..Huge}` for each text size, measured
-/// on a Jolla Phone (Sailfish OS 5.2.0.18, pixel ratio 1.5), and the
-/// unscaled sizes they grow from. Silica's own code is closed: Keel scales
-/// each size by the same ratio, so it matches Silica exactly there and in
-/// proportion on other screens. Sizes up to Medium grow by the category's
-/// multiplier (1.125, 1.25, 1.458); larger ones grow less.
-const SILICA_FONT_BASE: [i32; 7] = [30, 36, 42, 48, 60, 76, 96];
-const SILICA_FONT_SIZES: [[i32; 7]; 4] = [
-    [30, 36, 42, 48, 60, 76, 96],
-    [34, 40, 47, 54, 65, 80, 100],
-    [38, 45, 53, 60, 71, 85, 104],
-    [44, 52, 61, 70, 79, 93, 111],
-];
+/// Each text size's factor, in the order of `FONT_SIZE_CATEGORIES`.
+const FONT_SIZE_FACTORS: [f64; 4] = [1.0, 1.12, 1.25, 1.45];
 
 impl Resolved {
     /// The size QML sees for `Theme.fontSize*` at the person's text size:
-    /// `base` is `Theme.fontSize*Base`, `slot` 0 (Tiny) to 6 (Huge).
+    /// `base` is `Theme.fontSize*Base` (already scaled to the screen),
+    /// `slot` 0 (Tiny) to 6 (Huge). As Silica: Tiny to Medium grow by the
+    /// category's factor (or the dconf sizeMultiplier); a factor above 1 is
+    /// damped to 1 + 0.7 (f - 1) once more for each of Large, ExtraLarge and
+    /// Huge; the result is rounded half up.
     #[must_use]
     pub fn scaled_font_size(&self, base: i32, slot: usize) -> i32 {
-        let Some(&silica_base) = SILICA_FONT_BASE.get(slot) else {
+        if slot > 6 {
             return base;
-        };
-        let b = f64::from(base);
-        let scaled = if self.font_size_multiplier > 0.0 {
-            // Fitted to Silica's categories (within a pixel of each): the
-            // multiplier in full up to Medium, then fading as sizes grow.
-            let m = self.font_size_multiplier;
-            let medium = b * f64::from(SILICA_FONT_BASE[3]) / f64::from(silica_base);
-            b * (1.0 + (m - 1.0) * (medium / b).powf(1.52).min(1.0))
+        }
+        let mut f = if self.font_size_multiplier > 0.0 {
+            self.font_size_multiplier
         } else {
-            let sizes = SILICA_FONT_SIZES[self.font_size_category.min(3)];
-            b * f64::from(sizes[slot]) / f64::from(silica_base)
+            FONT_SIZE_FACTORS[self.font_size_category.min(3)]
         };
-        // As JavaScript's Math.round, which Theme used.
+        if f > 1.0 {
+            for _ in 4..=slot {
+                f = 1.0 + 0.7 * (f - 1.0);
+            }
+        }
         #[allow(clippy::cast_possible_truncation)]
-        let rounded = (scaled + 0.5).floor() as i32;
+        let rounded = (f64::from(base) * f + 0.5).floor() as i32;
         rounded
     }
 }
@@ -582,5 +573,39 @@ mod tests {
         // 1.0 or nonsense: unscaled.
         let r = Layer::from_lines("/desktop/jolla/theme/font/sizeMultiplier=0\n").resolve();
         assert_eq!(r.scaled_font_size(48, 3), 48);
+    }
+
+    #[test]
+    fn a_text_size_multiplier_is_the_category_factor() {
+        // sizeMultiplier replaces the category's factor: 1.12 is Large exactly.
+        let r = Layer::from_lines("/desktop/jolla/theme/font/sizeMultiplier=1.12\n").resolve();
+        for slot in 0..7 {
+            assert_eq!(r.scaled_font_size(SILICA_BASE[slot], slot), SILICA[1].1[slot], "slot {slot}");
+        }
+        // And wins over the category.
+        let r = Layer::from_lines(
+            "/desktop/jolla/theme/font/sizeCategory='gigantic'\n/desktop/jolla/theme/font/sizeMultiplier=1.25\n",
+        )
+        .resolve();
+        for slot in 0..7 {
+            assert_eq!(r.scaled_font_size(SILICA_BASE[slot], slot), SILICA[2].1[slot], "slot {slot}");
+        }
+        // Below 1 every size shrinks by the same factor.
+        let r = Layer::from_lines("/desktop/jolla/theme/font/sizeMultiplier=0.5\n").resolve();
+        let half: Vec<i32> = (0..7).map(|s| r.scaled_font_size(SILICA_BASE[s], s)).collect();
+        assert_eq!(half, [15, 18, 21, 24, 30, 38, 48]);
+    }
+
+    #[test]
+    fn text_size_follows_the_rule_at_other_ratios() {
+        // Pixel ratio 2: even-rounded bases 40 48 56 64 80 100 128, Gigantic
+        // factors 1.45 (Tiny..Medium), 1.315, 1.2205, 1.15435, rounded half up.
+        let r = Layer::from_lines("/desktop/jolla/theme/font/sizeCategory='gigantic'\n").resolve();
+        let got: Vec<i32> = [40, 48, 56, 64, 80, 100, 128]
+            .iter()
+            .enumerate()
+            .map(|(s, b)| r.scaled_font_size(*b, s))
+            .collect();
+        assert_eq!(got, [58, 70, 81, 93, 105, 122, 148]);
     }
 }

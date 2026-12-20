@@ -58,9 +58,9 @@ TestCase {
         Ambience.applyForwarded("/desktop/jolla/theme/font/sizeCategory='huge'\n")
         verify(spy.count > 0)
         compare(Ambience.fontSizeCategory, 2)
-        compare(Theme.fontSizeMedium, 80)    // 64 x 60/48
-        compare(Theme.fontSizeTiny, 51)      // 40 x 38/30
-        compare(Theme.fontSizeHuge, 139)     // 128 x 104/96
+        compare(Theme.fontSizeMedium, 80)    // 64 x 1.25
+        compare(Theme.fontSizeTiny, 50)      // 40 x 1.25
+        compare(Theme.fontSizeHuge, 139)     // 128 x 1.08575
         compare(Theme.fontSizeMediumBase, 64)
         Ambience.applyForwarded("")
         compare(Theme.fontSizeMedium, 64)
