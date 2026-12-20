@@ -2,18 +2,30 @@
 // SPDX-License-Identifier: MIT
 //
 // GlassItem (Sailfish.Silica.private): the glowing indicator of switches,
-// progress bars and the page stack indicator. Property names inferred from
-// Silica's BSD QML (Switch, TextSwitch, ProgressBar, PageStackGlassIndicator):
-// color, backgroundColor, dimmed, brightness, radius, falloffRadius,
-// defaultFalloffRadius, ratio, dashed, dashLength, dashMargin, dashOffset.
-// Clean-room drawing: a core of `radius` (a fraction of the height) glowing
-// out over `falloffRadius`, as a dot, or with `ratio` 0 a capsule along the
-// width; `backgroundColor` is a wider halo behind it. Drawn on the GPU by a
-// scene-graph material (qml/shaders/glassitem.frag), so animating the colour,
-// brightness or falloff changes uniforms rather than pixels; the software
-// scene graph gets the same glow painted into an image, once per change.
-// Default size Theme.itemSizeExtraSmall square. Geometry and falloff curves
-// are Keel's; they are to be compared with Silica on device.
+// progress bars and the page stack indicator, with the 14 properties of
+// Silica's DeclarativeGlassItem: color, backgroundColor, pattern, dimmed,
+// cache, radius, falloffRadius, defaultFalloffRadius, ratio, dashed,
+// dashOffset, dashLength, dashMargin, brightness.
+// Clean-room, from the Silica look spec (design/silica-spec/3-look.adoc,
+// "DeclarativeGlassItem"): drawn in one pass by a scene-graph material
+// (qml/shaders/glassitem.vert/.frag) running the spec's glass shader: a flat
+// core of half-size centersize, a disc fading over `border`, a Gaussian
+// shine of width `sigma`, the halo in backgroundColor, the weight towards
+// `color` raised by brightness and the pattern's alpha, and soft dashes along
+// the item's x axis. The software scene graph gets the same computation
+// painted into an image (render()), once per change.
+// The spec leaves open how the properties map onto those uniforms; Keel's
+// mapping (glassParameters() in glassitem.cpp):
+//   centersize = ((1 - ratio) x max(0, 1/2 - height / (2 width)), 0): ratio 1
+//     is a dot, ratio 0 a capsule along the width;
+//   border = radius; sigma = sqrt(2) x falloffRadius (fitted to the glow
+//     measured on published screenshots, tests/screenshots/reference);
+//   brightness x 0.5 when dimmed;
+//   dash = (dashed ? dashLength : 0, dashLength + dashMargin, dashOffset) and
+//     size = 2 x radius x height, in device pixels (dash ends soft over the
+//     core's radius);
+//   pattern: an image (file or qrc URL) tiled over the scene, unset = none.
+// Default size Theme.itemSizeExtraSmall square.
 #ifndef KEEL_GLASSITEM_H
 #define KEEL_GLASSITEM_H
 
@@ -22,6 +34,7 @@
 #include <QColor>
 #include <QImage>
 #include <QQuickItem>
+#include <QUrl>
 #include <QtQml/qqmlregistration.h>
 
 class KeelGlassItem : public QQuickItem
@@ -30,6 +43,7 @@ class KeelGlassItem : public QQuickItem
     QML_NAMED_ELEMENT(GlassItem)
     Q_PROPERTY(QColor color READ color WRITE setColor NOTIFY colorChanged)
     Q_PROPERTY(QColor backgroundColor READ backgroundColor WRITE setBackgroundColor NOTIFY backgroundColorChanged)
+    Q_PROPERTY(QUrl pattern READ pattern WRITE setPattern NOTIFY patternChanged)
     Q_PROPERTY(bool dimmed READ dimmed WRITE setDimmed NOTIFY dimmedChanged)
     Q_PROPERTY(qreal brightness READ brightness WRITE setBrightness NOTIFY brightnessChanged)
     Q_PROPERTY(qreal radius READ radius WRITE setRadius NOTIFY radiusChanged)
@@ -59,6 +73,8 @@ public:
     void setColor(const QColor &c) { set(m_color, c, &KeelGlassItem::colorChanged); }
     QColor backgroundColor() const { return m_backgroundColor; }
     void setBackgroundColor(const QColor &c) { set(m_backgroundColor, c, &KeelGlassItem::backgroundColorChanged); }
+    QUrl pattern() const { return m_pattern; }
+    void setPattern(const QUrl &url);
     bool dimmed() const { return m_dimmed; }
     void setDimmed(bool d) { set(m_dimmed, d, &KeelGlassItem::dimmedChanged); }
     qreal brightness() const { return m_brightness; }
@@ -87,31 +103,31 @@ public:
     void resetHighlighted();
     KeelPalette *palette() const { return m_palette; }
 
-    // The glow's geometry in item units, shared by both ways of drawing it.
-    struct Shape {
-        qreal x0, x1, cy, core, falloff, strength;
-        bool dashed;
-        qreal dashStart, dashPeriod;
+    // The glass shader's inputs, from the properties (see the mapping above).
+    struct Parameters {
+        qreal centerX, centerY;  // centersize
+        qreal border, sigma, brightness, size;
+        qreal dashLength, dashPeriod, dashOffset;  // device pixels
     };
-    Shape shape() const;
-    // The glow as the software scene graph shows it (and as the tests read it).
+    Parameters glassParameters(qreal devicePixelRatio) const;
+    // The glow as the software scene graph shows it: the shader's computation.
     QImage render() const;
 
 signals:
     void colorChanged();
     void backgroundColorChanged();
+    void patternChanged();
+    void cacheChanged();
     void dimmedChanged();
-    void brightnessChanged();
     void radiusChanged();
     void falloffRadiusChanged();
     void ratioChanged();
     void dashedChanged();
+    void dashOffsetChanged();
     void dashLengthChanged();
     void dashMarginChanged();
-    void dashOffsetChanged();
-    void cacheChanged();
+    void brightnessChanged();
     void highlightedChanged();
-
 
 protected:
     void componentComplete() override;
@@ -128,14 +144,17 @@ private:
         emit(this->*notify)();
         update();
     }
-    void paintGlow(QImage &image, QPoint origin, qreal x0, qreal x1, qreal cy, qreal core,
-                   qreal falloff, const QColor &color, qreal strength, const Shape *dashes) const;
+    void loadPattern();
+    qreal devicePixelRatio() const;
 
     KeelPalette *m_palette;
     bool m_highlighted = false;
     bool m_highlightedSet = false;
     QColor m_color = QColor(255, 255, 255);
     QColor m_backgroundColor = Qt::transparent;
+    QUrl m_pattern;
+    QImage m_patternImage;
+    bool m_patternDirty = true;
     bool m_dimmed = false;
     qreal m_brightness = 1.0;
     qreal m_radius = 0.22;

@@ -69,7 +69,7 @@ Xperia 10 (1080x2520) is pixelRatio 1.75: MenuItem pitch 122 px
 | highlightBackgroundColor | ComboBox menu over the page and its highlight bar, both at opacity 0.3: about #00cde7 for #7ff0fe (same hue, full saturation) | saturated hue at 0.9 value (dark ambiences) |
 | App background | wallpaper cropped to the screen (full height), Gaussian blur of about 80 px at 1080 px width, about 0.3 x brightness | image://keelambience (7.5 % of width), black 0.62, highlight dimmer 0.12 |
 | Glass dither | 8x8 tile, two staggered specks fading over 4 rows: +24, +15, +7.5, +3.7 grey levels, additive, at device pixels | Keel's own tile, ambience/glass-dither.png |
-| GlassItem glow | checked TextSwitch (radius 0.22, falloff 0.17, 122 px item): full to 0.06 h, half at 0.13 h, tenth at 0.30 h, exponential; dithered (pixel max about 3.5 x mean outside the core) | core 0.27 radius, exponential length 0.62 falloff, same dither |
+| GlassItem glow | checked TextSwitch (radius 0.22, falloff 0.17, 122 px item): full to 0.06 h, half at 0.13 h, tenth at 0.30 h, exponential; dithered (pixel max about 3.5 x mean outside the core) | the spec's single-pass glass shader (disc over `radius`, Gaussian shine of width sqrt(2) x `falloffRadius`), smooth (no dither unless a `pattern` is set) |
 | TimePicker dot | half intensity at 23 px, tenth at 66 px: about 1.4 x a switch's glow | TimePickerGlassItem 1.4 x itemSizeExtraSmall |
 
 ## Rendering the comparison
