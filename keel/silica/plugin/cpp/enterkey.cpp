@@ -10,6 +10,7 @@
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
+#include <QQmlInfo>
 #include <QQmlProperty>
 #include <QQuickItem>
 #include <QTimer>
@@ -17,43 +18,59 @@
 KeelEnterKeyAttached::KeelEnterKeyAttached(QObject *parent)
     : QObject(parent)
 {
-    if (auto *item = qobject_cast<QQuickItem *>(parent)) {
-        connect(item, &QQuickItem::windowChanged, this, &KeelEnterKeyAttached::watchWindow);
-        // The attachee's editor exists once it is complete.
+    if (!findEditor()) {
+        // An editor declared after the attachee exists once it is complete.
         QTimer::singleShot(0, this, [this] {
-            watchWindow();
+            if (!findEditor())
+                qmlWarning(this->parent()) << "EnterKey used on non-text-component, might not function properly";
             updateInputMethod();
         });
+    } else {
+        QTimer::singleShot(0, this, &KeelEnterKeyAttached::updateInputMethod);
     }
 }
 
-void KeelEnterKeyAttached::watchWindow()
+static bool isTextEditor(QObject *object)
 {
-    auto *item = qobject_cast<QQuickItem *>(parent());
-    QQuickWindow *w = item ? item->window() : nullptr;
-    if (w == m_window)
-        return;
-    if (m_window)
-        m_window->removeEventFilter(this);
-    m_window = w;
-    if (m_window)
-        m_window->installEventFilter(this);
+    const QByteArrayView name(object->metaObject()->className());
+    return name.contains("TextInput") || name.contains("TextEdit");
 }
 
+// The editor: a child named "textEditor" (Silica's TextField and TextArea),
+// else the attachee itself or its first TextInput/TextEdit child item.
+QObject *KeelEnterKeyAttached::findEditor()
+{
+    QObject *p = parent();
+    QObject *editor = p ? p->findChild<QObject *>(QStringLiteral("textEditor")) : nullptr;
+    if (!editor && p && isTextEditor(p))
+        editor = p;
+    if (!editor) {
+        if (auto *item = qobject_cast<QQuickItem *>(p)) {
+            const QList<QQuickItem *> children = item->childItems();
+            for (QQuickItem *child : children) {
+                if (isTextEditor(child)) {
+                    editor = child;
+                    break;
+                }
+            }
+        }
+    }
+    if (editor && m_enabled)
+        editor->installEventFilter(this);
+    m_editor = editor;
+    return editor;
+}
+
+// Emits clicked() on Return/Enter and never consumes the key: the editor
+// still gets it (a TextInput emits accepted(), a TextEdit adds a new line).
 bool KeelEnterKeyAttached::eventFilter(QObject *watched, QEvent *event)
 {
-    if (watched != m_window || event->type() != QEvent::KeyPress || !m_enabled)
+    if (watched != m_editor || event->type() != QEvent::KeyPress || !m_enabled)
         return false;
     auto *ke = static_cast<QKeyEvent *>(event);
-    if (ke->key() != Qt::Key_Return && ke->key() != Qt::Key_Enter)
-        return false;
-    auto *item = qobject_cast<QQuickItem *>(parent());
-    QQuickItem *focus = m_window->activeFocusItem();
-    if (!item || !focus || (focus != item && !item->isAncestorOf(focus)))
-        return false;
-    emit clicked();
-    // A multi-line editor (TextArea) still gets its new line.
-    return !focus->inherits("QQuickTextEdit");
+    if (ke->key() == Qt::Key_Return || ke->key() == Qt::Key_Enter)
+        emit clicked();
+    return false;
 }
 
 void KeelEnterKeyAttached::setEnabled(bool v)
@@ -61,6 +78,12 @@ void KeelEnterKeyAttached::setEnabled(bool v)
     if (v == m_enabled)
         return;
     m_enabled = v;
+    if (m_editor) {
+        if (v)
+            m_editor->installEventFilter(this);
+        else
+            m_editor->removeEventFilter(this);
+    }
     emit enabledChanged();
     updateInputMethod();
 }

@@ -5,10 +5,10 @@
 // text, clicked()). Clean-room from the public documentation. Attached types
 // need a C++ QObject with qmlAttachedProperties, so this is thin C++.
 //
-// A Return/Enter key press while the attachee (or an item inside it, such as
-// a TextField's editor) has the active focus emits clicked() when enabled,
-// and is consumed, except by a multi-line editor (TextArea), which also
-// inserts the new line. The icon is passed to the input method as Qt Quick's
+// The editor is a child named "textEditor" (TextField, TextArea), else the
+// attachee itself or its first TextInput/TextEdit child. A Return/Enter key
+// press on the editor emits clicked() when enabled; the key is never
+// consumed: the editor still gets it (accepted(), or TextArea's new line). The icon is passed to the input method as Qt Quick's
 // EnterKey.type (Qt::ImEnterKeyType) on the attachee's editor (`_editor` of
 // Silica's TextField/TextArea), which is what a Qt 6 virtual keyboard reads;
 // whether the Sailfish keyboard honours it through keel-shell is a device
@@ -59,8 +59,8 @@ protected:
 
 private:
     void updateInputMethod();
-    void watchWindow();
-    QPointer<QQuickWindow> m_window;
+    QObject *findEditor();
+    QPointer<QObject> m_editor;
 
     bool m_enabled = true;
     bool m_highlighted = false;
