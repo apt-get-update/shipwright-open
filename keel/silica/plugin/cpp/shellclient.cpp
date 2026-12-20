@@ -322,6 +322,10 @@ bool ShellClient::setWindowProperty(QWindow *window, const QString &name, const 
     if (!native)
         return false;
     native->setWindowProperty(window->handle(), name, value);
+    // For lipstickProperty(): not every platform reads them back.
+    QVariantMap sent = window->property("keelLipstickSent").toMap();
+    sent.insert(name, value);
+    window->setProperty("keelLipstickSent", sent);
     return true;
 #else
     Q_UNUSED(window)
@@ -557,10 +561,28 @@ void ShellClient::unmapForLipstick(QWindow *window)
 #endif
 }
 
+QVariant ShellClient::lipstickProperty(QObject *object, const QString &name) const
+{
+    auto *window = qobject_cast<QWindow *>(object);
+    return window ? window->property("keelLipstickSent").toMap().value(name) : QVariant();
+}
+
 void ShellClient::setLipstickProperty(QObject *object, const QString &name, const QVariant &value) const
 {
     auto *window = qobject_cast<QWindow *>(object);
     if (m_direct && window)
+        setWindowProperty(window, name, value);
+}
+
+void ShellClient::setAppWindowProperty(QObject *object, const QString &name, const QVariant &value)
+{
+    auto *window = qobject_cast<QWindow *>(object);
+    if (!window)
+        return;
+    QVariantMap props = window->property("keelAppProperties").toMap();
+    props.insert(name, value);
+    window->setProperty("keelAppProperties", props);
+    if (m_direct && m_appWindows.contains(window))
         setWindowProperty(window, name, value);
 }
 
@@ -575,7 +597,13 @@ void ShellClient::tagAppWindow(QWindow *window)
         m_appWindows.append(window);
     connect(window, &QWindow::visibleChanged, this, &ShellClient::onWindowVisibleChanged, Qt::UniqueConnection);
     setWindowProperty(window, QStringLiteral("WINID"), windowLinkId(window));
-    setWindowProperty(window, QStringLiteral("BACKGROUND_VISIBLE"), true);
+    // ApplicationWindow's values (setAppWindowProperty()); a plain window
+    // shows the wallpaper behind it.
+    const QVariantMap props = window->property("keelAppProperties").toMap();
+    if (!props.contains(QStringLiteral("BACKGROUND_VISIBLE")))
+        setWindowProperty(window, QStringLiteral("BACKGROUND_VISIBLE"), true);
+    for (auto it = props.cbegin(); it != props.cend(); ++it)
+        setWindowProperty(window, it.key(), it.value());
     linkCover(window);
     if (!m_coverActionValue.isEmpty())
         setWindowProperty(window, QStringLiteral("_APP_COVER_ACTION"), m_coverActionValue);
@@ -588,7 +616,8 @@ void ShellClient::linkCover(QWindow *window)
         return;
     // Lipstick resolves "__winref:<n>" to the window of the same process
     // whose WINID is n (LipstickCompositor::windowIdForLink()).
-    setWindowProperty(window, QStringLiteral("SAILFISH_HAVE_COVER"), true);
+    if (!window->property("keelAppProperties").toMap().contains(QStringLiteral("SAILFISH_HAVE_COVER")))
+        setWindowProperty(window, QStringLiteral("SAILFISH_HAVE_COVER"), true);
     setWindowProperty(window, QStringLiteral("SAILFISH_COVER_WINDOW"),
                       QStringLiteral("__winref:%1").arg(windowLinkId(cover)));
 }

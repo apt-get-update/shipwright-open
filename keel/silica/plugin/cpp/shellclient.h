@@ -115,6 +115,14 @@ public:
     // Direct mode: a Lipstick window property on `object` (a QWindow), for
     // QML (the cover's TRANSPARENT). No-op otherwise.
     Q_INVOKABLE void setLipstickProperty(QObject *object, const QString &name, const QVariant &value) const;
+    // The last value of a Lipstick window property Keel set on `object`
+    // (a QWindow), undefined if none: for tests and debugging.
+    Q_INVOKABLE QVariant lipstickProperty(QObject *object, const QString &name) const;
+    // Direct mode: a Lipstick property of the app window `object` (a
+    // QWindow) that follows ApplicationWindow (BACKGROUND_VISIBLE,
+    // SAILFISH_HAVE_COVER, ...). Sent now if the window is shown, and again
+    // each time it is shown; a null value clears it.
+    Q_INVOKABLE void setAppWindowProperty(QObject *object, const QString &name, const QVariant &value);
     // Direct mode: the cover's actions, by icon source; `object` is the
     // cover window. They go on the app's windows, where Lipstick looks for
     // them; it draws them on the cover and, when one is tapped,
