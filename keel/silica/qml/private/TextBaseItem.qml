@@ -8,7 +8,9 @@
 // setImplicitHorizontalAlignment(), `_keyboardPalette`. Keel's stand-in: a
 // FocusScope; an alignment set by the app is explicit, one passed to
 // setImplicitHorizontalAlignment() (the editor's own, e.g. for
-// right-to-left text) applies only while none is.
+// right-to-left text) applies only while none is. A non-empty
+// `_keyboardPalette` is written into the editor's `__inputMethodExtensions`
+// under "keyboardPalette", an empty one removes that key.
 import QtQuick
 import Sailfish.Silica.private 1.0
 
@@ -33,6 +35,22 @@ FocusScope {
         horizontalAlignment = alignment
         _keelImplicitChange = false
     }
+
+    // The palette reaches the keyboard through the editor's input-method
+    // extensions, on the next polish (here: once per event loop turn).
+    function _keelUpdateKeyboardPalette(): void {
+        if (!_editor || _editor.__inputMethodExtensions === undefined)
+            return
+        var extensions = Object.assign({}, _editor.__inputMethodExtensions)
+        if (_keyboardPalette.length === 0)
+            delete extensions.keyboardPalette
+        else
+            extensions.keyboardPalette = _keyboardPalette
+        _editor.__inputMethodExtensions = extensions
+    }
+    on_KeyboardPaletteChanged: Qt.callLater(_keelUpdateKeyboardPalette)
+    on_EditorChanged: Qt.callLater(_keelUpdateKeyboardPalette)
+    Component.onCompleted: Qt.callLater(_keelUpdateKeyboardPalette)
 
     onHorizontalAlignmentChanged: {
         if (!_keelImplicitChange)
