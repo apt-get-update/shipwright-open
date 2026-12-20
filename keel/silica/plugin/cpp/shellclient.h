@@ -44,6 +44,7 @@
 #include <QList>
 #include <QObject>
 #include <QPointer>
+#include <QRect>
 #include <QString>
 #include <QStringList>
 #include <QVariantMap>
@@ -123,6 +124,13 @@ public:
     // SAILFISH_HAVE_COVER, ...). Sent now if the window is shown, and again
     // each time it is shown; a null value clears it.
     Q_INVOKABLE void setAppWindowProperty(QObject *object, const QString &name, const QVariant &value);
+    // Direct mode: the opaque part of the app window `object` (a QWindow),
+    // in window coordinates; an empty rect for none (Lipstick then blends
+    // the whole window over the wallpaper). Applied now and each time the
+    // window is shown.
+    Q_INVOKABLE void setOpaqueRect(QObject *object, const QRectF &rect);
+    // The opaque rect last applied to `object` (a QWindow): for tests.
+    Q_INVOKABLE QRect opaqueRect(QObject *object) const;
     // Direct mode: the cover's actions, by icon source; `object` is the
     // cover window. They go on the app's windows, where Lipstick looks for
     // them; it draws them on the cover and, when one is tapped,
@@ -179,6 +187,7 @@ private:
     void linkCover(QWindow *window);
     void installTermHandler();
     static void unmapForLipstick(QWindow *window);
+    static void applyOpaqueRect(QWindow *window);
     void hideWindowsForQuit();
     void onTermSignal();
 

@@ -46,4 +46,25 @@ TestCase {
         app._haveCoverHint = false
         compare(prop("SAILFISH_HAVE_COVER"), false)
     }
+
+    function test_backgroundRect() {
+        // Empty: not sent.
+        compare(prop("BACKGROUND_RECT"), undefined)
+        app._backgroundRect = Qt.rect(0, 10, 200, 0)
+        compare(prop("BACKGROUND_RECT"), undefined)
+        app._backgroundRect = Qt.rect(0, 10, 200, 100)
+        compare(prop("BACKGROUND_RECT"), Qt.rect(0, 10, 200, 100))
+    }
+
+    function test_opaqueRegion() {
+        var win = test.Window.window
+        app._backgroundRect = Qt.rect(-5, 10, 200, 100)
+        app._opaque = false
+        compare(Shell.opaqueRect(win), Qt.rect(0, 0, 0, 0))
+        app._opaque = true
+        // x/y clamped to >= 0.
+        compare(Shell.opaqueRect(win), Qt.rect(0, 10, 200, 100))
+        app._opaque = false
+        compare(Shell.opaqueRect(win), Qt.rect(0, 0, 0, 0))
+    }
 }

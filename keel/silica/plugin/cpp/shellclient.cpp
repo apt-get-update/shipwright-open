@@ -586,6 +586,55 @@ void ShellClient::setAppWindowProperty(QObject *object, const QString &name, con
         setWindowProperty(window, name, value);
 }
 
+void ShellClient::setOpaqueRect(QObject *object, const QRectF &rect)
+{
+    auto *window = qobject_cast<QWindow *>(object);
+    if (!window)
+        return;
+    // As Silica: x/y and width/height clamped to >= 0.
+    const QRect opaque = rect.isEmpty() ? QRect()
+                                        : QRect(qMax(0, qRound(rect.x())), qMax(0, qRound(rect.y())),
+                                                qMax(0, qRound(rect.width())), qMax(0, qRound(rect.height())));
+    window->setProperty("keelOpaqueRect", opaque);
+    if (m_direct && m_appWindows.contains(window))
+        applyOpaqueRect(window);
+}
+
+QRect ShellClient::opaqueRect(QObject *object) const
+{
+    auto *window = qobject_cast<QWindow *>(object);
+    return window ? window->property("keelOpaqueRect").toRect() : QRect();
+}
+
+// wl_surface.set_opaque_region from the window's opaque rect (none: a null
+// region). It takes effect with the next frame Qt commits.
+void ShellClient::applyOpaqueRect(QWindow *window)
+{
+#if defined(KEEL_HAVE_QPA) && defined(KEEL_HAVE_WAYLAND)
+    if (!window || !window->handle() || !window->property("keelOpaqueRect").isValid()
+            || QGuiApplication::platformName() != QLatin1String("wayland"))
+        return;
+    QPlatformNativeInterface *native = QGuiApplication::platformNativeInterface();
+    if (!native)
+        return;
+    auto *surface = static_cast<wl_surface *>(native->nativeResourceForWindow("surface", window));
+    auto *compositor = static_cast<wl_compositor *>(native->nativeResourceForIntegration("compositor"));
+    if (!surface || !compositor)
+        return;
+    const QRect opaque = window->property("keelOpaqueRect").toRect();
+    if (opaque.isEmpty()) {
+        wl_surface_set_opaque_region(surface, nullptr);
+        return;
+    }
+    wl_region *region = wl_compositor_create_region(compositor);
+    wl_region_add(region, opaque.x(), opaque.y(), opaque.width(), opaque.height());
+    wl_surface_set_opaque_region(surface, region);
+    wl_region_destroy(region);
+#else
+    Q_UNUSED(window)
+#endif
+}
+
 // What Silica's Qt 5 window (Sailfish.Silica.private Window) tells Lipstick
 // about an app window (lipstick-jolla-home: WindowWrapper.qml, Switcher.qml;
 // lipstick: windowproperty.cpp). Without BACKGROUND_VISIBLE Lipstick draws
@@ -604,6 +653,7 @@ void ShellClient::tagAppWindow(QWindow *window)
         setWindowProperty(window, QStringLiteral("BACKGROUND_VISIBLE"), true);
     for (auto it = props.cbegin(); it != props.cend(); ++it)
         setWindowProperty(window, it.key(), it.value());
+    applyOpaqueRect(window);
     linkCover(window);
     if (!m_coverActionValue.isEmpty())
         setWindowProperty(window, QStringLiteral("_APP_COVER_ACTION"), m_coverActionValue);

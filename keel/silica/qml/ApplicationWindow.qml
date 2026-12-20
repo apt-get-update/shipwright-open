@@ -66,6 +66,10 @@ Item {
     property bool _backgroundVisible: true
     // Lipstick may expect a cover window (SAILFISH_HAVE_COVER).
     property bool _haveCoverHint: !!cover
+    // The window's opaque part (BACKGROUND_RECT; the Wayland opaque region
+    // when _opaque). Empty: none.
+    property bool _opaque: false
+    property rect _backgroundRect: Qt.rect(0, 0, 0, 0)
     // As in Silica: transparent unless the app sets a background colour
     // (DialogHeader fills its band with it over the wallpaper).
     readonly property color _backgroundColor: window.background.color.a > 0 ? window.background.color
@@ -473,16 +477,31 @@ Item {
         readonly property QtObject qtWindow: window.QtWindow.Window.window
         readonly property bool backgroundVisible: window._backgroundVisible
         readonly property bool haveCover: window._haveCoverHint
+        readonly property rect backgroundRect: window._backgroundRect
+        readonly property rect opaqueRect: window._opaque ? window._backgroundRect : Qt.rect(0, 0, 0, 0)
         function send(name: string, value: var): void {
             if (qtWindow)
                 Shell.setAppWindowProperty(qtWindow, name, value)
         }
+        // Only a non-empty rect is sent, as Silica.
+        function sendRect(): void {
+            if (backgroundRect.width > 0 && backgroundRect.height > 0)
+                send("BACKGROUND_RECT", backgroundRect)
+        }
+        function sendOpaque(): void {
+            if (qtWindow)
+                Shell.setOpaqueRect(qtWindow, opaqueRect)
+        }
         onQtWindowChanged: {
             send("BACKGROUND_VISIBLE", backgroundVisible)
             send("SAILFISH_HAVE_COVER", haveCover)
+            sendRect()
+            sendOpaque()
         }
         onBackgroundVisibleChanged: send("BACKGROUND_VISIBLE", backgroundVisible)
         onHaveCoverChanged: send("SAILFISH_HAVE_COVER", haveCover)
+        onBackgroundRectChanged: sendRect()
+        onOpaqueRectChanged: sendOpaque()
     }
 
     Connections {
