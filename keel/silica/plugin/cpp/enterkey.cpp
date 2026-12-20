@@ -97,11 +97,12 @@ void KeelEnterKeyAttached::writeExtensions()
         writeExtension(QStringLiteral("enterKeyHighlighted"), m_highlighted);
 }
 
-// Emits clicked() on Return/Enter and never consumes the key: the editor
-// still gets it (a TextInput emits accepted(), a TextEdit adds a new line).
+// Emits clicked() on the release of Return/Enter and never consumes the
+// key: the editor still gets it (a TextInput emits accepted() and a TextEdit
+// adds a new line on the press, before clicked()).
 bool KeelEnterKeyAttached::eventFilter(QObject *watched, QEvent *event)
 {
-    if (watched != m_editor || event->type() != QEvent::KeyPress || !m_enabled)
+    if (watched != m_editor || event->type() != QEvent::KeyRelease || !m_enabled)
         return false;
     auto *ke = static_cast<QKeyEvent *>(event);
     if (ke->key() == Qt::Key_Return || ke->key() == Qt::Key_Enter)

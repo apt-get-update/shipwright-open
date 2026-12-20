@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Patrick Quinn
 // SPDX-License-Identifier: MIT
 //
-// EnterKey filters its editor, emits clicked() on Return/Enter and never
+// EnterKey filters its editor, emits clicked() on the release of
+// Return/Enter and never
 // consumes the key: a single-line editor still gets it (accepted), the
 // next-field flow moves focus once, and a TextArea still gets its new line.
 import QtQuick 2.0
@@ -76,6 +77,18 @@ Item {
             keyClick(Qt.Key_Return)
             compare(root.areaClicks, 1)
             compare(area.text, "ab\n")
+        }
+
+        // clicked() comes with the key's release, not its press; the
+        // editor still gets the press (accepted).
+        function test_clicked_on_release() {
+            first.forceActiveFocus()
+            keyPress(Qt.Key_Return)
+            compare(root.clicks, 0)
+            compare(firstAccepted.count, 1)
+            keyRelease(Qt.Key_Return)
+            compare(root.clicks, 1)
+            verify(second._editor.activeFocus)
         }
 
         function test_disabled_does_not_click() {
