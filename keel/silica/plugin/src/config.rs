@@ -50,6 +50,7 @@ pub enum Prop {
     AmbienceName,
     FontSizeCategory,
     FontSizeMultiplier,
+    FontSizeThreshold,
 }
 
 fn normalise(key: &str) -> String {
@@ -92,6 +93,7 @@ pub fn property_for_key(key: &str) -> Option<Prop> {
         // Settings > Display > Text size (jolla-settings FontSizeSetting.qml).
         "fontsizecategory" => Prop::FontSizeCategory,
         "fontsizemultiplier" => Prop::FontSizeMultiplier,
+        "fontsizethreshold" => Prop::FontSizeThreshold,
         _ => return None,
     })
 }
@@ -134,6 +136,7 @@ pub struct Layer {
     pub ambience_name: Option<String>,
     pub font_size_category: Option<String>,
     pub font_size_multiplier: Option<f64>,
+    pub font_size_threshold: Option<i32>,
 }
 
 fn unquote(v: &str) -> String {
@@ -177,6 +180,11 @@ impl Layer {
             Prop::FontSizeCategory => self.font_size_category = Some(unquote(value)),
             Prop::FontSizeMultiplier => {
                 self.font_size_multiplier = parse_number(value).filter(|v| *v > 0.0);
+            }
+            Prop::FontSizeThreshold => {
+                #[allow(clippy::cast_possible_truncation)]
+                let threshold = parse_number(value).filter(|v| *v > 0.0).map(|v| v as i32);
+                self.font_size_threshold = threshold;
             }
         }
         true
@@ -250,6 +258,7 @@ impl Layer {
             ambience_name: pick!(ambience_name),
             font_size_category: pick!(font_size_category),
             font_size_multiplier: pick!(font_size_multiplier),
+            font_size_threshold: pick!(font_size_threshold),
         }
     }
 }
@@ -276,6 +285,8 @@ pub struct Resolved {
     pub font_size_category: usize,
     /// A multiplier set in dconf instead of a category; 0 when unset.
     pub font_size_multiplier: f64,
+    /// The largest text size allowed, in pixels; 0 when unset.
+    pub font_size_threshold: i32,
 }
 
 /// Settings > Display > Text size, in the order Settings lists them.
@@ -290,7 +301,8 @@ impl Resolved {
     /// `slot` 0 (Tiny) to 6 (Huge). As Silica: Tiny to Medium grow by the
     /// category's factor (or the dconf sizeMultiplier); a factor above 1 is
     /// damped to 1 + 0.7 (f - 1) once more for each of Large, ExtraLarge and
-    /// Huge; the result is rounded half up.
+    /// Huge; the result is rounded half up, then capped at the dconf
+    /// sizeThreshold when that is set.
     #[must_use]
     pub fn scaled_font_size(&self, base: i32, slot: usize) -> i32 {
         if slot > 6 {
@@ -308,7 +320,11 @@ impl Resolved {
         }
         #[allow(clippy::cast_possible_truncation)]
         let rounded = (f64::from(base) * f + 0.5).floor() as i32;
-        rounded
+        if self.font_size_threshold > 0 {
+            rounded.min(self.font_size_threshold)
+        } else {
+            rounded
+        }
     }
 }
 
@@ -374,6 +390,7 @@ impl Layer {
                 .and_then(|c| FONT_SIZE_CATEGORIES.iter().position(|n| *n == c))
                 .unwrap_or(0),
             font_size_multiplier: self.font_size_multiplier.unwrap_or(0.0),
+            font_size_threshold: self.font_size_threshold.unwrap_or(0),
         }
     }
 }
@@ -607,5 +624,22 @@ mod tests {
             .map(|(s, b)| r.scaled_font_size(*b, s))
             .collect();
         assert_eq!(got, [58, 70, 81, 93, 105, 122, 148]);
+    }
+
+    #[test]
+    fn a_text_size_threshold_caps_every_size() {
+        assert_eq!(property_for_key("/desktop/jolla/theme/font/sizeThreshold"), Some(Prop::FontSizeThreshold));
+        // A ceiling in final pixels on all seven sizes.
+        let r = Layer::from_lines(
+            "/desktop/jolla/theme/font/sizeCategory='gigantic'\n/desktop/jolla/theme/font/sizeThreshold=60\n",
+        )
+        .resolve();
+        let got: Vec<i32> = (0..7).map(|s| r.scaled_font_size(SILICA_BASE[s], s)).collect();
+        assert_eq!(got, [44, 52, 60, 60, 60, 60, 60]);
+        // Unset or not above 0: no cap.
+        for t in ["", "/desktop/jolla/theme/font/sizeThreshold=0\n"] {
+            let r = Layer::from_lines(t).resolve();
+            assert_eq!(r.scaled_font_size(96, 6), 96);
+        }
     }
 }

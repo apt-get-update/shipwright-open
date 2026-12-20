@@ -45,4 +45,10 @@ TestCase {
         compare(sizes(), [34, 40, 47, 54, 65, 80, 100])
     }
 
+    // dconf sizeThreshold caps all seven sizes, in final pixels.
+    function test_threshold() {
+        Ambience.applyForwarded("/desktop/jolla/theme/font/sizeCategory='gigantic'\n"
+                                + "/desktop/jolla/theme/font/sizeThreshold=60\n")
+        compare(sizes(), [44, 52, 60, 60, 60, 60, 60])
+    }
 }
