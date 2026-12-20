@@ -6,9 +6,10 @@
 // need a C++ QObject with qmlAttachedProperties, so this is thin C++.
 //
 // The editor is a child named "textEditor" (TextField, TextArea), else the
-// attachee itself or its first TextInput/TextEdit child. A Return/Enter key
-// press on the editor emits clicked() when enabled; the key is never
-// consumed: the editor still gets it (accepted(), or TextArea's new line).
+// attachee itself or its first TextInput/TextEdit child. The release of a
+// Return/Enter key on the editor emits clicked() when enabled; the key is
+// never consumed: the editor still gets it (accepted(), or TextArea's new
+// line, on the press).
 // iconSource, text, enabled and highlighted are written into the editor's
 // `__inputMethodExtensions` map (enterKeyIconSource, enterKeyText,
 // enterKeyEnabled, enterKeyHighlighted). The icon is also passed to the input method as Qt Quick's
