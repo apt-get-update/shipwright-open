@@ -1,0 +1,112 @@
+// SPDX-FileCopyrightText: 2026 Patrick Quinn
+// SPDX-License-Identifier: MIT
+//
+// Clean-room; see slide.h.
+
+#include "slide.h"
+#include "slideable.h"
+
+#include <QtQml/qqml.h>
+
+KeelSlide::KeelSlide(QObject *object)
+    : QObject(object)
+    , m_object(object)
+{
+}
+
+KeelSlide *KeelSlide::qmlAttachedProperties(QObject *object)
+{
+    return new KeelSlide(object);
+}
+
+KeelSlide *KeelSlide::get(QObject *item, bool create)
+{
+    if (!item)
+        return nullptr;
+    return qobject_cast<KeelSlide *>(qmlAttachedPropertiesObject<KeelSlide>(item, create));
+}
+
+KeelSlideable *KeelSlide::view() const
+{
+    return m_view;
+}
+
+void KeelSlide::setView(KeelSlideable *view)
+{
+    if (view == m_view)
+        return;
+    m_view = view;
+    emit viewChanged();
+}
+
+void KeelSlide::setBackward(QQuickItem *item)
+{
+    if (item == m_backward)
+        return;
+    m_backward = item;
+    emit backwardItemChanged();
+}
+
+void KeelSlide::setForward(QQuickItem *item)
+{
+    if (item == m_forward)
+        return;
+    m_forward = item;
+    emit forwardItemChanged();
+}
+
+void KeelSlide::setOffset(qreal offset)
+{
+    if (offset == m_offset)
+        return;
+    m_offset = offset;
+    emit offsetChanged();
+}
+
+void KeelSlide::setFirst(bool first)
+{
+    if (first == m_first)
+        return;
+    m_first = first;
+    emit firstItemChanged();
+}
+
+void KeelSlide::setLast(bool last)
+{
+    if (last == m_last)
+        return;
+    m_last = last;
+    emit lastItemChanged();
+}
+
+void KeelSlide::setKeepAlive(bool keepAlive)
+{
+    if (keepAlive == m_keepAlive)
+        return;
+    m_keepAlive = keepAlive;
+    emit keepAliveChanged();
+}
+
+void KeelSlide::setCurrent(bool current)
+{
+    if (current == m_current)
+        return;
+    m_current = current;
+    emit currentItemChanged();
+}
+
+void KeelSlide::setExposed(bool exposed)
+{
+    if (exposed == m_exposed)
+        return;
+    m_exposed = exposed;
+    emit exposedChanged();
+}
+
+void KeelSlide::setInCache(bool inCache)
+{
+    if (inCache == m_inCache)
+        return;
+    m_inCache = inCache;
+    emit inCacheChanged();
+}
