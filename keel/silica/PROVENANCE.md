@@ -949,7 +949,7 @@ says where its names come from.
 
 | Type | Module | Implementation | API names from |
 | --- | --- | --- | --- |
-| `AnimatedLoader` | private | C++ `plugin/cpp/private/animatedloader.*` | BSD PageStack.qml, TabView.qml, ApplicationWindow.qml |
+| `AnimatedLoader` | private | C++ `plugin/cpp/private/animatedloader.*` | BSD PageStack.qml, TabView.qml, ApplicationWindow.qml; Keel's Silica spec (1-page-stack.adoc: `active`, `transitioning`, `transitionEnabled`, `transitionComplete`, `loaded`, `animate(transition)`) |
 | `BounceEffect` | private | C++ `plugin/cpp/private/pulleymenulogic.*` | BSD private/BoundsBehavior.qml |
 | `Config` (singleton) | private | C++ `plugin/cpp/private/misc.*` | BSD QML (`desktop`, `wayland`, `layoutGrid`, `demoMode`); `_keelImmediatePageTransitions` is Keel's |
 | `DragFilter` (attached) | private | C++ `plugin/cpp/private/dragfilter.*` | BSD BackgroundItem, Button, Switch, TextSwitch, SliderBase |
@@ -964,6 +964,7 @@ says where its names come from.
 | `SilicaItemBase`, `SilicaMouseArea`, `SilicaRectangle` | private (`SilicaItemBase`: Keel's name; public `SilicaItem` and `SilicaControl` derive from it) | C++ `plugin/cpp/private/silicaitems.*`: Qt Quick's Item, MouseArea and Rectangle with `highlighted` and `palette` | BSD QML (what it reads from these bases); Silica documentation (SilicaItem, SilicaControl) |
 | `SilicaText` | private (Keel's name) | C++ `plugin/cpp/private/silicatext.*`, a Qt Quick `Text` with `highlighted` and `palette` | BSD Label.qml and LinkedLabel.qml (what they read from their base) |
 | `PulleyMenuLogic` | private | C++ `plugin/cpp/private/pulleymenulogic.*` | BSD private/PulleyMenuBase.qml |
+| `Slide` (attached), `SlideableBase` | private | C++ `plugin/cpp/private/slide.*`, `slideable.*` (standalone: Keel's QML does not use them yet) | Keel's Silica spec (1-page-stack.adoc, 0-api-reference.adoc); Silica's BSD QML does not use them |
 | `QuickScrollDirection`, `TimePickerMode` (enums) | private | C++ `plugin/cpp/private/misc.*` | BSD QuickScroll*.qml, TimePicker.qml |
 | `RemorseCache` (attached) | private | C++ `plugin/cpp/private/misc.*` | BSD Remorse.qml |
 | `Util` (singleton) | private | C++ `plugin/cpp/private/misc.*` | BSD QML (`asyncInvoke`, `instanceOf`, `weekNumberList`) |

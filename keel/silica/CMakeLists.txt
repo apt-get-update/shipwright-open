@@ -287,6 +287,8 @@ qt_add_qml_module(silicaprivateplugin
         plugin/cpp/private/pagestackgesture.cpp plugin/cpp/private/pagestackgesture.h
         plugin/cpp/private/pagedview.cpp plugin/cpp/private/pagedview.h
         plugin/cpp/private/swipegesturearea.cpp plugin/cpp/private/swipegesturearea.h
+        plugin/cpp/private/slide.cpp plugin/cpp/private/slide.h
+        plugin/cpp/private/slideable.cpp plugin/cpp/private/slideable.h
 )
 target_include_directories(silicaprivateplugin PRIVATE plugin/cpp plugin/cpp/private)
 # Qt Quick's private API: SilicaText derives from QQuickText (Text),
