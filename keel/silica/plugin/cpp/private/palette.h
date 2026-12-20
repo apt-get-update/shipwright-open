@@ -45,6 +45,9 @@ class KeelPalette : public QObject, public QQmlParserStatus
     Q_PROPERTY(bool _parentHighlighted READ parentHighlighted NOTIFY parentHighlightedChanged FINAL)
 
     Q_PROPERTY(int colorScheme READ colorScheme WRITE setColorScheme RESET resetColorScheme NOTIFY changed FINAL)
+    // Keel's: colorScheme was set on this palette (ApplicationWindow's
+    // BACKGROUND_ATTRIBUTES reports such a scheme to Lipstick).
+    Q_PROPERTY(bool _colorSchemeExplicit READ colorSchemeExplicit NOTIFY changed FINAL)
     Q_PROPERTY(QColor primaryColor READ primaryColor WRITE setPrimaryColor RESET resetPrimaryColor NOTIFY changed FINAL)
     Q_PROPERTY(QColor secondaryColor READ secondaryColor WRITE setSecondaryColor RESET resetSecondaryColor NOTIFY changed FINAL)
     Q_PROPERTY(QColor highlightColor READ highlightColor WRITE setHighlightColor RESET resetHighlightColor NOTIFY changed FINAL)
@@ -84,6 +87,8 @@ public:
     int colorScheme() const;
     void setColorScheme(int scheme);
     void resetColorScheme();
+    // The colour scheme was set on this palette (not inherited).
+    bool colorSchemeExplicit() const { return m_schemeSet; }
 
     QColor color(Role role) const;
     void setColor(Role role, const QColor &color);

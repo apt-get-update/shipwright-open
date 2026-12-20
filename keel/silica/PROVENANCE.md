@@ -986,8 +986,8 @@ BSD QML uses; Silica's own files are proprietary or native.
   sailfish-components-webview's context menu uses it), `GestureHintAnimation`,
   `GridItemRemorseContainer`, `HighlightImageBase`, `OverlayGradientBase`,
   `PageStackBase`, `QuickScrollButtonBase`, `TextBaseItem`, `TextEditorLabel`,
-  `TimePickerGlassItem`, `Underline`, `VariantInterpolator`,
-  `WindowBackground` (`qml/private/`).
+  `TimePickerGlassItem`, `Underline`, `VariantInterpolator`
+  (`qml/private/`); `WindowBackground` (`plugin/cpp/private/`).
 - `Sailfish.Silica.Background`: `ColorBackground`, `Corners`
   (`background/`; Silica's Background module QML is proprietary).
 - Look values measured from published Sailfish OS 4/5 screenshots and the

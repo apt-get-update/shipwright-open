@@ -47,6 +47,9 @@ Item {
     readonly property real screenRotation: _degrees(_effectiveOrientation)
     property real bottomMargin: 0
     readonly property WindowBackground background: WindowBackground { }
+    // The window's palette: a colour scheme set on it goes to Lipstick
+    // (BACKGROUND_ATTRIBUTES).
+    /*override*/ readonly property Palette palette: Palette { }
 
     // --- What Silica's BSD QML reads from the window ---------------------------
     // (names from that QML; Keel's implementation)
@@ -497,11 +500,50 @@ Item {
             send("SAILFISH_HAVE_COVER", haveCover)
             sendRect()
             sendOpaque()
+            sendAttributes()
         }
         onBackgroundVisibleChanged: send("BACKGROUND_VISIBLE", backgroundVisible)
         onHaveCoverChanged: send("SAILFISH_HAVE_COVER", haveCover)
         onBackgroundRectChanged: sendRect()
         onOpaqueRectChanged: sendOpaque()
+
+        // BACKGROUND_ATTRIBUTES: the JSON of what the app set explicitly
+        // (WindowBackground._attributes()), rebuilt only when marked dirty,
+        // once per turn of the event loop (Silica's polish).
+        property bool attributesDirty: false
+        property bool colorSchemeExplicit: false
+        property int colorScheme: 0
+        function markAttributesDirty(): void {
+            if (attributesDirty)
+                return
+            attributesDirty = true
+            Qt.callLater(sendAttributes)
+        }
+        function sendAttributes(): void {
+            if (!attributesDirty || !qtWindow)
+                return
+            attributesDirty = false
+            send("BACKGROUND_ATTRIBUTES", window.background._attributes(colorSchemeExplicit, colorScheme))
+        }
+        readonly property Connections backgroundConnection: Connections {
+            target: window.background
+            function onAttributesChanged() { lipstickWindow.markAttributesDirty() }
+        }
+        // The palette's scheme counts while it is explicit, or when it
+        // stops being so.
+        readonly property Connections paletteConnection: Connections {
+            target: window.palette
+            function onChanged() {
+                var wasExplicit = lipstickWindow.colorSchemeExplicit
+                var isExplicit = window.palette._colorSchemeExplicit
+                var scheme = window.palette.colorScheme
+                var changed = wasExplicit !== isExplicit || scheme !== lipstickWindow.colorScheme
+                lipstickWindow.colorSchemeExplicit = isExplicit
+                lipstickWindow.colorScheme = scheme
+                if ((wasExplicit || isExplicit) && changed)
+                    lipstickWindow.markAttributesDirty()
+            }
+        }
     }
 
     Connections {
