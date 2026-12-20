@@ -6,7 +6,10 @@
 // module re-exports: coreplugin.cpp) and installs the "theme" image provider on
 // each engine that imports the module, the "keelambience" image provider
 // (ambienceimageprovider.h), the `screen` context property and the
-// translations of Silica's BSD QML strings (translator.h).
+// translations of Silica's BSD QML strings (translator.h). It also sets the
+// press-and-hold interval of the app (Qt.styleHints) to the phone's 600 ms:
+// Qt's default is 800, so every pressAndHold (a list item's context menu)
+// came 200 ms late.
 
 #include "ambienceimageprovider.h"
 #include "screen.h"
@@ -14,10 +17,12 @@
 #include "translator.h"
 #include "windowdefaults.h"
 
+#include <QGuiApplication>
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QQmlEngineExtensionPlugin>
 #include <QPointer>
+#include <QStyleHints>
 #include <QTimer>
 
 extern void qml_register_types_Sailfish_Silica();
@@ -102,6 +107,8 @@ public:
             engine->rootContext()->setContextProperty(QStringLiteral("__silica_applicationwindow_instance"),
                                                       new KeelWindowDefaults(engine));
         keel::installSilicaTranslations();
+        // Measured on the phone (Qt.styleHints.mousePressAndHoldInterval).
+        QGuiApplication::styleHints()->setMousePressAndHoldInterval(600);
     }
 };
 
