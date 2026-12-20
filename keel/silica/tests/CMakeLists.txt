@@ -36,6 +36,22 @@ add_test(NAME keel_silica_fontsize
 set_tests_properties(keel_silica_fontsize PROPERTIES
     ENVIRONMENT "${_keel_test_env};KEEL_THEME_PIXEL_RATIO=1.5" TIMEOUT 60)
 
+# PreeditText's preedit from the platform input context (textsupport.cpp),
+# with a fake input context plugin (QT_IM_MODULE=keelfake).
+if(TARGET Qt6::GuiPrivate)
+    qt_add_plugin(keelfakeinputcontext SHARED CLASS_NAME KeelFakeInputContextPlugin
+        preedit/fakeinputcontext.cpp)
+    set_target_properties(keelfakeinputcontext PROPERTIES
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/plugins/platforminputcontexts")
+    target_link_libraries(keelfakeinputcontext PRIVATE Qt6::Core Qt6::Gui Qt6::GuiPrivate)
+    add_test(NAME keel_silica_preeditcontext
+        COMMAND ${KEEL_QMLTESTRUNNER} -import "${KEEL_QML_OUTPUT_DIR}"
+                -input "${CMAKE_CURRENT_SOURCE_DIR}/preedit")
+    set_tests_properties(keel_silica_preeditcontext PROPERTIES
+        ENVIRONMENT "${_keel_test_env};QT_PLUGIN_PATH=${CMAKE_CURRENT_BINARY_DIR}/plugins;QT_IM_MODULE=keelfake;KEEL_FAKE_PREEDIT=XY;KEEL_FAKE_PREEDIT_LATER=Z"
+        TIMEOUT 60)
+endif()
+
 # Direct mode's window close (plugin/cpp/shellclient.cpp), KEEL_DIRECT=1.
 add_test(NAME keel_silica_direct
     COMMAND ${KEEL_QMLTESTRUNNER} -import "${KEEL_QML_OUTPUT_DIR}"

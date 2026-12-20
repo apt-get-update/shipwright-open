@@ -10,8 +10,10 @@
 //   error (acceptableInput false) rather than refused. fixup() does nothing;
 //   neither setter emits changed().
 // PreeditText: a child of a TextInput/TextEdit; `text` is the editor's text
-//   with the input method's uncommitted pre-edit text at the cursor, and
-//   writing it sets the editor's text.
+//   with the input method's uncommitted pre-edit text at the cursor while
+//   the editor has active focus (the platform input context's `preedit`
+//   property, else the editor's preeditText), and writing it commits the
+//   input method and sets the editor's text.
 // VerticalAutoScroll / HorizontalAutoScroll (attached): keep the
 //   `cursorRectangle` of the attachee (item coordinates) visible in the
 //   nearest ancestor Flickable, inside `topMargin`/`bottomMargin` (or
@@ -80,9 +82,12 @@ signals:
 
 private slots:
     void editorChanged();
+    void handleFocusChanged(bool focus);
+    void contextPreeditChanged();
 
 private:
     QObject *editor() const { return parent(); }
+    static QString preeditString(QObject *editor);
     // Connects to the editor as soon as it is known (the QML engine sets the
     // parent before classBegin()): bindings read `text` before
     // componentComplete(), and must be told about every later change.

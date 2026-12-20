@@ -295,6 +295,11 @@ target_include_directories(silicaprivateplugin PRIVATE plugin/cpp plugin/cpp/pri
 # SilicaMouseArea and SilicaRectangle from QQuickMouseArea and QQuickRectangle.
 find_package(Qt6 QUIET COMPONENTS QuickPrivate)
 target_link_libraries(silicaprivateplugin PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickPrivate)
+# Qt GUI's private API: PreeditText reads the platform input context.
+if(TARGET Qt6::GuiPrivate)
+    target_link_libraries(silicaprivateplugin PRIVATE Qt6::GuiPrivate)
+    target_compile_definitions(silicaprivateplugin PRIVATE KEEL_HAVE_QPA)
+endif()
 add_dependencies(silicaprivateplugin keelplugin silicacoreplugin)
 
 # Compiled Qt 6 shaders for the ShaderEffects of Silica's BSD QML (sources

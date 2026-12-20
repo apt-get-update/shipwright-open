@@ -9,6 +9,11 @@
 #include <QInputMethod>
 #include <QQmlInfo>
 #include <QTimer>
+#if defined(KEEL_HAVE_QPA)
+#include <QtGui/private/qguiapplication_p.h>
+#include <qpa/qplatformintegration.h>
+#include <qpa/qplatforminputcontext.h>
+#endif
 
 // --- ProxyValidator ----------------------------------------------------------
 
@@ -79,6 +84,9 @@ bool KeelPreeditText::ensureConnected()
         if (e->metaObject()->indexOfSignal(QMetaObject::normalizedSignature(signal + 1)) >= 0)
             QObject::connect(e, signal, this, SLOT(editorChanged()));
     }
+    if (e->metaObject()->indexOfSignal("activeFocusChanged(bool)") >= 0)
+        QObject::connect(e, SIGNAL(activeFocusChanged(bool)), this, SLOT(handleFocusChanged(bool)));
+    handleFocusChanged(e->property("activeFocus").toBool());
     return true;
 }
 
@@ -91,7 +99,7 @@ QString KeelPreeditText::text() const
     // Only the focused editor has the input method's preedit.
     if (!e->property("activeFocus").toBool())
         return t;
-    const QString preedit = e->property("preeditText").toString();
+    const QString preedit = preeditString(e);
     if (!preedit.isEmpty()) {
         const int cursor = qBound(0, e->property("cursorPosition").toInt(), static_cast<int>(t.size()));
         t.insert(cursor, preedit);
@@ -120,6 +128,54 @@ void KeelPreeditText::editorChanged()
     if (t == m_last)
         return;
     m_last = t;
+    emit textChanged();
+}
+
+// The platform input context: the input method's own object (Maliit's on
+// Sailfish), reached through Qt's platform integration (private API); null
+// without one.
+static QObject *platformInputContext()
+{
+#if defined(KEEL_HAVE_QPA)
+    QPlatformIntegration *integration = QGuiApplicationPrivate::platformIntegration();
+    return integration ? integration->inputContext() : nullptr;
+#else
+    return nullptr;
+#endif
+}
+
+// The uncommitted text: the platform input context's `preedit` property
+// when it has one, else the editor's preeditText (Qt's own record of the
+// preedit the input method sent to it).
+QString KeelPreeditText::preeditString(QObject *editor)
+{
+    if (QObject *context = platformInputContext()) {
+        const QVariant preedit = context->property("preedit");
+        if (preedit.isValid())
+            return preedit.toString();
+    }
+    return editor->property("preeditText").toString();
+}
+
+// The focused editor listens to the input context's preeditChanged(), when
+// it has one; unfocused, it does not.
+void KeelPreeditText::handleFocusChanged(bool focus)
+{
+    QObject *context = platformInputContext();
+    if (context) {
+        const bool hasSignal = context->metaObject()->indexOfSignal("preeditChanged()") >= 0;
+        if (focus && editor() && hasSignal)
+            QObject::connect(context, SIGNAL(preeditChanged()), this, SLOT(contextPreeditChanged()),
+                             Qt::UniqueConnection);
+        else
+            QObject::disconnect(context, nullptr, this, nullptr);
+    }
+    editorChanged();
+}
+
+void KeelPreeditText::contextPreeditChanged()
+{
+    m_last = text();
     emit textChanged();
 }
 
