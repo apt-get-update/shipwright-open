@@ -133,10 +133,10 @@ void KeelPulleyMenuLogic::update()
     else if (active && d < 0.5 && !dragging && !moving)
         setActive(false);
 
-    const qreal finalPos = menuReal("_finalPosition");
-    const bool atFinal = menu()->property("active").toBool()
-                         && (m_pullDown ? y <= finalPos + 0.5 : y >= finalPos - 0.5);
-    if (atFinal && !m_atFinal && dragging)
+    // As in Silica: once each time contentY lands exactly on the final
+    // position, whatever brought it there (a drag, a flick, an animation).
+    const bool atFinal = y == menuReal("_finalPosition");
+    if (atFinal && !m_atFinal)
         emit finalPositionReached();
     m_atFinal = atFinal;
 }
