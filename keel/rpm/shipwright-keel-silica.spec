@@ -152,11 +152,15 @@ systemctl-user try-restart 'booster-keel@*.service' >/dev/null 2>&1 || :
 %{_datadir}/doc/%{name}
 
 %changelog
-* Sat Dec 19 2026 apt-get-update <spam@neptune.one> - 0.1.0-36.9
+* Sun Dec 20 2026 apt-get-update <spam@neptune.one> - 0.1.0-36.9
 - Sizes as in Silica: button widths fit the screen on phones, lines are two pixels at ratio 1, the page margin follows the screen width, font sizes are even, and the screen size categories split at 3.9, 6.9 and 10.5 inches.
 - A back swipe starts after one and a half drag distances, and a drag that goes more across than along no longer turns the page.
 - A bounce starts one drag distance past the edge, and a pulley snap-back takes the time of a steady deceleration.
 - TextEditor background styles are numbered as in Silica, Clipboard tells when hasText changes, and a validated field no longer rewrites what was typed.
+- Press and hold takes 600 ms as on the phone, so context menus no longer open late.
+- Big text sizes grow as in Silica (all font sizes match the phone), and the font sizeThreshold setting is honoured.
+- Return in a text field reaches the field again, and the Enter key's icon, text and the field's keyboard colours reach the keyboard.
+- The window tells Lipstick whether it has a cover, whether its background shows, and which part of it is opaque.
 * Sat Dec 19 2026 apt-get-update <spam@neptune.one> - 0.1.0-36.8
 - A page with a push-up menu opens at its top, not at the end of its list.
 - A flick towards a closed pulley menu slows down as the flick itself, and a tap stops it without opening the item under the finger.
