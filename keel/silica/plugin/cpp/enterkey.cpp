@@ -5,6 +5,7 @@
 
 #include <QGuiApplication>
 #include <QInputMethod>
+#include <QJSValue>
 #include <QHash>
 #include <QKeyEvent>
 #include <QQmlComponent>
@@ -23,10 +24,16 @@ KeelEnterKeyAttached::KeelEnterKeyAttached(QObject *parent)
         QTimer::singleShot(0, this, [this] {
             if (!findEditor())
                 qmlWarning(this->parent()) << "EnterKey used on non-text-component, might not function properly";
+            writeExtensions();
             updateInputMethod();
         });
     } else {
-        QTimer::singleShot(0, this, &KeelEnterKeyAttached::updateInputMethod);
+        // Again once complete: the editor's own map is initialised after
+        // the attachee's values were set.
+        QTimer::singleShot(0, this, [this] {
+            writeExtensions();
+            updateInputMethod();
+        });
     }
 }
 
@@ -61,6 +68,35 @@ QObject *KeelEnterKeyAttached::findEditor()
     return editor;
 }
 
+// The configuration lives in the editor's input-method extensions, the map
+// the keyboard reads; an active editor makes the keyboard re-read it.
+void KeelEnterKeyAttached::writeExtension(const QString &key, const QVariant &value)
+{
+    if (!m_editor)
+        return;
+    QVariant current = m_editor->property("__inputMethodExtensions");
+    if (current.metaType() == QMetaType::fromType<QJSValue>())
+        current = current.value<QJSValue>().toVariant();
+    QVariantMap map = current.toMap();
+    map.insert(key, value);
+    m_editor->setProperty("__inputMethodExtensions", map);
+    if (m_editor->property("activeFocus").toBool())
+        QGuiApplication::inputMethod()->update(Qt::ImPlatformData);
+}
+
+// Values set before the editor was found.
+void KeelEnterKeyAttached::writeExtensions()
+{
+    if (!m_iconSource.isEmpty())
+        writeExtension(QStringLiteral("enterKeyIconSource"), m_iconSource);
+    if (!m_text.isEmpty())
+        writeExtension(QStringLiteral("enterKeyText"), m_text);
+    if (!m_enabled)
+        writeExtension(QStringLiteral("enterKeyEnabled"), m_enabled);
+    if (m_highlighted)
+        writeExtension(QStringLiteral("enterKeyHighlighted"), m_highlighted);
+}
+
 // Emits clicked() on Return/Enter and never consumes the key: the editor
 // still gets it (a TextInput emits accepted(), a TextEdit adds a new line).
 bool KeelEnterKeyAttached::eventFilter(QObject *watched, QEvent *event)
@@ -84,6 +120,7 @@ void KeelEnterKeyAttached::setEnabled(bool v)
         else
             m_editor->removeEventFilter(this);
     }
+    writeExtension(QStringLiteral("enterKeyEnabled"), m_enabled);
     emit enabledChanged();
     updateInputMethod();
 }
@@ -93,6 +130,7 @@ void KeelEnterKeyAttached::setHighlighted(bool v)
     if (v == m_highlighted)
         return;
     m_highlighted = v;
+    writeExtension(QStringLiteral("enterKeyHighlighted"), m_highlighted);
     emit highlightedChanged();
     updateInputMethod();
 }
@@ -102,6 +140,7 @@ void KeelEnterKeyAttached::setIconSource(const QUrl &v)
     if (v == m_iconSource)
         return;
     m_iconSource = v;
+    writeExtension(QStringLiteral("enterKeyIconSource"), m_iconSource);
     emit iconSourceChanged();
     updateInputMethod();
 }
@@ -111,6 +150,7 @@ void KeelEnterKeyAttached::setText(const QString &v)
     if (v == m_text)
         return;
     m_text = v;
+    writeExtension(QStringLiteral("enterKeyText"), m_text);
     emit textChanged();
     updateInputMethod();
 }
