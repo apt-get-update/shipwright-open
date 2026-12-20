@@ -5,6 +5,9 @@
 
 #include "textsupport.h"
 
+#include <QGuiApplication>
+#include <QInputMethod>
+#include <QQmlInfo>
 #include <QTimer>
 
 // --- ProxyValidator ----------------------------------------------------------
@@ -97,6 +100,9 @@ QString KeelPreeditText::text() const
     if (!e)
         return QString();
     QString t = e->property("text").toString();
+    // Only the focused editor has the input method's preedit.
+    if (!e->property("activeFocus").toBool())
+        return t;
     const QString preedit = e->property("preeditText").toString();
     if (!preedit.isEmpty()) {
         const int cursor = qBound(0, e->property("cursorPosition").toInt(), static_cast<int>(t.size()));
@@ -105,13 +111,19 @@ QString KeelPreeditText::text() const
     return t;
 }
 
+// Commits the input method's preedit before replacing the editor's text.
 void KeelPreeditText::setText(const QString &text)
 {
-    if (QObject *e = editor()) {
-        ensureConnected();
-        if (e->property("text").toString() != text)
-            e->setProperty("text", text);
+    QObject *e = editor();
+    if (!e) {
+        qmlWarning(this) << "setting text property without target editor";
+        return;
     }
+    ensureConnected();
+    if (text == this->text())
+        return;
+    QGuiApplication::inputMethod()->commit();
+    e->setProperty("text", text);
 }
 
 void KeelPreeditText::editorChanged()
