@@ -283,6 +283,7 @@ qt_add_qml_module(silicaprivateplugin
         plugin/cpp/private/pulleymenulogic.cpp plugin/cpp/private/pulleymenulogic.h
         plugin/cpp/private/textsupport.cpp plugin/cpp/private/textsupport.h
         plugin/cpp/private/misc.cpp plugin/cpp/private/misc.h
+        plugin/cpp/private/windowbackground.cpp plugin/cpp/private/windowbackground.h
         plugin/cpp/private/animatedloader.cpp plugin/cpp/private/animatedloader.h
         plugin/cpp/private/pagestackgesture.cpp plugin/cpp/private/pagestackgesture.h
         plugin/cpp/private/pagedview.cpp plugin/cpp/private/pagedview.h
