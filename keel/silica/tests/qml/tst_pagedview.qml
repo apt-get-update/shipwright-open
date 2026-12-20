@@ -187,13 +187,39 @@ Item {
         function test_item_at_and_exposed_items() {
             var v = create()
             compare(v.itemAt(0), v.currentItem)
-            compare(v.itemAt(1).pageIndex, 1)
             compare(v.itemAt(3), null, "outside the cache")
             compare(v.exposedItems.length, 1)
             compare(v.exposedItems[0], v.currentItem)
             v.moveTo(2, PagedView.Immediate)
             compare(v.itemAt(2), v.currentItem)
             compare(v.exposedItems[0].pageIndex, 2)
+        }
+
+        // itemAt() gives only the current and the alternate page (the one
+        // slid to or from), not the other cached ones.
+        function test_item_at_current_and_alternate_only() {
+            var v = create()
+            verify(root.made.indexOf(1) >= 0, "page 1 is made (cached)")
+            compare(v.itemAt(1), null, "cached, but neither current nor alternate")
+            compare(v.itemAt(5), null)
+            // A drag pulling page 1 in makes it the alternate.
+            mousePress(v, 300, 300)
+            mouseMove(v, 250, 300, -1, Qt.LeftButton)
+            mouseMove(v, 200, 300, -1, Qt.LeftButton)
+            mouseMove(v, 150, 300, -1, Qt.LeftButton)
+            verify(v.dragging)
+            compare(v.itemAt(1).pageIndex, 1)
+            mouseRelease(v, 150, 300)
+            tryCompare(v, "moving", false)
+            compare(v.currentIndex, 1)
+            // The page slid from stays the alternate; page 2, cached, is not.
+            compare(v.itemAt(1), v.currentItem)
+            compare(v.itemAt(0).pageIndex, 0)
+            compare(v.itemAt(2), null)
+            v.moveTo(3)
+            compare(v.itemAt(1).pageIndex, 1, "slid from")
+            compare(v.itemAt(0), null)
+            tryCompare(v, "moving", false)
         }
 
         function test_move_to() {
