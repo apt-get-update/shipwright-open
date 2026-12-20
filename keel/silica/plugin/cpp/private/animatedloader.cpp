@@ -60,8 +60,58 @@ void KeelAnimatedLoader::setAnimating(bool a)
         return;
     m_animating = a;
     emit animatingChanged();
-    if (!m_animating)
+    if (!m_animating) {
         clearReplaced();
+        finishTransition();
+    }
+}
+
+void KeelAnimatedLoader::setActive(bool active)
+{
+    if (active == m_active)
+        return;
+    m_active = active;
+    emit activeChanged();
+    if (m_active && m_pending && m_complete) {
+        m_pending = false;
+        load(m_source, m_transition, m_properties);
+    }
+}
+
+void KeelAnimatedLoader::setTransitionEnabled(bool enabled)
+{
+    if (enabled == m_transitionEnabled)
+        return;
+    m_transitionEnabled = enabled;
+    emit transitionEnabledChanged();
+}
+
+// The item changed: animate(transition), or, without transitions, the
+// replaced item goes at once.
+void KeelAnimatedLoader::startTransition()
+{
+    if (!m_transitionEnabled) {
+        clearReplaced();
+        return;
+    }
+    if (!m_transitioning) {
+        m_transitioning = true;
+        emit transitioningChanged();
+    }
+    emit animate(m_transition);
+    if (!m_animating) {
+        clearReplaced();
+        finishTransition();
+    }
+}
+
+void KeelAnimatedLoader::finishTransition()
+{
+    if (!m_transitioning)
+        return;
+    m_transitioning = false;
+    emit transitioningChanged();
+    emit transitionComplete();
 }
 
 void KeelAnimatedLoader::setStatus(Status status, const QString &errorString)
@@ -79,7 +129,7 @@ void KeelAnimatedLoader::componentComplete()
     emit aboutToComplete();
     m_complete = true;
     if (!m_loaded && m_source.isValid() && !m_source.isNull())
-        load(m_source, QVariant(), m_properties);
+        load(m_source, m_transition, m_properties);
 }
 
 void KeelAnimatedLoader::setSource(const QVariant &source)
@@ -91,7 +141,7 @@ void KeelAnimatedLoader::setSource(const QVariant &source)
         emit sourceChanged();
         return;
     }
-    load(source, QVariant(), QVariantMap());
+    load(source, QString(), QVariantMap());
 }
 
 void KeelAnimatedLoader::cancelIncubation()
@@ -148,9 +198,20 @@ QQmlComponent *KeelAnimatedLoader::cachedComponent(QQmlEngine *engine, const QUr
     return component;
 }
 
-void KeelAnimatedLoader::load(const QVariant &source, const QVariant &cacheKey, const QVariantMap &properties)
+void KeelAnimatedLoader::load(const QVariant &source, const QString &transition, const QVariantMap &properties)
 {
-    Q_UNUSED(cacheKey)
+    m_transition = transition;
+    if (!m_active) {
+        // Loads when active.
+        const bool sourceChange = source != m_source;
+        m_source = source;
+        m_properties = properties;
+        m_pending = true;
+        if (sourceChange)
+            emit sourceChanged();
+        return;
+    }
+    m_pending = false;
     if (m_animating)
         emit completeAnimation();
     cancelIncubation();
@@ -179,9 +240,7 @@ void KeelAnimatedLoader::load(const QVariant &source, const QVariant &cacheKey, 
             emit itemChanged();
             emit replacedItemChanged();
             setStatus(Null);
-            emit animate();
-            if (!m_animating)
-                clearReplaced();
+            startTransition();
         } else {
             setStatus(Null);
         }
@@ -251,9 +310,8 @@ void KeelAnimatedLoader::created(QObject *object)
     if (m_replaced)
         emit replacedItemChanged();
     setStatus(Ready);
-    emit animate();
-    if (!m_animating)
-        clearReplaced();
+    emit loaded();
+    startTransition();
 }
 
 void KeelAnimatedLoader::releaseIncubator()

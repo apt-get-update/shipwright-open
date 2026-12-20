@@ -4,11 +4,13 @@
 // AnimatedLoader (Sailfish.Silica.private): a loader that keeps the item it
 // replaces alive while the QML around it animates the change. API inferred
 // from Silica's BSD QML (PageStack.qml, TabView.qml, ApplicationWindow.qml):
-// `source` (a URL, a Component, or undefined), load(source, cacheKey,
+// `source` (a URL, a Component, or undefined), load(source, transition,
 // properties), `item`, `replacedItem`, `status` (Null, Ready, Loading,
 // Error), `errorString`, `asynchronous`, `animating`, and the signals
-// aboutToComplete(), initializeItem(item), animate(), completeAnimation(),
-// error(errorString).
+// aboutToComplete(), initializeItem(item), animate(transition),
+// completeAnimation(), error(errorString). From Keel's Silica spec
+// (design/silica-spec/1-page-stack.adoc, "AnimatedLoader"): `active`,
+// `transitionEnabled`, `transitioning`, transitionComplete() and loaded().
 //
 // Clean-room behaviour:
 //  - aboutToComplete() is emitted while the loader completes, before it
@@ -23,7 +25,17 @@
 //    emitted; when `animating` is false (then, or later) the replaced item
 //    is destroyed;
 //  - a load that starts while an animation runs first emits
-//    completeAnimation().
+//    completeAnimation();
+//  - `active` (default true) gates loading: while false, load() and
+//    `source` only remember the source, which loads when `active` becomes
+//    true. An item already loaded stays;
+//  - `transitionEnabled` (default true) gates the animation: while false,
+//    animate() is not emitted and the replaced item goes at once;
+//  - `transitioning` is true from animate(transition) (the transition given
+//    to load(), "" for `source`) until `animating` is false, then
+//    transitionComplete() is emitted (at once when no animation runs);
+//  - loaded() is emitted when an item has loaded (status Ready), before
+//    animate().
 #ifndef KEEL_ANIMATEDLOADER_H
 #define KEEL_ANIMATEDLOADER_H
 
@@ -64,6 +76,10 @@ class KeelAnimatedLoader : public QQuickItem
     Q_PROPERTY(QString errorString READ errorString NOTIFY statusChanged)
     Q_PROPERTY(bool asynchronous READ asynchronous WRITE setAsynchronous NOTIFY asynchronousChanged)
     Q_PROPERTY(bool animating READ animating WRITE setAnimating NOTIFY animatingChanged)
+    Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
+    Q_PROPERTY(bool transitioning READ transitioning NOTIFY transitioningChanged)
+    Q_PROPERTY(bool transitionEnabled READ transitionEnabled WRITE setTransitionEnabled
+                       NOTIFY transitionEnabledChanged)
 
 public:
     enum Status { Null, Ready, Loading, Error };
@@ -82,8 +98,13 @@ public:
     void setAsynchronous(bool a);
     bool animating() const { return m_animating; }
     void setAnimating(bool a);
+    bool active() const { return m_active; }
+    void setActive(bool active);
+    bool transitioning() const { return m_transitioning; }
+    bool transitionEnabled() const { return m_transitionEnabled; }
+    void setTransitionEnabled(bool enabled);
 
-    Q_INVOKABLE void load(const QVariant &source, const QVariant &cacheKey = QVariant(),
+    Q_INVOKABLE void load(const QVariant &source, const QString &transition = QString(),
                           const QVariantMap &properties = QVariantMap());
 
 signals:
@@ -93,9 +114,14 @@ signals:
     void statusChanged();
     void asynchronousChanged();
     void animatingChanged();
+    void activeChanged();
+    void transitioningChanged();
+    void transitionEnabledChanged();
+    void transitionComplete();
+    void loaded();
     void aboutToComplete();
     void initializeItem(QQuickItem *item);
-    void animate();
+    void animate(const QString &transition);
     void completeAnimation();
     void error(const QString &message);
 
@@ -112,6 +138,8 @@ private:
     void clearReplaced();
     void cancelIncubation();
     void releaseIncubator();
+    void startTransition();
+    void finishTransition();
 
     QVariant m_source;
     QPointer<QQuickItem> m_item;
@@ -122,12 +150,18 @@ private:
     KeelLoaderIncubator *m_incubator = nullptr;
     QMetaObject::Connection m_componentConnection;
     QVariantMap m_properties;
+    QString m_transition;
     Status m_status = Null;
     QString m_errorString;
     bool m_asynchronous = false;
     bool m_animating = false;
     bool m_complete = false;
     bool m_loaded = false;
+    bool m_active = true;
+    bool m_transitioning = false;
+    bool m_transitionEnabled = true;
+    // A load asked for while not active.
+    bool m_pending = false;
 };
 
 #endif // KEEL_ANIMATEDLOADER_H
