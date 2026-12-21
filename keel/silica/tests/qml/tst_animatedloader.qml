@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Patrick Quinn
 // SPDX-License-Identifier: MIT
 //
-// AnimatedLoader (Sailfish.Silica.private): active, transitionEnabled,
-// transitioning, transitionComplete, loaded, and animate(transition) with
-// the transition string given to load().
+// AnimatedLoader (Sailfish.Silica.private): active (false unloads),
+// transitionEnabled (follows visible until written; false swaps at once but
+// still ends the transition), transitioning, transitionComplete, the ready
+// order (itemChanged, replacedItemChanged, animate, statusChanged, loaded),
+// animate's argument (always ""), the first load not animated.
 import QtQuick
 import QtTest
 import Sailfish.Silica.private 1.0
@@ -16,6 +18,10 @@ Item {
     Component {
         id: content
         Item { width: 10; height: 10 }
+    }
+    Component {
+        id: other
+        Item { width: 20; height: 20 }
     }
 
     Component {
@@ -36,9 +42,16 @@ Item {
                 if (runAnimation)
                     fade.restart()
             }
+            onItemChanged: events.push("itemChanged")
+            onReplacedItemChanged: events.push("replacedItemChanged")
+            onStatusChanged: events.push("statusChanged")
             onLoaded: events.push("loaded")
+            onTransitioningChanged: events.push("transitioning:" + transitioning)
             onTransitionComplete: events.push("transitionComplete")
-            onCompleteAnimation: fade.complete()
+            onCompleteAnimation: {
+                events.push("completeAnimation")
+                fade.complete()
+            }
             NumberAnimation {
                 id: fade
                 target: loader
@@ -47,6 +60,15 @@ Item {
                 to: 1
                 duration: 100
             }
+        }
+    }
+
+    Component {
+        id: sourcedLoader
+        AnimatedLoader {
+            property int animations
+            source: content
+            onAnimate: animations++
         }
     }
 
@@ -69,29 +91,32 @@ Item {
             compare(l.transitioning, false)
         }
 
-        // animate(transition) passes on load()'s transition.
-        function test_animate_transition_argument() {
+        // animate() always gets "", whatever load() was given.
+        function test_animate_argument_is_empty() {
             var l = create()
             l.load(content, "push", {})
             compare(l.status, AnimatedLoader.Ready)
-            compare(l.animations, ["push"])
-            l.load(content, "", {})
-            compare(l.animations, ["push", ""])
+            l.load(other, "pop", {})
+            compare(l.animations, ["", ""])
         }
 
-        function test_loaded_signal() {
+        // Ready: itemChanged, replacedItemChanged, animate, statusChanged, loaded.
+        function test_ready_order() {
             var l = create({ "runAnimation": false })
-            spy.clear(); spy.target = l; spy.signalName = "loaded"
             l.load(content)
-            compare(spy.count, 1)
-            compare(l.events[0], "loaded")
+            l.events = []
+            l.load(other)
+            compare(l.events, ["transitioning:true", "statusChanged", // Loading
+                               "itemChanged", "replacedItemChanged", "animate",
+                               "replacedItemChanged", "transitioning:false", "transitionComplete",
+                               "statusChanged", "loaded"])
         }
 
-        // transitioning from animate() until the animation ends, then
-        // transitionComplete.
+        // transitioning from the load of a new source until the animation
+        // ends, then transitionComplete.
         function test_transitioning_and_complete() {
             var l = create()
-            spy.clear(); spy.target = l; spy.signalName = "transitionComplete"
+            spy.target = null; spy.signalName = "transitionComplete"; spy.target = l; spy.clear()
             l.load(content)
             compare(l.transitioningInAnimate, true)
             compare(l.transitioning, true)
@@ -99,43 +124,89 @@ Item {
             compare(spy.count, 0)
             tryCompare(l, "transitioning", false, 2000)
             compare(spy.count, 1)
-            compare(l.events, ["loaded", "animate", "transitionComplete"])
+            compare(l.events[l.events.length - 2], "transitioning:false")
+            compare(l.events[l.events.length - 1], "transitionComplete")
         }
 
         // With no animation the transition ends at once.
         function test_transition_without_animation() {
             var l = create({ "runAnimation": false })
-            spy.clear(); spy.target = l; spy.signalName = "transitionComplete"
+            spy.target = null; spy.signalName = "transitionComplete"; spy.target = l; spy.clear()
             l.load(content)
             compare(l.transitioning, false)
             compare(spy.count, 1)
         }
 
-        // transitionEnabled false: no animate(), the replaced item goes at once.
+        // transitionEnabled false: no animate(), the old item goes at once, but
+        // transitioningChanged and transitionComplete still come.
         function test_transition_disabled() {
             var l = create({ "transitionEnabled": false })
             l.load(content)
             var first = l.item
             verify(first)
-            l.load(content)
+            l.events = []
+            l.load(other)
             compare(l.animations.length, 0)
             compare(l.animating, false)
             compare(l.transitioning, false)
             compare(l.replacedItem, null)
             verify(l.item !== first)
+            verify(l.events.indexOf("transitioning:true") >= 0)
+            verify(l.events.indexOf("transitionComplete") > l.events.indexOf("transitioning:false"))
         }
 
-        // active false: nothing loads until it is true again.
-        function test_active_gates_loading() {
-            var l = create({ "active": false, "runAnimation": false })
-            spy.clear(); spy.target = l; spy.signalName = "activeChanged"
+        // Until written, transitionEnabled follows visible.
+        function test_transition_enabled_follows_visible() {
+            var l = create({ "visible": false })
+            compare(l.transitionEnabled, false)
+            l.visible = true
+            compare(l.transitionEnabled, true)
             l.load(content)
+            compare(l.animations.length, 1)
+            l.transitionEnabled = true
+            l.visible = false
+            compare(l.transitionEnabled, true, "written: no longer follows")
+            l.transitionEnabled = undefined   // reset
+            compare(l.transitionEnabled, false, "reset: follows visible again")
+        }
+
+        // transitionEnabled going false during an animation completes it.
+        function test_transition_disabled_while_animating() {
+            var l = create()
+            l.load(content)
+            verify(l.animating)
+            l.transitionEnabled = false
+            verify(l.events.indexOf("completeAnimation") >= 0)
+            compare(l.animating, false)
+            compare(l.transitioning, false)
+        }
+
+        // active false unloads (no item, status Null); true loads the
+        // remembered source again.
+        function test_active_false_unloads() {
+            var l = create({ "runAnimation": false })
+            spy.target = null; spy.signalName = "activeChanged"; spy.target = l; spy.clear()
+            l.load(content)
+            verify(l.item)
+            l.active = false
+            compare(spy.count, 1)
             compare(l.item, null)
             compare(l.status, AnimatedLoader.Null)
+            l.load(other)
+            compare(l.item, null, "not active: nothing loads")
             l.active = true
-            compare(spy.count, 1)
             verify(l.item)
+            compare(l.item.width, 20)
             compare(l.status, AnimatedLoader.Ready)
+        }
+
+        // The first load, inside the loader's completion, is not animated.
+        function test_first_load_not_animated() {
+            var l = createTemporaryObject(sourcedLoader, root)
+            verify(l.item)
+            compare(l.animations, 0)
+            l.source = other
+            compare(l.animations, 1)
         }
     }
 }

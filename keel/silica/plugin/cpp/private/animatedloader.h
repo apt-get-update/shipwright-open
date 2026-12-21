@@ -20,22 +20,34 @@
 //    properties, parented to the loader; asynchronously when `asynchronous`.
 //    The component of a URL is made once per engine and kept (a page pushed
 //    again does not go through the type loader again);
-//  - a new item is announced with initializeItem(item), then becomes `item`
-//    while the previous one becomes `replacedItem`, and animate() is
-//    emitted; when `animating` is false (then, or later) the replaced item
-//    is destroyed;
+//  - a new item is announced with initializeItem(item) while it is made;
+//  - the swap: when transitions apply (`transitionEnabled`, and not the
+//    first load, inside the loader's completion, which is never animated)
+//    the new item becomes `item` and the previous one `replacedItem` (an
+//    older replaced item goes at once), then itemChanged(),
+//    replacedItemChanged(), animate(""): the argument is always empty, the
+//    transition given to load() is not passed on. When `animating` is false
+//    after animate() (or later, when it goes false) the swap finishes: the
+//    replaced item is destroyed (replacedItemChanged()). Without
+//    transitions the previous item is destroyed and the new one stored at
+//    once (itemChanged()), and the swap finishes too;
+//  - finishing sets `transitioning` to "another load is pending"; when that
+//    makes it go false, transitioningChanged() then transitionComplete()
+//    (with or without transitions);
+//  - `transitioning` becomes true when `source` changes after completion,
+//    or load() is given a new source while `active`;
+//  - ready: status Ready, the swap, then statusChanged(), then loaded();
 //  - a load that starts while an animation runs first emits
 //    completeAnimation();
-//  - `active` (default true) gates loading: while false, load() and
-//    `source` only remember the source, which loads when `active` becomes
-//    true. An item already loaded stays;
-//  - `transitionEnabled` (default true) gates the animation: while false,
-//    animate() is not emitted and the replaced item goes at once;
-//  - `transitioning` is true from animate(transition) (the transition given
-//    to load(), "" for `source`) until `animating` is false, then
-//    transitionComplete() is emitted (at once when no animation runs);
-//  - loaded() is emitted when an item has loaded (status Ready), before
-//    animate().
+//  - `active` (default true): false unloads (status Null, the item swapped
+//    for none, the pending properties dropped); true again loads the
+//    remembered source;
+//  - `transitionEnabled` follows the loader's `visible` until written (and
+//    after a reset); turning false while `animating` emits
+//    completeAnimation().
+// Not done (Keel loads at once, the native loader in updatePolish): the
+// polish-time load, culling a new item until it is shown, the attached
+// object (AnimatedLoader.status / errorString on the loaded item).
 #ifndef KEEL_ANIMATEDLOADER_H
 #define KEEL_ANIMATEDLOADER_H
 
@@ -79,7 +91,7 @@ class KeelAnimatedLoader : public QQuickItem
     Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
     Q_PROPERTY(bool transitioning READ transitioning NOTIFY transitioningChanged)
     Q_PROPERTY(bool transitionEnabled READ transitionEnabled WRITE setTransitionEnabled
-                       NOTIFY transitionEnabledChanged)
+                       RESET resetTransitionEnabled NOTIFY transitionEnabledChanged)
 
 public:
     enum Status { Null, Ready, Loading, Error };
@@ -103,6 +115,7 @@ public:
     bool transitioning() const { return m_transitioning; }
     bool transitionEnabled() const { return m_transitionEnabled; }
     void setTransitionEnabled(bool enabled);
+    void resetTransitionEnabled();
 
     Q_INVOKABLE void load(const QVariant &source, const QString &transition = QString(),
                           const QVariantMap &properties = QVariantMap());
@@ -127,6 +140,7 @@ signals:
 
 protected:
     void componentComplete() override;
+    void itemChange(ItemChange change, const ItemChangeData &value) override;
 
 private:
     friend class KeelLoaderIncubator;
@@ -138,8 +152,11 @@ private:
     void clearReplaced();
     void cancelIncubation();
     void releaseIncubator();
-    void startTransition();
-    void finishTransition();
+    void swap(QQuickItem *next);
+    void finishSwap();
+    void unload();
+    void startTransitioning();
+    void updateTransitionEnabled(bool enabled);
 
     QVariant m_source;
     QPointer<QQuickItem> m_item;
@@ -160,8 +177,11 @@ private:
     bool m_active = true;
     bool m_transitioning = false;
     bool m_transitionEnabled = true;
-    // A load asked for while not active.
-    bool m_pending = false;
+    bool m_transitionEnabledSet = false;
+    // Inside componentComplete(): the first load is not animated.
+    bool m_completing = false;
+    // A load has started and its item is not swapped in yet.
+    bool m_loadPending = false;
 };
 
 #endif // KEEL_ANIMATEDLOADER_H
