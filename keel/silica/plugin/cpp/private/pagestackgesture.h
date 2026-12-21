@@ -63,10 +63,10 @@ public:
     // no forward), does not move the page that way (it stays at 0). Ungated,
     // the last page slid off, nothing navigated on release and the page below
     // stayed drawn beside it.
-    qreal leftDifference() const { return m_back ? qMax<qreal>(0, m_delta.x()) : 0; }
-    qreal rightDifference() const { return m_forward ? qMax<qreal>(0, -m_delta.x()) : 0; }
-    qreal upDifference() const { return m_back ? qMax<qreal>(0, m_delta.y()) : 0; }
-    qreal downDifference() const { return m_forward ? qMax<qreal>(0, -m_delta.y()) : 0; }
+    qreal leftDifference() const { return m_back ? qMax<qreal>(0, backDelta().x()) : 0; }
+    qreal rightDifference() const { return m_forward ? qMax<qreal>(0, -forwardDelta().x()) : 0; }
+    qreal upDifference() const { return m_back ? qMax<qreal>(0, backDelta().y()) : 0; }
+    qreal downDifference() const { return m_forward ? qMax<qreal>(0, -forwardDelta().y()) : 0; }
 
     // "Sailfish.Contacts.ContactCardPage" -> the file in the QML import path.
     Q_INVOKABLE QUrl resolveImportPage(const QString &source) const;
@@ -93,12 +93,27 @@ private:
     QPointF deltaTo(const QPointF &scenePos) const;
     bool wantsDrag(const QPointF &delta);
     void setDelta(const QPointF &delta);
+    void moveTo(const QPointF &scenePos);
     void finish(bool release);
+    // The pointer's way along the navigation axis only.
+    QPointF alongAxis(const QPointF &delta) const
+    {
+        return horizontalNavigationStyle() ? QPointF(delta.x(), 0) : QPointF(0, delta.y());
+    }
+    // The way for each direction: along the navigation axis it counts from
+    // that direction's origin, and is 0 until the origin is set.
+    QPointF backDelta() const { return m_delta - (m_backLatched ? m_backOrigin : alongAxis(m_delta)); }
+    QPointF forwardDelta() const { return m_delta - (m_forwardLatched ? m_forwardOrigin : alongAxis(m_delta)); }
 
     QPointF m_pressScenePos;
-    QPointF m_captureOffset; // the way to the capture point, in the page's frame
     int m_pointId = -1;
-    QPointF m_delta;
+    QPointF m_delta; // from the press
+    // As in Silica: the origin of each direction along the navigation axis
+    // is where the pointer is on the first move after the capture move.
+    QPointF m_backOrigin;
+    QPointF m_forwardOrigin;
+    bool m_backLatched = false;
+    bool m_forwardLatched = false;
     bool m_tracking = false;
     bool m_pressed = false;
     bool m_back = false;

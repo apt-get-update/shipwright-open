@@ -52,8 +52,8 @@ Item {
             verify(win.pageStack.pressed, "past 1.5 x startDragDistance")
         }
 
-        // The page follows the pointer only from where the swipe took it:
-        // the way to the capture point does not move the page.
+        // The page follows the pointer only from the first move after the one
+        // where the swipe took it: neither of those two moves the page.
         function test_page_follows_only_the_way_after_capture() {
             var d = Theme.startDragDistance
             var capture = Math.floor(d * 1.5) + 2
@@ -62,13 +62,27 @@ Item {
             verify(win.pageStack.pressed, "captured")
             compare(win.pageStack._leftFlickDifference, 0)
             mouseMove(win, 100 + capture + 40, 400, 10)
-            compare(win.pageStack._leftFlickDifference, 40)
-            // Back past the capture point: no travel the other way.
-            mouseMove(win, 100 + capture - 10, 400, 10)
+            compare(win.pageStack._leftFlickDifference, 0, "the move after capture sets the origin")
+            mouseMove(win, 100 + capture + 70, 400, 10)
+            compare(win.pageStack._leftFlickDifference, 30)
+            // Back past that origin: no travel the other way.
+            mouseMove(win, 100 + capture + 30, 400, 10)
             compare(win.pageStack._leftFlickDifference, 0)
-            mouseRelease(win, 100 + capture - 10, 400)
+            mouseRelease(win, 100 + capture + 30, 400)
             tryCompare(win.pageStack, "busy", false)
             compare(win.pageStack.depth, 2, "a swipe that went back is no back navigation")
+        }
+
+        // Only the navigation axis takes the later origin.
+        function test_origin_latch_keeps_the_cross_axis() {
+            var d = Theme.startDragDistance
+            var capture = Math.floor(d * 1.5) + 2
+            mousePress(win, 100, 400)
+            mouseMove(win, 100 + capture, 405, 10)
+            mouseMove(win, 100 + capture + 10, 410, 10)
+            mouseMove(win, 100 + capture + 20, 420, 10)
+            compare(win.pageStack._leftFlickDifference, 10)
+            compare(win.pageStack._upFlickDifference, 20)
         }
 
         function test_vertical_swipe_blocks_the_back_swipe() {
