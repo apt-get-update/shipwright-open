@@ -60,6 +60,35 @@ TestCase {
         compare(S.Screen.bottomRightCorner.x, S.Screen.width - 40)
     }
 
+    // The app window is cut round where the screen's corners are
+    // (RoundedWindowCorners over everything, radius the smallest corner's,
+    // here 35), unless _roundedCorners is false. A pixel's kept part is read
+    // as red x alpha over the app's opaque red child.
+    function test_app_window_corners_cut() {
+        var w = Qt.createQmlObject(
+            "import QtQuick; import QtQuick.Window; import Sailfish.Silica 1.0\n"
+            + "Window { width: 1032; height: 2272; visible: true\n"
+            + "  property alias app: app\n"
+            + "  ApplicationWindow { id: app; anchors.fill: parent\n"
+            + "    Rectangle { anchors.fill: parent; color: 'red' } } }", this)
+        waitForRendering(w.app)
+        function kept(image, x, y) { var c = image.pixel(x, y); return c.r * c.a }
+        var image = grabImage(w.app)
+        compare(kept(image, 0, 0), 0, "top left cut")
+        compare(kept(image, 1031, 0), 0, "top right cut")
+        compare(kept(image, 1031, 2271), 0, "bottom right cut")
+        compare(kept(image, 0, 2271), 0, "bottom left cut")
+        compare(kept(image, 8, 8), 0, "outside the arc of radius 35")
+        compare(kept(image, 12, 12), 1, "inside the arc of radius 35")
+        compare(kept(image, 34, 34), 1)
+        compare(kept(image, 516, 0), 1, "the top edge between the corners")
+        w.app._roundedCorners = false
+        waitForRendering(w.app)
+        image = grabImage(w.app)
+        compare(kept(image, 0, 0), 1, "not cut without _roundedCorners")
+        w.destroy()
+    }
+
     function test_jolla_phone_theme_sizes() {
         compare(S.Theme.pixelRatio, 1.5)
         compare(S.Theme._lineWidth, 4)
