@@ -21,7 +21,8 @@
 // written. The view keeps isCurrent, isExposed (current or the view's
 // alternate item) and inCache (false only once the view evicts the page).
 // Only the view's eviction emits remove(); nothing in C++ emits cleanup() or
-// transitionItemChanged().
+// transitionItemChanged(). While the Slide has a view, `offset` follows the
+// page's x (flow 0/180) or y (flow 90/270) on every move.
 #ifndef KEEL_SLIDE_H
 #define KEEL_SLIDE_H
 

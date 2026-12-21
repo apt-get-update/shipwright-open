@@ -11,6 +11,18 @@
 KeelSlide::KeelSlide(QObject *object)
     : QObject(object)
 {
+    // While it has a view, offset follows the page along the view's flow
+    // axis: x for 0/180, y for 90/270. Size changes do nothing.
+    if (auto *item = qobject_cast<QQuickItem *>(object)) {
+        connect(item, &QQuickItem::xChanged, this, [this, item] {
+            if (m_view && (m_view->flow() == LeftToRight || m_view->flow() == RightToLeft))
+                setOffset(item->x());
+        });
+        connect(item, &QQuickItem::yChanged, this, [this, item] {
+            if (m_view && (m_view->flow() == TopToBottom || m_view->flow() == BottomToTop))
+                setOffset(item->y());
+        });
+    }
 }
 
 KeelSlide *KeelSlide::qmlAttachedProperties(QObject *object)

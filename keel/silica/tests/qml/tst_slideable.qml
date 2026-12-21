@@ -154,6 +154,36 @@ Item {
             compare(p[1].Slide.offset, 10)
         }
 
+        // While the Slide has a view, offset follows the page's x (flow
+        // 0/180) or y (flow 90/270) on every move; the other axis, a size
+        // change or a page without a view: nothing.
+        function test_offset_follows_moves() {
+            var v = create()
+            var p = pages(v, 2)
+            v.currentItem = p[0]
+            var s = p[0].Slide
+            spy.target = null; spy.signalName = "offsetChanged"; spy.target = s; spy.clear()
+            p[0].x = 55
+            compare(s.offset, 55)
+            compare(spy.count, 1)
+            p[0].y = 77
+            p[0].width = 300
+            compare(s.offset, 55, "y and size do not count for a horizontal flow")
+            compare(spy.count, 1)
+            v.flow = Slide.TopToBottom
+            compare(s.offset, 77)
+            p[0].y = 33
+            compare(s.offset, 33)
+            p[0].x = 1
+            compare(s.offset, 33)
+            // No view: the position is not followed.
+            var t = p[1].Slide
+            t._offset = 5
+            p[1].x = 99
+            p[1].y = 99
+            compare(t.offset, 5)
+        }
+
         // alternateItem is read-only; `_alternateItem` writes it. The
         // alternate page is exposed but not current.
         function test_alternate_item() {
