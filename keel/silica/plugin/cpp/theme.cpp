@@ -112,6 +112,11 @@ void KeelTheme::update()
             hints->setColorScheme(scheme);
     }
 
+    // Qt's own drags (Flickable, MouseArea, the private gesture items) start
+    // where Silica's do: Silica's platform reports this distance to Qt.
+    if (QStyleHints *hints = QGuiApplication::styleHints(); hints->startDragDistance() != startDragDistance())
+        hints->setStartDragDistance(startDragDistance());
+
     if (changed)
         emitChanged();
 }
