@@ -18,6 +18,12 @@ KeelPulleyMenuLogic::KeelPulleyMenuLogic(QObject *parent)
 {
 }
 
+KeelPulleyMenuLogic::~KeelPulleyMenuLogic()
+{
+    if (m_window)
+        m_window->removeEventFilter(this);
+}
+
 void KeelPulleyMenuLogic::setFlickable(QQuickItem *flickable)
 {
     if (flickable == m_flickable)
@@ -30,7 +36,13 @@ void KeelPulleyMenuLogic::setFlickable(QQuickItem *flickable)
         m_connections << connect(flickable, SIGNAL(contentYChanged()), this, SLOT(update()));
         m_connections << connect(flickable, SIGNAL(movingChanged()), this, SLOT(update()));
         m_connections << connect(flickable, SIGNAL(draggingChanged()), this, SLOT(draggingChanged()));
+        if (flickable->metaObject()->indexOfSignal("verticalVelocityChanged()") >= 0)
+            m_connections << connect(flickable, SIGNAL(verticalVelocityChanged()), this, SLOT(velocityChanged()));
+        if (flickable->metaObject()->indexOfSignal("flickEnded()") >= 0)
+            m_connections << connect(flickable, SIGNAL(flickEnded()), this, SLOT(flickEnded()));
+        m_connections << connect(flickable, &QQuickItem::windowChanged, this, &KeelPulleyMenuLogic::watchWindow);
     }
+    watchWindow();
     if (menu() && menu()->metaObject()->indexOfSignal("_inactivePositionChanged()") >= 0) {
         m_connections << connect(menu(), SIGNAL(_inactivePositionChanged()), this, SLOT(inactivePositionChanged()));
         m_rest = menuReal("_inactivePosition");
@@ -64,13 +76,73 @@ void KeelPulleyMenuLogic::setActive(bool active)
         menu()->setProperty("active", active);
 }
 
+// The full-screen window item: the enclosing ApplicationWindow, else the
+// window's content item.
+QQuickItem *KeelPulleyMenuLogic::windowItem() const
+{
+    for (QQuickItem *p = m_flickable; p; p = p->parentItem()) {
+        if (p->metaObject()->indexOfProperty("__silica_applicationwindow_instance") >= 0)
+            return p;
+    }
+    return m_flickable && m_flickable->window() ? m_flickable->window()->contentItem() : nullptr;
+}
+
+void KeelPulleyMenuLogic::watchWindow()
+{
+    QQuickWindow *w = m_flickable ? m_flickable->window() : nullptr;
+    if (w == m_window)
+        return;
+    if (m_window)
+        m_window->removeEventFilter(this);
+    m_window = w;
+    if (m_window)
+        m_window->installEventFilter(this);
+}
+
+// Where the pointer was let go, and the time since it last moved.
+bool KeelPulleyMenuLogic::eventFilter(QObject *watched, QEvent *event)
+{
+    Q_UNUSED(watched)
+    switch (event->type()) {
+    case QEvent::MouseMove:
+    case QEvent::TouchUpdate:
+        m_sinceMove.restart();
+        break;
+    case QEvent::MouseButtonRelease:
+    case QEvent::TouchEnd: {
+        auto *pe = static_cast<QPointerEvent *>(event);
+        if (!pe->points().isEmpty())
+            m_releasePos = pe->points().first().scenePosition();
+        break;
+    }
+    default:
+        break;
+    }
+    return false;
+}
+
 bool KeelPulleyMenuLogic::outOfBounds() const
 {
-    if (!m_flickable)
+    QQuickItem *w = windowItem();
+    if (!m_flickable || !w)
         return false;
-    const qreal y = contentY();
-    const qreal finalPos = menuReal("_finalPosition");
-    return m_pullDown ? y < finalPos - 0.5 : y > finalPos + 0.5;
+    qreal v = m_flickable->property("verticalVelocity").toReal();
+    const qreal t = m_sinceMove.isValid() ? m_sinceMove.elapsed() : 0;
+    const QPointF s = w->mapFromScene(m_releasePos);
+    const qreal p = keel::themeValue(this, "paddingMedium", 12);
+    int angle = qRound(w->property("screenRotation").toReal());
+    if (m_pullDown) {
+        v = -v;
+        angle += 180;
+    }
+    const qreal step = v * t / 1000;
+    switch (((angle % 360) + 360) % 360) {
+    case 0: return s.y() + step < p;
+    case 180: return s.y() - step > w->height() - p;
+    case 90: return s.x() - step > w->width() - p;
+    case 270: return s.x() + step < p;
+    default: return false;
+    }
 }
 
 void KeelPulleyMenuLogic::draggingChanged()
@@ -143,34 +215,40 @@ void KeelPulleyMenuLogic::update()
 
 void KeelPulleyMenuLogic::monitorFlick()
 {
-    if (!m_flickable || !menu() || menu()->property("active").toBool())
+    m_monitor = 1;
+}
+
+void KeelPulleyMenuLogic::flickEnded()
+{
+    m_monitor = 0;
+}
+
+void KeelPulleyMenuLogic::velocityChanged()
+{
+    if (m_monitor == 0 || !m_flickable || !menu())
         return;
     const qreal v = m_flickable->property("verticalVelocity").toReal();
-    const qreal decel = qMax<qreal>(1.0, m_flickable->property("flickDeceleration").toReal());
+    const qreal gate = menuReal("_snapCalculationVelocity");
+    if (m_monitor == 1) {
+        if (qAbs(v) > gate)
+            m_monitor = 2;
+        return;
+    }
+    if (qAbs(v) >= gate)
+        return;
+    QPointer<KeelPulleyMenuLogic> self(this);
+    const qreal decel = m_flickable->property("flickDeceleration").toReal();
     const qreal y = contentY();
     const qreal inactive = menuReal("_inactivePosition");
-    const bool towards = m_pullDown ? v < 0 : v > 0;
-    if (!towards)
-        return;
-    const qreal distance = qAbs(m_pullDown ? y - inactive : inactive - y);
-    // The menu rests at the flickable's own bound when it does not overshoot:
-    // the flick then stops there by itself, with the flickable's deceleration,
-    // and a tap still stops it. An animation in its place ran too fast and let
-    // a tap through to the item below.
-    const int boundsBehavior = m_flickable->property("boundsBehavior").toInt();
-    const qreal originY = m_flickable->property("originY").toReal();
-    const qreal bound = m_pullDown
-        ? originY - m_flickable->property("topMargin").toReal()
-        : originY + m_flickable->property("contentHeight").toReal()
-              + m_flickable->property("bottomMargin").toReal() - m_flickable->height();
-    if (!(boundsBehavior & 2) && qAbs(bound - inactive) < 1)
-        return;
-    const qreal travel = v * v / (2 * decel);
-    if (travel > distance && distance > 0) {
-        // As in Silica: the time to come to rest over `distance` at the
-        // flickable's deceleration (the OutQuad animation's own profile).
-        emit animateFlick(qSqrt(2 * distance / decel), inactive);
+    if (decel > 0) {
+        // Where the flick comes to rest at this deceleration.
+        const qreal rest = y + 0.5 * v * qAbs(v / decel) - 7 * (v < 0 ? -1 : 1);
+        const qreal past = m_pullDown ? rest - inactive : inactive - rest;
+        if (past > 0 && past < menuReal("_snapThreshold"))
+            emit animateFlick(qSqrt(qAbs(2 * (y - inactive) / decel)), inactive);
     }
+    if (self)
+        m_monitor = 0;
 }
 
 // ---------------------------------------------------------------------------
