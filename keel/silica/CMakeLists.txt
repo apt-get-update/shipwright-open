@@ -285,6 +285,7 @@ qt_add_qml_module(silicaprivateplugin
         plugin/cpp/private/inversemousearea.cpp plugin/cpp/private/inversemousearea.h
         plugin/cpp/private/glassitem.cpp plugin/cpp/private/glassitem.h
         plugin/cpp/private/overlaygradient.cpp plugin/cpp/private/overlaygradient.h
+        plugin/cpp/private/roundedwindowcorners.cpp plugin/cpp/private/roundedwindowcorners.h
         plugin/cpp/private/pulleymenulogic.cpp plugin/cpp/private/pulleymenulogic.h
         plugin/cpp/private/textsupport.cpp plugin/cpp/private/textsupport.h
         plugin/cpp/private/textbaseitem.cpp plugin/cpp/private/textbaseitem.h

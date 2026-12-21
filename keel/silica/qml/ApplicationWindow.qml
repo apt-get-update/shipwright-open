@@ -22,6 +22,7 @@ import QtQuick
 import QtQuick.Window 2.15 as QtWindow
 import Keel 1.0
 import Sailfish.Silica.private 1.0
+import Sailfish.Silica 1.0 as KeelSilica // Silica's Screen (its rounded corners)
 
 Item {
     id: window
@@ -80,6 +81,9 @@ Item {
     property color dimmedRegionColor: Theme.highlightDimmerColor
     // Faded out and in by Silica's page orientation transition.
     property real _windowOpacity: 1.0
+    // The window is cut round where the screen's corners are (Silica's
+    // RoundedWindowCorners; BSD ApplicationWindow: true).
+    property bool _roundedCorners: true
 
     // The orientation a page allowing `allowed` takes on a device in
     // `device` orientation (default: the current device orientation; Silica's
@@ -314,6 +318,32 @@ Item {
         width: landscape ? window.height : window.width
         height: landscape ? window.width : window.height
         rotation: window.screenRotation
+    }
+
+    // The window's corners cut round over everything else, where the screen
+    // has rounded corners (Screen's corners, from the adaptation's dconf).
+    // RoundedWindowCorners has one radius: the smallest of the screen's
+    // corners, so no pixel the screen shows is cut.
+    RoundedWindowCorners {
+        anchors.fill: parent
+        z: 1000000
+        readonly property var _radii: [KeelSilica.Screen.topLeftCorner.radius || 0,
+                                       KeelSilica.Screen.topRightCorner.radius || 0,
+                                       KeelSilica.Screen.bottomRightCorner.radius || 0,
+                                       KeelSilica.Screen.bottomLeftCorner.radius || 0]
+        radius: {
+            var r = 0
+            for (var i = 0; i < _radii.length; ++i) {
+                if (_radii[i] > 0 && (r === 0 || _radii[i] < r))
+                    r = _radii[i]
+            }
+            return r
+        }
+        corners: !window._roundedCorners ? RoundedWindowCorners.None
+                 : (_radii[0] > 0 ? RoundedWindowCorners.TopLeft : 0)
+                   | (_radii[1] > 0 ? RoundedWindowCorners.TopRight : 0)
+                   | (_radii[2] > 0 ? RoundedWindowCorners.BottomRight : 0)
+                   | (_radii[3] > 0 ? RoundedWindowCorners.BottomLeft : 0)
     }
 
     // --- Cover ---------------------------------------------------------------------

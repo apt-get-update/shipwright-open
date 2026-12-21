@@ -151,6 +151,20 @@ if(KEEL_XVFB_RUN)
         TIMEOUT 120)
 endif()
 
+# RoundedWindowCorners: the software scene graph's cut, and under Xvfb (where
+# xvfb-run is found) the RHI material on OpenGL.
+add_test(NAME keel_silica_roundedcorners
+    COMMAND ${KEEL_QMLTESTRUNNER} -import "${KEEL_QML_OUTPUT_DIR}" -input "${CMAKE_CURRENT_SOURCE_DIR}/roundedcorners")
+set_tests_properties(keel_silica_roundedcorners PROPERTIES ENVIRONMENT "${_keel_test_env}" TIMEOUT 120)
+if(KEEL_XVFB_RUN)
+    add_test(NAME keel_silica_roundedcorners_gl
+        COMMAND ${KEEL_XVFB_RUN} -a ${KEEL_QMLTESTRUNNER} -import "${KEEL_QML_OUTPUT_DIR}"
+                -input "${CMAKE_CURRENT_SOURCE_DIR}/roundedcorners")
+    set_tests_properties(keel_silica_roundedcorners_gl PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=xcb;QT_QUICK_BACKEND=rhi;QSG_RHI_BACKEND=opengl;QML_IMPORT_PATH=${KEEL_QML_OUTPUT_DIR};XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime"
+        TIMEOUT 120)
+endif()
+
 # Label text format: markup in a PlainText Label (or under a window's
 # _defaultLabelFormat: Text.PlainText) loads no images, remote or local.
 find_package(Qt6 REQUIRED COMPONENTS Network)
