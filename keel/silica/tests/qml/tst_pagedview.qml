@@ -104,6 +104,27 @@ Item {
         }
     }
 
+    // As Silica's TabView: the contentItem laid out by the view's user.
+    Component {
+        id: laidOutContent
+        PagedView {
+            id: lv
+            width: 400
+            height: 600
+            model: 3
+            verticalAlignment: PagedView.AlignTop
+            contentItem {
+                y: 100
+                height: lv.height - 100
+            }
+            delegate: Rectangle {
+                width: PagedView.contentWidth
+                height: PagedView.contentHeight
+                color: "gray"
+            }
+        }
+    }
+
     ListModel { id: growing }
     ListModel { id: shrinking }
     Component {
@@ -181,6 +202,20 @@ Item {
             // The cache: the current page and two either side (wrapping).
             compare(root.made.sort(), [0, 1, 2, 4, 5])
             compare(v.contentItem.width, 400)
+        }
+
+        // PagedView.direction (Silica's attached type, read/write): the
+        // view's direction, followed until the page writes its own.
+        function test_attached_direction() {
+            var v = create({ "direction": PagedView.RightToLeft })
+            var page = v.currentItem
+            compare(page.PagedView.direction, PagedView.RightToLeft)
+            v.direction = PagedView.TopToBottom
+            compare(page.PagedView.direction, PagedView.TopToBottom)
+            page.PagedView.direction = PagedView.BottomToTop
+            compare(page.PagedView.direction, PagedView.BottomToTop)
+            v.direction = PagedView.LeftToRight
+            compare(page.PagedView.direction, PagedView.BottomToTop)
         }
 
         // Silica's itemAt() and exposedItems, which its TabButton reads.
@@ -413,6 +448,154 @@ Item {
             growing.insert(0, { n: 0 })
             compare(v.count, 3)
             verify(v.currentItem !== null)
+        }
+
+        // The native type's API (Keel's Silica spec, 0-api-reference.adoc
+        // and 1-page-stack.adoc "PagedView"): enum values, the int
+        // thresholds, distanceChanged, Control's palette and highlighted.
+        function test_native_api() {
+            var v = create()
+            compare(PagedView.LeftToRight, 0)
+            compare(PagedView.BottomToTop, 3)
+            compare(PagedView.AlignLeft, 1)
+            compare(PagedView.AlignHCenter, 4)
+            compare(PagedView.AlignRight, 2)
+            compare(PagedView.AlignTop, 32)
+            compare(PagedView.AlignVCenter, 128)
+            compare(PagedView.AlignBottom, 64)
+            compare(PagedView.NoWrap, 0)
+            compare(PagedView.WrapBegin, 1)
+            compare(PagedView.WrapEnd, 2)
+            compare(PagedView.Wrap, 3)
+            compare(PagedView.Animated, 0)
+            compare(PagedView.Immediate, 1)
+            verify(typeof v.distanceChanged === "function", "distanceChanged")
+            verify(typeof v.exposedItemsChanged === "function", "exposedItemsChanged")
+            v.moveDragThreshold = 10.7
+            compare(v.moveDragThreshold, 10, "moveDragThreshold is an int")
+            verify(v.palette !== undefined && v.palette !== null)
+            compare(v.highlighted, false)
+            compare(v.contentItem.parent, v)
+            var distance = 0
+            v.distanceChanged.connect(function() { ++distance })
+            v.moveTo(1)
+            tryCompare(v, "moving", false)
+            verify(distance > 0, "distanceChanged while the pages move")
+        }
+
+        // moveTo(): an index out of range does nothing, with either
+        // transition; moveTo(index) animates.
+        function test_move_to_bounds() {
+            var v = create()
+            v.moveTo(-1)
+            v.moveTo(-1, PagedView.Immediate)
+            v.moveTo(6)
+            v.moveTo(6, PagedView.Immediate)
+            compare(v.currentIndex, 0)
+            verify(!v.moving)
+            v.moveTo(5, PagedView.Immediate)
+            compare(v.currentIndex, 5)
+            verify(!v.moving)
+            v.moveTo(4)
+            compare(v.currentIndex, 4)
+            verify(v.moving, "moveTo(index) is Animated")
+            tryCompare(v, "moving", false)
+        }
+
+        // moveTo() moves the way of the sign of (target - current), even
+        // where wrapping the other way would be shorter.
+        function test_move_to_sign() {
+            var v = create({ "moveDuration": 2000 })
+            v.moveTo(5)
+            verify(v.moving)
+            verify(v.currentItem.x > 0, "page 5 comes from the right: " + v.currentItem.x)
+            v.moveTo(0, PagedView.Immediate)
+            v.moveTo(5, PagedView.Immediate)
+            v.moveTo(0)
+            verify(v.currentItem.x < 0, "page 0 comes from the left: " + v.currentItem.x)
+            var r = create({ "moveDuration": 2000, "direction": PagedView.RightToLeft })
+            r.moveTo(2)
+            verify(r.currentItem.x < 0, "right to left: a greater index comes from the left")
+        }
+
+        // wrapMode: WrapBegin wraps before the first page only, WrapEnd
+        // after the last only; wrapping needs more than one page.
+        function test_wrap_modes() {
+            var b = create({ "wrapMode": PagedView.WrapBegin })
+            mouseDrag(b, 100, 300, 250, 0)
+            tryCompare(b, "moving", false)
+            compare(b.currentIndex, 5, "WrapBegin: before the first is the last")
+            mouseDrag(b, 300, 300, -250, 0)
+            tryCompare(b, "moving", false)
+            compare(b.currentIndex, 5, "WrapBegin: nothing after the last")
+            var e = create({ "wrapMode": PagedView.WrapEnd })
+            mouseDrag(e, 100, 300, 250, 0)
+            tryCompare(e, "moving", false)
+            compare(e.currentIndex, 0, "WrapEnd: nothing before the first")
+            e.moveTo(5, PagedView.Immediate)
+            mouseDrag(e, 300, 300, -250, 0)
+            tryCompare(e, "moving", false)
+            compare(e.currentIndex, 0, "WrapEnd: after the last is the first")
+            var one = create({ "model": 1 })
+            root.made = []
+            mouseDrag(one, 100, 300, 250, 0)
+            tryCompare(one, "moving", false)
+            compare(one.currentIndex, 0)
+            compare(one.currentItem.x, 0)
+            compare(root.made, [], "one page: no wrapped copy")
+        }
+
+        // The attached object's signals (spec names) and an item that is
+        // not a page finding its view among its ancestors.
+        function test_attached_signals_and_ancestor() {
+            var v = create()
+            var page = v.currentItem
+            var widths = 0, currents = 0
+            page.PagedView.contentWidthChanged.connect(function() { ++widths })
+            page.PagedView.currentItemChanged.connect(function() { ++currents })
+            v.width = 300
+            compare(page.PagedView.contentWidth, 300)
+            verify(widths > 0, "contentWidthChanged")
+            v.moveTo(1, PagedView.Immediate)
+            verify(!page.current)
+            verify(currents > 0, "currentItemChanged")
+            var child = Qt.createQmlObject("import QtQuick; Item { }", v.currentItem)
+            compare(child.PagedView.view, v)
+            compare(child.PagedView.contentHeight, 600)
+            compare(child.PagedView.direction, PagedView.LeftToRight)
+            child.destroy()
+        }
+
+        // contentItem follows the view's size until its user lays it out.
+        function test_content_item_laid_out_by_the_user() {
+            var v = createTemporaryObject(laidOutContent, root)
+            tryVerify(function() { return v.currentItem !== null })
+            compare(v.contentItem.y, 100)
+            compare(v.contentItem.height, 500)
+            compare(v.currentItem.height, 500)
+            v.height = 500
+            compare(v.contentItem.height, 400, "the user's binding stays")
+            compare(v.currentItem.height, 400)
+            v.width = 300
+            compare(v.contentItem.width, 300, "the width still follows the view")
+            compare(v.currentItem.width, 300)
+        }
+
+        // exposedItems: the pages shown even in part, as they move.
+        function test_exposed_items_follow_a_drag() {
+            var v = create()
+            var changes = 0
+            v.exposedItemsChanged.connect(function() { ++changes })
+            mousePress(v, 300, 300)
+            mouseMove(v, 250, 300, -1, Qt.LeftButton)
+            mouseMove(v, 200, 300, -1, Qt.LeftButton)
+            mouseMove(v, 150, 300, -1, Qt.LeftButton)
+            compare(v.exposedItems.length, 2)
+            verify(changes > 0)
+            mouseRelease(v, 150, 300)
+            tryCompare(v, "moving", false)
+            compare(v.exposedItems.length, 1)
+            compare(v.exposedItems[0], v.currentItem)
         }
     }
 }
