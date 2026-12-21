@@ -6,7 +6,8 @@
 // flat core of half-size centersize, a disc fading over `border`, a Gaussian
 // shine of width `sigma`, soft dashes along the item's x axis, the halo in
 // backgroundColor and a weight towards `color` raised by brightness, the
-// shine, the disc and the pattern's alpha. Colours are premultiplied.
+// shine, the disc and the pattern's alpha. Colours arrive as straight RGBA;
+// dashes are in window pixels (gl_FragCoord).
 // KeelGlassItem::render() is the same computation for the software scene
 // graph; keep the two in step.
 #version 440

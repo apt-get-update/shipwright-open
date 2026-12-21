@@ -14,18 +14,23 @@
 // `color` raised by brightness and the pattern's alpha, and soft dashes along
 // the item's x axis. The software scene graph gets the same computation
 // painted into an image (render()), once per change.
-// The spec leaves open how the properties map onto those uniforms; Keel's
-// mapping (glassParameters() in glassitem.cpp):
-//   centersize = ((1 - ratio) x max(0, 1/2 - height / (2 width)), 0): ratio 1
-//     is a dot, ratio 0 a capsule along the width;
-//   border = radius; sigma = sqrt(2) x falloffRadius (fitted to the glow
-//     measured on published screenshots, tests/screenshots/reference);
-//   brightness x 0.5 when dimmed;
-//   dash = (dashed ? dashLength : 0, dashLength + dashMargin, dashOffset) and
-//     size = 2 x radius x height, in device pixels (dash ends soft over the
-//     core's radius);
-//   pattern: an image (file or qrc URL) tiled over the scene, unset = none.
-// Default size Theme.itemSizeExtraSmall square.
+// The spec's property -> uniform mapping (glassParameters() in glassitem.cpp):
+//   color, backgroundColor: straight (not premultiplied) RGBA;
+//   border = radius; sigma = falloffRadius; brightness x 0.3 when dimmed;
+//   centersize: with ratio 0 the long axis (x when width >= height, else y)
+//     gets (long - short) / long x 0.5, the other 0; any other ratio (0, 0);
+//   dash = (dashed ? dashLength : 0, dashLength + dashMargin, dashOffset), in
+//     window pixels (gl_FragCoord): the dash phase is fixed to the window;
+//   size = 8: dash ends soften over 4 px, dashes show when dashLength > 4;
+//   pattern: 1 texel per window pixel, from the window's centre, y down,
+//     linear, repeated; no texture = a pattern term of 1.
+// No halo padding: the quad is the item's rect, the glow is cut at its edge.
+// pattern defaults to the theme's glass pattern: native Silica's
+// Theme.patternImage, which Keel's Theme lacks; Keel's equivalent is its glass
+// dither (ambience/glass-dither.png, the tile ApplicationWindow lays over the
+// wallpaper). Writing pattern stops following it; resetting follows it again.
+// Default size Theme.itemSizeExtraSmall square (native: itemSizeMedium; Keel's
+// Switch and TextSwitch layouts rely on the smaller size).
 #ifndef KEEL_GLASSITEM_H
 #define KEEL_GLASSITEM_H
 
@@ -43,11 +48,11 @@ class KeelGlassItem : public QQuickItem
     QML_NAMED_ELEMENT(GlassItem)
     Q_PROPERTY(QColor color READ color WRITE setColor NOTIFY colorChanged)
     Q_PROPERTY(QColor backgroundColor READ backgroundColor WRITE setBackgroundColor NOTIFY backgroundColorChanged)
-    Q_PROPERTY(QUrl pattern READ pattern WRITE setPattern NOTIFY patternChanged)
+    Q_PROPERTY(QUrl pattern READ pattern WRITE setPattern RESET resetPattern NOTIFY patternChanged)
     Q_PROPERTY(bool dimmed READ dimmed WRITE setDimmed NOTIFY dimmedChanged)
     Q_PROPERTY(qreal brightness READ brightness WRITE setBrightness NOTIFY brightnessChanged)
-    Q_PROPERTY(qreal radius READ radius WRITE setRadius NOTIFY radiusChanged)
-    Q_PROPERTY(qreal falloffRadius READ falloffRadius WRITE setFalloffRadius NOTIFY falloffRadiusChanged)
+    Q_PROPERTY(qreal radius READ radius WRITE setRadius RESET resetRadius NOTIFY radiusChanged)
+    Q_PROPERTY(qreal falloffRadius READ falloffRadius WRITE setFalloffRadius RESET resetFalloffRadius NOTIFY falloffRadiusChanged)
     Q_PROPERTY(qreal defaultFalloffRadius READ defaultFalloffRadius CONSTANT)
     Q_PROPERTY(qreal ratio READ ratio WRITE setRatio NOTIFY ratioChanged)
     Q_PROPERTY(bool dashed READ dashed WRITE setDashed NOTIFY dashedChanged)
@@ -75,23 +80,27 @@ public:
     void setBackgroundColor(const QColor &c) { set(m_backgroundColor, c, &KeelGlassItem::backgroundColorChanged); }
     QUrl pattern() const { return m_pattern; }
     void setPattern(const QUrl &url);
+    void resetPattern();
     bool dimmed() const { return m_dimmed; }
     void setDimmed(bool d) { set(m_dimmed, d, &KeelGlassItem::dimmedChanged); }
     qreal brightness() const { return m_brightness; }
     void setBrightness(qreal b) { set(m_brightness, b, &KeelGlassItem::brightnessChanged); }
     qreal radius() const { return m_radius; }
     void setRadius(qreal r) { set(m_radius, r, &KeelGlassItem::radiusChanged); }
+    void resetRadius() { setRadius(defaultFalloffRadius()); }
     qreal falloffRadius() const { return m_falloffRadius; }
     void setFalloffRadius(qreal r) { set(m_falloffRadius, r, &KeelGlassItem::falloffRadiusChanged); }
-    qreal defaultFalloffRadius() const { return 0.17; }
+    void resetFalloffRadius() { setFalloffRadius(defaultFalloffRadius()); }
+    qreal defaultFalloffRadius() const { return 0.15; }
     qreal ratio() const { return m_ratio; }
     void setRatio(qreal r) { set(m_ratio, r, &KeelGlassItem::ratioChanged); }
     bool dashed() const { return m_dashed; }
     void setDashed(bool d) { set(m_dashed, d, &KeelGlassItem::dashedChanged); }
     qreal dashLength() const { return m_dashLength; }
-    void setDashLength(qreal l) { set(m_dashLength, l, &KeelGlassItem::dashLengthChanged); }
+    // Repaint only when dashed (the dashes are all they change).
+    void setDashLength(qreal l) { setDash(m_dashLength, l, &KeelGlassItem::dashLengthChanged); }
     qreal dashMargin() const { return m_dashMargin; }
-    void setDashMargin(qreal m) { set(m_dashMargin, m, &KeelGlassItem::dashMarginChanged); }
+    void setDashMargin(qreal m) { setDash(m_dashMargin, m, &KeelGlassItem::dashMarginChanged); }
     qreal dashOffset() const { return m_dashOffset; }
     void setDashOffset(qreal o) { set(m_dashOffset, o, &KeelGlassItem::dashOffsetChanged); }
     bool cache() const { return m_cache; }
@@ -107,9 +116,11 @@ public:
     struct Parameters {
         qreal centerX, centerY;  // centersize
         qreal border, sigma, brightness, size;
-        qreal dashLength, dashPeriod, dashOffset;  // device pixels
+        qreal dashLength, dashPeriod, dashOffset;  // window pixels
     };
-    Parameters glassParameters(qreal devicePixelRatio) const;
+    Parameters glassParameters() const;
+    // The theme's glass pattern, the default of `pattern`.
+    static QUrl themePattern();
     // The glow as the software scene graph shows it: the shader's computation.
     QImage render() const;
 
@@ -144,6 +155,15 @@ private:
         emit(this->*notify)();
         update();
     }
+    void setDash(qreal &field, qreal value, void (KeelGlassItem::*notify)())
+    {
+        if (field == value)
+            return;
+        field = value;
+        emit(this->*notify)();
+        if (m_dashed)
+            update();
+    }
     void loadPattern();
     qreal devicePixelRatio() const;
 
@@ -152,17 +172,18 @@ private:
     bool m_highlightedSet = false;
     QColor m_color = QColor(255, 255, 255);
     QColor m_backgroundColor = Qt::transparent;
-    QUrl m_pattern;
+    QUrl m_pattern = themePattern();
+    bool m_patternSet = false;
     QImage m_patternImage;
     bool m_patternDirty = true;
     bool m_dimmed = false;
     qreal m_brightness = 1.0;
-    qreal m_radius = 0.22;
-    qreal m_falloffRadius = 0.17;
+    qreal m_radius = 0.15;
+    qreal m_falloffRadius = 0.15;
     qreal m_ratio = 1.0;
     bool m_dashed = false;
-    qreal m_dashLength = 0;
-    qreal m_dashMargin = 0;
+    qreal m_dashLength = 35;
+    qreal m_dashMargin = 15;
     qreal m_dashOffset = 0;
     bool m_cache = true;
 };

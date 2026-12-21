@@ -6,8 +6,10 @@
 // shader the Silica look spec describes (a flat core of centersize, a disc
 // fading over `border`, a Gaussian shine of width `sigma`, the halo in
 // backgroundColor, brightness and the pattern raising the colour's weight,
-// soft dashes along the item's x axis). glassWeight() below is that rule, with
-// Keel's mapping of the properties onto it (glassitem.h).
+// soft dashes along the item's x axis). glass() below is that rule with the
+// spec's property -> uniform mapping (border = radius, sigma = falloffRadius,
+// dimmed x 0.3, size 8, centersize from ratio == 0, straight colours, dashes
+// and pattern in window pixels).
 import QtQuick 2.6
 import QtTest 1.0
 import Sailfish.Silica 1.0  // the glass shaders are in its resources
@@ -17,6 +19,9 @@ Item {
     id: root
     width: 400
     height: 300
+
+    // No pattern term (alpha 0 everywhere), for the profile tests.
+    readonly property url clearPattern: Qt.resolvedUrl("data/glass-clear.png")
 
     Rectangle {
         id: dotHolder
@@ -29,6 +34,7 @@ Item {
             color: "white"
             radius: 0.22
             falloffRadius: 0.17
+            pattern: root.clearPattern
         }
     }
 
@@ -45,6 +51,24 @@ Item {
             radius: 0.1
             falloffRadius: 0.1
             ratio: 0.0
+            pattern: root.clearPattern
+        }
+    }
+
+    Rectangle {
+        id: tallHolder
+        x: 320
+        width: 40
+        height: 200
+        color: "black"
+        Private.GlassItem {
+            id: tall
+            anchors.fill: parent
+            color: "white"
+            radius: 0.1
+            falloffRadius: 0.1
+            ratio: 0.0
+            pattern: root.clearPattern
         }
     }
 
@@ -65,8 +89,9 @@ Item {
             dot.opacity = 1
             dot.brightness = 1
             dot.dimmed = false
-            dot.pattern = ""
+            dot.pattern = root.clearPattern
             bar.dashed = false
+            bar.ratio = 0
         }
 
         function smoothstep(e0, e1, x) {
@@ -75,18 +100,24 @@ Item {
         }
 
         // The spec's fragment rule for a pixel centre (px, py) of an item of
-        // w x h at the window's (ox, oy), Keel's property mapping. Returns
-        // the foreground weight, the halo factor and the dash opacity.
+        // w x h whose left edge is at window x ox, the spec's mapping.
+        // Returns the foreground weight, the halo factor and the dash opacity.
         function glass(item, px, py, ox, pattern) {
             var w = item.width, h = item.height
-            var cx = (1 - item.ratio) * Math.max(0, 0.5 - h / (2 * w))
+            var cx = 0, cy = 0
+            if (item.ratio === 0) {
+                var c = (Math.max(w, h) - Math.min(w, h)) / Math.max(w, h) * 0.5
+                if (w >= h)
+                    cx = c
+                else
+                    cy = c
+            }
             var dx = Math.max(0, Math.abs(px / w - 0.5) - cx) / (1 - 2 * cx)
-            var dy = Math.abs(py / h - 0.5)
+            var dy = Math.max(0, Math.abs(py / h - 0.5) - cy) / (1 - 2 * cy)
             var d = Math.sqrt(dx * dx + dy * dy)
             var border = item.radius
-            var sigma = Math.SQRT2 * item.falloffRadius
-            var size = Math.max(1, 2 * item.radius * h)
-            var half = size / 2
+            var sigma = item.falloffRadius
+            var half = 4  // size is a constant 8
             var dash = 1
             if (item.dashed && item.dashLength > half) {
                 var period = item.dashLength + item.dashMargin
@@ -97,7 +128,7 @@ Item {
             }
             var disc = 1 - smoothstep(0, 1, d / border)
             var shine = dash * Math.min(1, Math.pow(2, -d * d / (sigma * sigma)))
-            var brightness = item.brightness * (item.dimmed ? 0.5 : 1)
+            var brightness = item.brightness * (item.dimmed ? 0.3 : 1)
             var weight = dash * Math.min(1, brightness * shine * (1 + shine + 2 * disc) * 0.25
                                          + shine * (pattern || 0))
             return { weight: weight, halo: shine * (1 - disc), dash: dash }
@@ -109,24 +140,45 @@ Item {
         }
 
         function test_api() {
-            // The spec's 14 properties, with Keel's defaults.
+            // The spec's 14 properties and native defaults.
             var names = ["color", "backgroundColor", "pattern", "dimmed", "cache", "radius",
                          "falloffRadius", "defaultFalloffRadius", "ratio", "dashed",
                          "dashOffset", "dashLength", "dashMargin", "brightness"]
             for (var i = 0; i < names.length; ++i)
                 verify(probe[names[i]] !== undefined, names[i])
-            compare(probe.defaultFalloffRadius, 0.17)
-            compare(probe.brightness, 1.0)
+            compare(probe.color, Qt.rgba(1, 1, 1, 1))
+            compare(probe.backgroundColor, Qt.rgba(0, 0, 0, 0))
+            compare(probe.radius, 0.15)
+            compare(probe.falloffRadius, 0.15)
+            compare(probe.defaultFalloffRadius, 0.15)
             compare(probe.ratio, 1.0)
+            compare(probe.dashLength, 35)
+            compare(probe.dashMargin, 15)
+            compare(probe.dashOffset, 0)
+            compare(probe.brightness, 1.0)
             compare(probe.dimmed, false)
             compare(probe.dashed, false)
             compare(probe.cache, true)
-            compare(probe.pattern.toString(), "")
+            // radius and falloffRadius reset to 0.15.
+            probe.radius = 0.3
+            probe.radius = undefined
+            compare(probe.radius, 0.15)
+            probe.falloffRadius = 0.3
+            probe.falloffRadius = undefined
+            compare(probe.falloffRadius, 0.15)
+        }
+
+        // pattern: a URL, by default the theme's glass pattern (Keel: its glass
+        // dither), followed until written; reset follows the theme again.
+        function test_pattern_default() {
+            var theme = "qrc:/qt/qml/Sailfish/Silica/ambience/glass-dither.png"
+            compare(probe.pattern.toString(), theme)
             probe.pattern = Qt.resolvedUrl("data/glass-pattern.png")
             compare(patternSpy.count, 1)
             probe.pattern = Qt.resolvedUrl("data/glass-pattern.png")
             compare(patternSpy.count, 1)
-            probe.pattern = ""
+            probe.pattern = undefined
+            compare(probe.pattern.toString(), theme)
             compare(patternSpy.count, 2)
         }
 
@@ -147,7 +199,7 @@ Item {
             }
         }
 
-        // Colour, opacity and brightness scale the weight; dimmed halves it.
+        // Colour, opacity and brightness scale the weight; dimmed x 0.3.
         function test_colour_opacity_brightness() {
             dot.color = "#ff0000"
             dot.opacity = 0.5
@@ -165,10 +217,20 @@ Item {
             waitForRendering(dotHolder)
             image = grabImage(dotHolder)
             g = glass(dot, 50.5, 50.5, 0)
-            near(g.weight, 0.5, 0.005, "spec weight when dimmed")
+            near(g.weight, 0.3, 0.005, "spec weight when dimmed")
             near(image.red(50, 50) / 255, g.weight, 0.03, "dimmed centre")
-            dot.dimmed = false
-            dot.color = "white"
+        }
+
+        // Colour uniforms are straight RGBA: a half-transparent red mixes to
+        // (w, 0, 0, w / 2), so over black the red is the full weight.
+        function test_straight_colour() {
+            dot.color = Qt.rgba(1, 0, 0, 0.5)
+            waitForRendering(dotHolder)
+            var image = grabImage(dotHolder)
+            for (var x = 50; x < 90; x += 5) {
+                var g = glass(dot, x + 0.5, 50.5, 0)
+                near(image.red(x, 50) / 255, g.weight, 0.03, "straight red x=" + x)
+            }
         }
 
         // The halo: backgroundColor x shine x (1 - disc), under the colour.
@@ -182,11 +244,9 @@ Item {
                 var g = glass(dot, x + 0.5, 50.5, 0)
                 near(image.green(x, 50) / 255, g.halo * (1 - g.weight), 0.03, "halo x=" + x)
             }
-            dot.backgroundColor = "transparent"
-            dot.color = "white"
         }
 
-        // ratio 0: a flat core along the width, ends that fall off as the dot's.
+        // ratio 0: a flat core along the long axis.
         function test_capsule() {
             waitForRendering(barHolder)
             var image = grabImage(barHolder)
@@ -201,8 +261,31 @@ Item {
             }
         }
 
-        // Dashes along x: dashLength lit, every dashLength + dashMargin,
-        // shifted by dashOffset, with soft ends of half `size`.
+        // A tall item with ratio 0: the core runs along y.
+        function test_tall_capsule() {
+            waitForRendering(tallHolder)
+            var image = grabImage(tallHolder)
+            for (var y = 0; y < 200; y += 7) {
+                var g = glass(tall, 20.5, y + 0.5, 320)
+                near(image.red(20, y) / 255, g.weight, 0.03, "tall y=" + y)
+            }
+            near(image.red(20, 100) / 255, image.red(20, 40) / 255, 0.01, "flat core along y")
+        }
+
+        // Only ratio == 0 vs != 0 matters: 0.5 is a dot as 1 is.
+        function test_ratio_zero_or_not() {
+            bar.ratio = 0.5
+            waitForRendering(barHolder)
+            var image = grabImage(barHolder)
+            for (var x = 0; x < 300; x += 15) {
+                var g = glass(bar, x + 0.5, 30.5, 0)
+                near(image.red(x, 30) / 255, g.weight, 0.03, "ratio 0.5 x=" + x)
+            }
+            verify(image.red(60, 30) < image.red(150, 30) - 20, "no flat core")
+        }
+
+        // Dashes along x in window pixels: dashLength lit, every dashLength +
+        // dashMargin, shifted by dashOffset, with ends soft over 4 px.
         function test_dashes() {
             bar.dashLength = 20
             bar.dashMargin = 20
@@ -217,22 +300,35 @@ Item {
                 if (g.dash > 0.99) ++lit
                 if (g.dash < 0.01) ++dark
             }
-            verify(lit > 40 && dark > 80, "lit " + lit + ", dark " + dark)
-            bar.dashed = false
+            verify(lit > 60 && dark > 80, "lit " + lit + ", dark " + dark)
         }
 
-        // The pattern's alpha adds shine x alpha to the weight; tiled over the
-        // scene at device pixels (here every other column opaque).
+        // The pattern's alpha adds shine x alpha to the weight; 1 texel per
+        // window pixel, from the window's centre (here every other column).
         function test_pattern() {
             dot.brightness = 0.3
             dot.pattern = Qt.resolvedUrl("data/glass-pattern.png")
             waitForRendering(dotHolder)
             var image = grabImage(dotHolder)
             for (var x = 60; x < 96; x += 1) {
+                // Window x - width/2 (200) keeps the parity of x.
                 var g = glass(dot, x + 0.5, 50.5, 0, x % 2 === 0 ? 1 : 0)
                 near(image.red(x, 50) / 255, g.weight, 0.03, "pattern x=" + x)
             }
-            verify(image.red(80, 50) - image.red(81, 50) > 40, "opaque column brighter")
+            verify(image.red(70, 50) - image.red(71, 50) > 40, "opaque column brighter")
+        }
+
+        // No pattern texture (an unloadable URL): the pattern term is 1.
+        function test_missing_pattern() {
+            dot.brightness = 0.3
+            ignoreWarning(new RegExp("GlassItem: cannot load the pattern"))
+            dot.pattern = Qt.resolvedUrl("data/no-such-pattern.png")
+            waitForRendering(dotHolder)
+            var image = grabImage(dotHolder)
+            for (var x = 60; x < 96; x += 4) {
+                var g = glass(dot, x + 0.5, 50.5, 0, 1)
+                near(image.red(x, 50) / 255, g.weight, 0.03, "no texture x=" + x)
+            }
         }
     }
 }
