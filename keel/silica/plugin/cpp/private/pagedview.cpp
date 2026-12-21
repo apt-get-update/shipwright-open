@@ -3,6 +3,8 @@
 
 #include "pagedview.h"
 
+#include <QMetaMethod>
+#include <QMetaProperty>
 #include <QtQml/qqml.h>
 
 KeelPagedViewAttached::KeelPagedViewAttached(QObject *attachee)
@@ -41,10 +43,7 @@ void KeelPagedViewAttached::findView()
         if (m_view)
             disconnect(m_view, nullptr, this, nullptr);
         m_view = found;
-        if (m_view)
-            connect(m_view, &KeelPagedViewBase::contentSizeChanged, this, &KeelPagedViewAttached::contentSizeChanged);
-        emit viewChanged();
-        emit contentSizeChanged();
+        watchView();
     }
 }
 
@@ -56,10 +55,44 @@ void KeelPagedViewAttached::setView(KeelPagedViewBase *view)
     if (m_view)
         disconnect(m_view, nullptr, this, nullptr);
     m_view = view;
-    if (m_view)
+    watchView();
+}
+
+void KeelPagedViewAttached::watchView()
+{
+    disconnect(m_directionConnection);
+    if (m_view) {
         connect(m_view, &KeelPagedViewBase::contentSizeChanged, this, &KeelPagedViewAttached::contentSizeChanged);
+        // The view's `direction` (PagedView.qml declares it).
+        const QMetaObject *mo = m_view->metaObject();
+        const int index = mo->indexOfProperty("direction");
+        if (!m_directionSet && index >= 0 && mo->property(index).hasNotifySignal()) {
+            const QMetaMethod signal = mo->property(index).notifySignal();
+            const QMetaMethod slot = staticMetaObject.method(staticMetaObject.indexOfSignal("directionChanged()"));
+            m_directionConnection = connect(m_view, signal, this, slot);
+        }
+    }
     emit viewChanged();
     emit contentSizeChanged();
+    if (!m_directionSet)
+        emit directionChanged();
+}
+
+int KeelPagedViewAttached::direction() const
+{
+    if (m_directionSet)
+        return m_direction;
+    return m_view ? m_view->property("direction").toInt() : 0;
+}
+
+void KeelPagedViewAttached::setDirection(int direction)
+{
+    const int old = this->direction();
+    disconnect(m_directionConnection);
+    m_directionSet = true;
+    m_direction = direction;
+    if (direction != old)
+        emit directionChanged();
 }
 
 void KeelPagedViewAttached::setState(bool current, bool exposed)

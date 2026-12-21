@@ -183,6 +183,20 @@ Item {
             compare(v.contentItem.width, 400)
         }
 
+        // PagedView.direction (Silica's attached type, read/write): the
+        // view's direction, followed until the page writes its own.
+        function test_attached_direction() {
+            var v = create({ "direction": PagedView.RightToLeft })
+            var page = v.currentItem
+            compare(page.PagedView.direction, PagedView.RightToLeft)
+            v.direction = PagedView.TopToBottom
+            compare(page.PagedView.direction, PagedView.TopToBottom)
+            page.PagedView.direction = PagedView.BottomToTop
+            compare(page.PagedView.direction, PagedView.BottomToTop)
+            v.direction = PagedView.LeftToRight
+            compare(page.PagedView.direction, PagedView.BottomToTop)
+        }
+
         // Silica's itemAt() and exposedItems, which its TabButton reads.
         function test_item_at_and_exposed_items() {
             var v = create()
