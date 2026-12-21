@@ -12,6 +12,8 @@
 #   glass-dither.png   8x8 tile of faint white specks that ApplicationWindow
 #                      lays over the blurred wallpaper, like the fine pattern
 #                      Sailfish OS 4/5 shows on application backgrounds
+#   glass-pattern.png  16x16 tile of brighter specks, GlassItem's default
+#                      pattern (Silica's Theme.patternImage stand-in)
 #
 # The wallpapers are soft on purpose: ApplicationWindow blurs them further
 # (image://keelambience). Requires Pillow.
@@ -96,11 +98,28 @@ def dither():
     return tile
 
 
+def pattern():
+    """GlassItem's default pattern: a 16x16 tile of eight staggered specks,
+    each the dither's point fading downwards (1, 3, 5, 7 texels) but bright,
+    with the statistics of the tile Silica's glass uses (half the texels clear,
+    alpha about 0.96 / 0.6 / 0.3 / 0.15, mean 0.166)."""
+    tile = Image.new("RGBA", (16, 16), (255, 255, 255, 0))
+    rows = [245, 153, 77, 38]
+    for band, shift in enumerate((0, 4, 2, 6)):
+        for ox in (shift, shift + 8):
+            oy = band * 4
+            for dy, alpha in enumerate(rows):
+                for dx in range(-dy, dy + 1):
+                    tile.putpixel(((ox + dx) % 16, (oy + dy) % 16), (255, 255, 255, alpha))
+    return tile
+
+
 def main():
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.abspath(__file__))
     dark().save(os.path.join(out, "harbour-dark.jpg"), quality=88, optimize=True, progressive=True)
     light().save(os.path.join(out, "harbour-light.jpg"), quality=88, optimize=True, progressive=True)
     dither().save(os.path.join(out, "glass-dither.png"), optimize=True)
+    pattern().save(os.path.join(out, "glass-pattern.png"), optimize=True)
 
 
 if __name__ == "__main__":

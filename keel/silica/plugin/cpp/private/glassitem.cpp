@@ -51,14 +51,26 @@ void KeelGlassItem::resetHighlighted()
         emit highlightedChanged();
 }
 
+QUrl KeelGlassItem::themePattern()
+{
+    return QUrl(QStringLiteral("qrc:/qt/qml/Sailfish/Silica/ambience/glass-pattern.png"));
+}
+
 void KeelGlassItem::setPattern(const QUrl &url)
 {
+    m_patternSet = true;
     if (m_pattern == url)
         return;
     m_pattern = url;
     loadPattern();
     emit patternChanged();
     update();
+}
+
+void KeelGlassItem::resetPattern()
+{
+    setPattern(themePattern());
+    m_patternSet = false;
 }
 
 void KeelGlassItem::loadPattern()
@@ -70,20 +82,24 @@ void KeelGlassItem::loadPattern()
     const QQmlContext *context = qmlContext(this);
     const QUrl url = context ? context->resolvedUrl(m_pattern) : m_pattern;
     const QString file = QQmlFile::urlToLocalFileOrQrc(url);
-    if (file.isEmpty() || !m_patternImage.load(file))
-        qWarning("GlassItem: cannot load the pattern %s", qPrintable(url.toString()));
-    else
+    // Keel's theme pattern lives in Sailfish.Silica's resources: without
+    // that module the item draws as with no texture, quietly.
+    if (file.isEmpty() || !m_patternImage.load(file)) {
+        if (m_patternSet)
+            qWarning("GlassItem: cannot load the pattern %s", qPrintable(url.toString()));
+    } else {
         m_patternImage = m_patternImage.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    }
 }
 
 void KeelGlassItem::componentComplete()
 {
     QQuickItem::componentComplete();
     m_palette->componentComplete();
-    const qreal size = keel::themeValue(this, "itemSizeExtraSmall", 70);
+    // Theme.itemSizeMedium, truncated to an integer as Silica does.
+    const qreal size = std::trunc(keel::themeValue(this, "itemSizeMedium", 100));
     setImplicitSize(size, size);
-    if (!m_pattern.isEmpty())
-        loadPattern();  // relative to the now complete context
+    loadPattern();  // relative to the now complete context
 }
 
 qreal KeelGlassItem::devicePixelRatio() const
@@ -91,23 +107,27 @@ qreal KeelGlassItem::devicePixelRatio() const
     return window() ? window()->effectiveDevicePixelRatio() : 1.0;
 }
 
-KeelGlassItem::Parameters KeelGlassItem::glassParameters(qreal dpr) const
+KeelGlassItem::Parameters KeelGlassItem::glassParameters() const
 {
-    const qreal w = width();
-    const qreal h = height();
+    const qreal w = qAbs(width());
+    const qreal h = qAbs(height());
     Parameters p {};
-    // ratio 1: a dot; ratio 0: the core stretches along the width, leaving a
-    // square's worth of falloff at each end (a capsule).
-    const qreal capsule = w > h ? 0.5 - h / (2 * w) : 0.0;
-    p.centerX = qBound<qreal>(0.0, 1.0 - m_ratio, 1.0) * capsule;
+    // ratio 0: the core stretches along the long axis, leaving a square's
+    // worth of falloff at each end (a capsule); any other ratio: a dot.
+    p.centerX = 0.0;
     p.centerY = 0.0;
-    p.border = qMax<qreal>(1e-4, m_radius);
-    p.sigma = qMax<qreal>(1e-4, M_SQRT2 * m_falloffRadius);
-    p.brightness = m_brightness * (m_dimmed ? 0.5 : 1.0);
-    p.size = qMax<qreal>(1.0, 2 * m_radius * h * dpr);
-    p.dashLength = m_dashed ? qMax<qreal>(0.0, m_dashLength) * dpr : 0.0;
-    p.dashPeriod = qMax<qreal>(1.0, (m_dashLength + m_dashMargin) * dpr);
-    p.dashOffset = m_dashOffset * dpr;
+    if (m_ratio == 0.0) {
+        const qreal longSide = qMax(w, h);
+        const qreal c = longSide > 0 ? (longSide - qMin(w, h)) / longSide * 0.5 : 0.0;
+        (w >= h ? p.centerX : p.centerY) = c;
+    }
+    p.border = m_radius;
+    p.sigma = m_falloffRadius;
+    p.brightness = m_brightness * (m_dimmed ? 0.3 : 1.0);
+    p.size = 8.0;
+    p.dashLength = m_dashed ? m_dashLength : 0.0;
+    p.dashPeriod = m_dashLength + m_dashMargin;
+    p.dashOffset = m_dashOffset;
     return p;
 }
 
@@ -131,32 +151,29 @@ struct GlassUniforms {
 static_assert(offsetof(GlassUniforms, opacity) == 172, "std140 layout of glassitem.frag");
 static_assert(offsetof(GlassUniforms, size) == 196, "std140 layout of glassitem.frag");
 
-void putPremultiplied(float *out, const QColor &c)
+// Colour uniforms are straight RGBA, as Silica sends them.
+void putColor(float *out, const QColor &c)
 {
-    const float a = c.alphaF();
-    out[0] = c.redF() * a;
-    out[1] = c.greenF() * a;
-    out[2] = c.blueF() * a;
-    out[3] = a;
+    out[0] = c.redF();
+    out[1] = c.greenF();
+    out[2] = c.blueF();
+    out[3] = c.alphaF();
 }
 
-// Maps item coordinates to the pattern's texture coordinates: the pattern is
-// tiled over the scene at device pixels, from the item's scene position.
-QMatrix4x4 patternMatrixFor(const QQuickItem *item, const QSize &patternSize, qreal dpr)
+// Maps the clip position to the pattern's texture coordinates: window pixels
+// from the centre of the render target, y down, over the texture's size.
+QMatrix4x4 patternMatrixFor(const QSize &patternSize, const QSize &surface)
 {
     QMatrix4x4 m;
-    if (patternSize.isEmpty())
-        return m;
-    const QPointF scene = item->mapToScene(QPointF(0, 0));
-    m.scale(dpr / patternSize.width(), dpr / patternSize.height());
-    m.translate(scene.x(), scene.y());
+    m.scale(1.0f / patternSize.width(), -1.0f / patternSize.height());
+    m.scale(surface.width() / 2.0f, surface.height() / 2.0f);
     return m;
 }
 
 class GlassMaterial : public QSGMaterial
 {
 public:
-    GlassMaterial() { setFlag(Blending | RequiresFullMatrix); }
+    GlassMaterial() { setFlag(Blending | RequiresFullMatrixExceptTranslate); }
     QSGMaterialType *type() const override
     {
         static QSGMaterialType type;
@@ -180,6 +197,7 @@ public:
     // Everything but qt_Matrix and qt_Opacity, which the renderer gives.
     GlassUniforms uniforms {};
     QSGTexture *pattern = nullptr;
+    QSize patternSize { 1, 1 };
 };
 
 class GlassShader : public QSGMaterialShader
@@ -197,6 +215,9 @@ public:
         const QMatrix4x4 m = state.combinedMatrix();
         std::memcpy(u.matrix, m.constData(), sizeof(u.matrix));
         u.opacity = state.opacity();
+        const QMatrix4x4 pm = patternMatrixFor(static_cast<GlassMaterial *>(material)->patternSize,
+                                               state.viewportRect().size());
+        std::memcpy(u.patternMatrix, pm.constData(), sizeof(u.patternMatrix));
         std::memcpy(buf->data(), &u, qMin<std::size_t>(buf->size(), sizeof(u)));
         return true;
     }
@@ -228,7 +249,8 @@ public:
     }
     QSGGeometry m_geometry;
     GlassMaterial m_material;
-    // The pattern, or a transparent texel when there is none (no pattern term).
+    // The pattern, or an opaque texel when there is none: Silica then
+    // samples GL texture 0, (0, 0, 0, 1), a pattern term of 1.
     std::unique_ptr<QSGTexture> m_pattern;
 };
 
@@ -255,36 +277,42 @@ QImage KeelGlassItem::render() const
     if (w <= 0 || h <= 0)
         return {};
     const qreal dpr = devicePixelRatio();
-    const Parameters p = glassParameters(dpr);
+    const Parameters p = glassParameters();
     QImage image(w, h, QImage::Format_ARGB32_Premultiplied);
-    // The fragment's position along the item's x axis on the screen, at
-    // device pixels (the dashes'), and the pattern's tiling, as on the GPU.
+    // As on the GPU: fragments at window pixels; the dashes run along the
+    // item's x axis from the window's bottom-left corner (gl_FragCoord), the
+    // pattern tiles from the window's centre, y down.
+    const QSizeF surface = window() ? QSizeF(window()->size()) * dpr : QSizeF(w, h);
     const QPointF origin = mapToScene(QPointF(0, 0));
     QPointF axis = mapToScene(QPointF(1, 0)) - origin;
     const qreal axisLength = std::hypot(axis.x(), axis.y());
     axis = axisLength > 0 ? axis / axisLength : QPointF(1, 0);
     float color[4];
     float background[4];
-    putPremultiplied(color, m_color);
-    putPremultiplied(background, m_backgroundColor);
+    putColor(color, m_color);
+    putColor(background, m_backgroundColor);
     const qreal halfSize = p.size / 2;
-    const qreal sigma2 = p.sigma * p.sigma;
+    const qreal border = qMax<qreal>(1e-6, p.border);
+    const qreal sigma2 = qMax<qreal>(1e-12, p.sigma * p.sigma);
     const bool hasPattern = !m_patternImage.isNull();
+    const int texW = hasPattern ? m_patternImage.width() : 1;
+    const int texH = hasPattern ? m_patternImage.height() : 1;
     for (int y = 0; y < h; ++y) {
         auto *line = reinterpret_cast<QRgb *>(image.scanLine(y));
         const qreal py = y + 0.5;
         for (int x = 0; x < w; ++x) {
             const qreal px = x + 0.5;
             const QPointF frag = mapToScene(QPointF(px, py)) * dpr;
-            qreal pattern = 0;
+            // No texture: Silica samples GL texture 0, alpha 1.
+            qreal pattern = 1;
             if (hasPattern) {
-                const int tx = ((qFloor(frag.x()) % m_patternImage.width()) + m_patternImage.width()) % m_patternImage.width();
-                const int ty = ((qFloor(frag.y()) % m_patternImage.height()) + m_patternImage.height()) % m_patternImage.height();
+                const int tx = ((qFloor(frag.x() - surface.width() / 2) % texW) + texW) % texW;
+                const int ty = ((qFloor(frag.y() - surface.height() / 2) % texH) + texH) % texH;
                 pattern = qAlpha(m_patternImage.pixel(tx, ty)) / 255.0;
             }
             qreal dashOpacity = 1;
             if (p.dashLength > halfSize) {
-                const qreal along = frag.x() * axis.x() + frag.y() * axis.y();
+                const qreal along = frag.x() * axis.x() + (surface.height() - frag.y()) * -axis.y();
                 qreal t = std::fmod(along - p.dashOffset, p.dashPeriod);
                 if (t < 0)
                     t += p.dashPeriod;
@@ -293,10 +321,12 @@ QImage KeelGlassItem::render() const
             const qreal dx = qMax<qreal>(0, std::abs(px / width() - 0.5) - p.centerX) / (1 - 2 * p.centerX);
             const qreal dy = qMax<qreal>(0, std::abs(py / height() - 0.5) - p.centerY) / (1 - 2 * p.centerY);
             const qreal dd = dx * dx + dy * dy;
-            const qreal disc = 1 - smoothstep(0, 1, std::sqrt(dd) / p.border);
+            const qreal disc = 1 - smoothstep(0, 1, std::sqrt(dd) / border);
             const qreal shine = dashOpacity * qMin<qreal>(1, std::exp2(-dd / sigma2));
             const qreal haloWeight = shine * (1 - disc);
             const qreal weight = dashOpacity * qMin<qreal>(1, p.brightness * shine * (1 + shine + 2 * disc) * 0.25 + shine * pattern);
+            // mix(halo, color, weight) of straight colours, stored as the GPU
+            // writes it (the scene graph blends it as premultiplied).
             qreal out[4];
             for (int i = 0; i < 4; ++i)
                 out[i] = qBound<qreal>(0, background[i] * haloWeight * (1 - weight) + color[i] * weight, 1);
@@ -315,7 +345,7 @@ void KeelGlassItem::geometryChange(const QRectF &newGeometry, const QRectF &oldG
 
 QSGNode *KeelGlassItem::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
 {
-    if (width() <= 0 || height() <= 0) {
+    if (qAbs(width()) <= 1e-12 || qAbs(height()) <= 1e-12) {
         delete old;
         return nullptr;
     }
@@ -343,23 +373,21 @@ QSGNode *KeelGlassItem::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
         QImage image = m_patternImage;
         if (image.isNull()) {
             image = QImage(1, 1, QImage::Format_ARGB32_Premultiplied);
-            image.fill(Qt::transparent);
+            image.fill(Qt::black);
         }
         node->m_pattern.reset(window()->createTextureFromImage(image));
-        node->m_pattern->setFiltering(QSGTexture::Nearest);
+        node->m_pattern->setFiltering(QSGTexture::Linear);
         node->m_pattern->setHorizontalWrapMode(QSGTexture::Repeat);
         node->m_pattern->setVerticalWrapMode(QSGTexture::Repeat);
         node->m_material.pattern = node->m_pattern.get();
+        node->m_material.patternSize = image.size();
         m_patternDirty = false;
     }
 
-    const qreal dpr = devicePixelRatio();
-    const Parameters p = glassParameters(dpr);
+    const Parameters p = glassParameters();
     GlassUniforms &u = node->m_material.uniforms;
-    const QMatrix4x4 pm = patternMatrixFor(this, m_patternImage.size(), dpr);
-    std::memcpy(u.patternMatrix, pm.constData(), sizeof(u.patternMatrix));
-    putPremultiplied(u.color, m_color);
-    putPremultiplied(u.backgroundColor, m_backgroundColor);
+    putColor(u.color, m_color);
+    putColor(u.backgroundColor, m_backgroundColor);
     u.dash[0] = float(p.dashLength);
     u.dash[1] = float(p.dashPeriod);
     u.dash[2] = float(p.dashOffset);

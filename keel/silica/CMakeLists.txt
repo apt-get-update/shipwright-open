@@ -307,9 +307,10 @@ add_dependencies(silicaprivateplugin keelplugin silicacoreplugin)
 # and build-shaders.sh in qml/shaders/), served from
 # qrc:/qt/qml/Sailfish/Silica/shaders/.
 # Keel's default ambiences (wallpapers drawn behind the window when no
-# compositor does) and the glass dither, served from
+# compositor does), the glass dither and GlassItem's default pattern, served from
 # qrc:/qt/qml/Sailfish/Silica/ambience/ (ambience/make-ambience.py).
-set(_silica_ambience ambience/harbour-dark.jpg ambience/harbour-light.jpg ambience/glass-dither.png)
+set(_silica_ambience ambience/harbour-dark.jpg ambience/harbour-light.jpg ambience/glass-dither.png
+    ambience/glass-pattern.png)
 foreach(_f ${_silica_ambience})
     get_filename_component(_name "${_f}" NAME)
     set_source_files_properties(${_f} PROPERTIES QT_RESOURCE_ALIAS "ambience/${_name}")
