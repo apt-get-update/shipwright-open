@@ -60,10 +60,8 @@ void KeelAnimatedLoader::setAnimating(bool a)
         return;
     m_animating = a;
     emit animatingChanged();
-    if (!m_animating) {
-        clearReplaced();
-        finishTransition();
-    }
+    if (!m_animating)
+        finishSwap();
 }
 
 void KeelAnimatedLoader::setActive(bool active)
@@ -72,46 +70,112 @@ void KeelAnimatedLoader::setActive(bool active)
         return;
     m_active = active;
     emit activeChanged();
-    if (m_active && m_pending && m_complete) {
-        m_pending = false;
-        load(m_source, m_transition, m_properties);
-    }
+    if (!m_complete)
+        return;
+    if (m_active)
+        load(m_source, QString(), QVariantMap());
+    else
+        unload();
 }
 
-void KeelAnimatedLoader::setTransitionEnabled(bool enabled)
+void KeelAnimatedLoader::updateTransitionEnabled(bool enabled)
 {
     if (enabled == m_transitionEnabled)
         return;
     m_transitionEnabled = enabled;
     emit transitionEnabledChanged();
+    if (!m_transitionEnabled && m_animating)
+        emit completeAnimation();
 }
 
-// The item changed: animate(transition), or, without transitions, the
-// replaced item goes at once.
-void KeelAnimatedLoader::startTransition()
+void KeelAnimatedLoader::setTransitionEnabled(bool enabled)
 {
-    if (!m_transitionEnabled) {
-        clearReplaced();
-        return;
-    }
-    if (!m_transitioning) {
-        m_transitioning = true;
-        emit transitioningChanged();
-    }
-    emit animate(m_transition);
-    if (!m_animating) {
-        clearReplaced();
-        finishTransition();
-    }
+    m_transitionEnabledSet = true;
+    updateTransitionEnabled(enabled);
 }
 
-void KeelAnimatedLoader::finishTransition()
+void KeelAnimatedLoader::resetTransitionEnabled()
 {
-    if (!m_transitioning)
+    m_transitionEnabledSet = false;
+    updateTransitionEnabled(isVisible());
+}
+
+void KeelAnimatedLoader::itemChange(ItemChange change, const ItemChangeData &value)
+{
+    QQuickItem::itemChange(change, value);
+    if (change == ItemVisibleHasChanged && !m_transitionEnabledSet)
+        updateTransitionEnabled(value.boolValue);
+}
+
+void KeelAnimatedLoader::startTransitioning()
+{
+    if (m_transitioning)
         return;
-    m_transitioning = false;
+    m_transitioning = true;
     emit transitioningChanged();
-    emit transitionComplete();
+}
+
+// `next` (null to unload) replaces the item: animated (animate(""), the
+// replaced item kept until `animating` is false) when transitions apply,
+// else at once.
+void KeelAnimatedLoader::swap(QQuickItem *next)
+{
+    m_loadPending = false;
+    if (m_transitionEnabled && !m_completing) {
+        if (QQuickItem *older = m_replaced) {
+            m_replaced = nullptr;
+            older->setParentItem(nullptr);
+            older->setVisible(false);
+            older->deleteLater();
+        }
+        m_replaced = m_item;
+        m_item = next;
+        emit itemChanged();
+        emit replacedItemChanged();
+        emit animate(QStringLiteral(""));
+        if (!m_animating)
+            finishSwap();
+        return;
+    }
+    if (QQuickItem *old = m_item) {
+        old->setParentItem(nullptr);
+        old->setVisible(false);
+        old->deleteLater();
+    }
+    m_item = next;
+    emit itemChanged();
+    finishSwap();
+}
+
+void KeelAnimatedLoader::finishSwap()
+{
+    clearReplaced();
+    const bool transitioning = m_loadPending;
+    if (transitioning == m_transitioning)
+        return;
+    m_transitioning = transitioning;
+    emit transitioningChanged();
+    if (!m_transitioning)
+        emit transitionComplete();
+}
+
+// Not active: no item, status Null, the pending properties dropped. The
+// source is kept for when it is active again.
+void KeelAnimatedLoader::unload()
+{
+    cancelIncubation();
+    disconnect(m_componentConnection);
+    m_component = nullptr;
+    m_urlComponent = false;
+    m_properties.clear();
+    m_transition.clear();
+    if (m_item) {
+        swap(nullptr);
+    } else {
+        m_loadPending = false;
+        finishSwap();
+    }
+    setStatus(Null);
 }
 
 void KeelAnimatedLoader::setStatus(Status status, const QString &errorString)
@@ -126,10 +190,12 @@ void KeelAnimatedLoader::setStatus(Status status, const QString &errorString)
 void KeelAnimatedLoader::componentComplete()
 {
     QQuickItem::componentComplete();
+    m_completing = true;
     emit aboutToComplete();
     m_complete = true;
     if (!m_loaded && m_source.isValid() && !m_source.isNull())
         load(m_source, m_transition, m_properties);
+    m_completing = false;
 }
 
 void KeelAnimatedLoader::setSource(const QVariant &source)
@@ -141,6 +207,8 @@ void KeelAnimatedLoader::setSource(const QVariant &source)
         emit sourceChanged();
         return;
     }
+    if (source != m_source)
+        startTransitioning();
     load(source, QString(), QVariantMap());
 }
 
@@ -200,24 +268,25 @@ QQmlComponent *KeelAnimatedLoader::cachedComponent(QQmlEngine *engine, const QUr
 
 void KeelAnimatedLoader::load(const QVariant &source, const QString &transition, const QVariantMap &properties)
 {
-    m_transition = transition;
+    const bool sourceChange = source != m_source;
     if (!m_active) {
-        // Loads when active.
-        const bool sourceChange = source != m_source;
+        // Remembered for when it is active.
         m_source = source;
-        m_properties = properties;
-        m_pending = true;
         if (sourceChange)
             emit sourceChanged();
+        unload();
         return;
     }
-    m_pending = false;
+    if (sourceChange)
+        startTransitioning();
+    // Stored, never passed on: animate() always gets "".
+    m_transition = transition;
+    m_loadPending = true;
     if (m_animating)
         emit completeAnimation();
     cancelIncubation();
     // A load of a component that is still loading is superseded.
     disconnect(m_componentConnection);
-    const bool sourceChange = source != m_source;
     m_source = source;
     m_properties = properties;
     m_loaded = true;
@@ -232,18 +301,8 @@ void KeelAnimatedLoader::load(const QVariant &source, const QString &transition,
         m_component = component;
     } else if (!source.isValid() || source.isNull()
                || (source.metaType().id() == QMetaType::QString && source.toString().isEmpty())) {
-        // Unload: the current item animates out.
-        if (m_item) {
-            clearReplaced();
-            m_replaced = m_item;
-            m_item = nullptr;
-            emit itemChanged();
-            emit replacedItemChanged();
-            setStatus(Null);
-            startTransition();
-        } else {
-            setStatus(Null);
-        }
+        // Unload: the current item goes (animated out when transitions apply).
+        unload();
         return;
     } else {
         QUrl url = source.toUrl();
@@ -303,15 +362,15 @@ void KeelAnimatedLoader::created(QObject *object)
         failed(QStringLiteral("AnimatedLoader: the component did not create an Item"));
         return;
     }
-    clearReplaced();
-    m_replaced = m_item;
-    m_item = item;
-    emit itemChanged();
-    if (m_replaced)
-        emit replacedItemChanged();
-    setStatus(Ready);
+    // Ready: the status, the swap (itemChanged ... animate), then
+    // statusChanged and loaded.
+    const bool statusChange = m_status != Ready || !m_errorString.isEmpty();
+    m_status = Ready;
+    m_errorString.clear();
+    swap(item);
+    if (statusChange)
+        emit statusChanged();
     emit loaded();
-    startTransition();
 }
 
 void KeelAnimatedLoader::releaseIncubator()
@@ -330,6 +389,18 @@ void KeelAnimatedLoader::failed(const QString &message)
     // otherwise only a null page further on.
     qWarning().noquote() << "AnimatedLoader:" << m_source.toString() << message;
     releaseIncubator();
-    setStatus(Error, message);
+    // Error, error(), and when no handler loaded something else meanwhile
+    // the current item goes, then statusChanged.
+    m_status = Error;
+    m_errorString = message;
     emit error(message);
+    if (m_status != Error || m_errorString != message)
+        return;
+    if (m_item) {
+        swap(nullptr);
+    } else {
+        m_loadPending = false;
+        finishSwap();
+    }
+    emit statusChanged();
 }
