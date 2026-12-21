@@ -69,13 +69,15 @@ QUrl KeelPageStackGestureArea::resolveImportPage(const QString &source) const
 // themselves to their orientation while the stack stays in the screen's, so
 // in landscape the stack's own axes are the page's turned by 90 degrees (a
 // swipe along the page was a swipe across it, and scrolling a list could
-// navigate back).
+// navigate back). Once the swipe took the pointer, the way along the
+// navigation axis counts from the capture point, as in Silica: the page
+// follows the finger only from there.
 QPointF KeelPageStackGestureArea::deltaTo(const QPointF &scenePos) const
 {
     const QQuickItem *frame = qobject_cast<QQuickItem *>(property("currentPage").value<QObject *>());
     if (!frame)
         frame = this;
-    return frame->mapFromScene(scenePos) - frame->mapFromScene(m_pressScenePos);
+    return frame->mapFromScene(scenePos) - frame->mapFromScene(m_pressScenePos) - m_captureOffset;
 }
 
 // As in Silica: the swipe takes the pointer after 1.5 times the start drag
@@ -119,6 +121,7 @@ bool KeelPageStackGestureArea::childMouseEventFilter(QQuickItem *item, QEvent *e
         if (pe->pointCount() < 1 || m_pressed)
             return false;
         m_pressScenePos = pe->point(0).scenePosition();
+        m_captureOffset = QPointF();
         m_pointId = pe->point(0).id();
         m_tracking = true;
         return false;
@@ -151,9 +154,11 @@ bool KeelPageStackGestureArea::childMouseEventFilter(QQuickItem *item, QEvent *e
         setKeepMouseGrab(true);
         setKeepTouchGrab(true);
         m_pressed = true;
+        // Count the way along the navigation axis from here on.
+        m_captureOffset = horizontalNavigationStyle() ? QPointF(delta.x(), 0) : QPointF(0, delta.y());
         emit pressedChanged();
         emit pressed();
-        setDelta(delta);
+        setDelta(delta - m_captureOffset);
         return true;
     }
     case QEvent::MouseButtonRelease:

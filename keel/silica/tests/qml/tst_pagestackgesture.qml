@@ -52,6 +52,25 @@ Item {
             verify(win.pageStack.pressed, "past 1.5 x startDragDistance")
         }
 
+        // The page follows the pointer only from where the swipe took it:
+        // the way to the capture point does not move the page.
+        function test_page_follows_only_the_way_after_capture() {
+            var d = Theme.startDragDistance
+            var capture = Math.floor(d * 1.5) + 2
+            mousePress(win, 100, 400)
+            mouseMove(win, 100 + capture, 400, 10)
+            verify(win.pageStack.pressed, "captured")
+            compare(win.pageStack._leftFlickDifference, 0)
+            mouseMove(win, 100 + capture + 40, 400, 10)
+            compare(win.pageStack._leftFlickDifference, 40)
+            // Back past the capture point: no travel the other way.
+            mouseMove(win, 100 + capture - 10, 400, 10)
+            compare(win.pageStack._leftFlickDifference, 0)
+            mouseRelease(win, 100 + capture - 10, 400)
+            tryCompare(win.pageStack, "busy", false)
+            compare(win.pageStack.depth, 2, "a swipe that went back is no back navigation")
+        }
+
         function test_vertical_swipe_blocks_the_back_swipe() {
             var d = Theme.startDragDistance
             mousePress(win, 100, 300)

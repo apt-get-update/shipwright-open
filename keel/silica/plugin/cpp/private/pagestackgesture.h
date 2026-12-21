@@ -96,6 +96,7 @@ private:
     void finish(bool release);
 
     QPointF m_pressScenePos;
+    QPointF m_captureOffset; // the way to the capture point, in the page's frame
     int m_pointId = -1;
     QPointF m_delta;
     bool m_tracking = false;
