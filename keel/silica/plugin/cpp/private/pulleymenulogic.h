@@ -16,9 +16,17 @@
 //    inactive again when the flickable is back at the inactive position and
 //    no longer moving;
 //  - finalPositionReached() when a drag reaches the menu's final position;
-//  - outOfBounds(): the flickable is beyond the final position;
-//  - monitorFlick(): a flick that would carry an inactive menu's flickable
-//    past the inactive position is stopped there with animateFlick();
+//  - outOfBounds(), as in Silica: whether the pointer, carried on from where
+//    it was let go at the flickable's velocity for the time since its last
+//    move, ends within Theme.paddingMedium of (or past) the window edge on
+//    the menu's far side;
+//  - monitorFlick(), as in Silica: arms a watch on the flick that follows.
+//    Once the flick is faster than the menu's _snapCalculationVelocity, the
+//    first velocity change below it projects where the flick will come to
+//    rest (contentY + v|v/deceleration|/2 - 7 px towards the motion); when
+//    that is short of the inactive position by less than the menu's
+//    _snapThreshold, animateFlick() takes the flickable there, in
+//    sqrt(2 * distance / deceleration) seconds. flickEnded disarms it;
 //  - a drag that may not open the menu (it began away from the inactive
 //    position, or went from it into the content) sets the menu's
 //    _activationInhibited until it is released: the menu's bounds behaviour
@@ -33,6 +41,7 @@
 #ifndef KEEL_PULLEYMENULOGIC_H
 #define KEEL_PULLEYMENULOGIC_H
 
+#include <QElapsedTimer>
 #include <QObject>
 #include <QPointer>
 #include <QQuickItem>
@@ -50,6 +59,7 @@ class KeelPulleyMenuLogic : public QObject
 
 public:
     explicit KeelPulleyMenuLogic(QObject *parent = nullptr);
+    ~KeelPulleyMenuLogic() override;
 
     QQuickItem *flickable() const { return m_flickable; }
     void setFlickable(QQuickItem *flickable);
@@ -71,6 +81,11 @@ private slots:
     void update();
     void draggingChanged();
     void inactivePositionChanged();
+    void velocityChanged();
+    void flickEnded();
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
     QObject *menu() const { return parent(); }
@@ -78,9 +93,15 @@ private:
     qreal contentY() const;
     void setActive(bool active);
     void inhibit();
+    QQuickItem *windowItem() const;
+    void watchWindow();
 
     QPointer<QQuickItem> m_flickable;
+    QPointer<QQuickWindow> m_window;
     QList<QMetaObject::Connection> m_connections;
+    QElapsedTimer m_sinceMove;
+    QPointF m_releasePos;
+    int m_monitor = 0; // 0 idle, 1 armed, 2 tracking
     bool m_pullDown = true;
     bool m_permitted = false;
     bool m_atFinal = false;
