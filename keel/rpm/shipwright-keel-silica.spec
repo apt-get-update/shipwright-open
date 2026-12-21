@@ -19,7 +19,7 @@
 
 Name:       shipwright-keel-silica
 Version:    0.1.0
-Release:    36.9
+Release:    36.10
 Summary:    Sailfish.Silica compatibility module for Qt6 apps (Keel)
 # Clean-room QML and C++ are Shipwright's; most QML files are Silica's own
 # BSD-3-Clause QML (Jolla Ltd), ported to Qt 6: keel/silica/PROVENANCE.md
@@ -152,6 +152,12 @@ systemctl-user try-restart 'booster-keel@*.service' >/dev/null 2>&1 || :
 %{_datadir}/doc/%{name}
 
 %changelog
+* Mon Dec 21 2026 apt-get-update <spam@neptune.one> - 0.1.0-36.10
+- New in Sailfish.Silica.private, as in Silica: SwipeGestureArea, Slide and SlideableBase.
+- PagedView.itemAt gives only the visible pages, and AnimatedLoader loads, unloads and signals as in Silica.
+- GlassItem draws its glow on the GPU in one pass.
+- A list row highlights and opens its menu anywhere on it; a press near a screen edge is left to the system gestures.
+- The Enter key acts when it is let go, the preedit comes from the input method, and Lipstick gets the app's background settings and sends the cover status.
 * Sun Dec 20 2026 apt-get-update <spam@neptune.one> - 0.1.0-36.9
 - Sizes as in Silica: button widths fit the screen on phones, lines are two pixels at ratio 1, the page margin follows the screen width, font sizes are even, and the screen size categories split at 3.9, 6.9 and 10.5 inches.
 - A back swipe starts after one and a half drag distances, and a drag that goes more across than along no longer turns the page.
