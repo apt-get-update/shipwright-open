@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: MIT
 //
 // SlideableBase (Sailfish.Silica.private): current and alternate items and
-// the Slide state they keep (view, isCurrent, isExposed), flow, the page
-// cache (cache(), cacheSize, cacheExpiry, keepAlive), createAdjacentItem.
+// the Slide state they keep (view, offset, isCurrent, isExposed) and its
+// signal order, flow, the page cache (cache(), cacheSize, cacheExpiry,
+// eviction with remove()), the signals C++ leaves to the QML.
 import QtQuick
 import QtTest
 import Sailfish.Silica.private 1.0
@@ -41,16 +42,24 @@ Item {
         function pages(v, n) {
             var list = []
             for (var i = 0; i < n; ++i)
-                list.push(createTemporaryObject(page, v, { "objectName": "p" + i }))
+                list.push(createTemporaryObject(page, v, { "objectName": "p" + i, "x": 10 * i, "y": 100 * i }))
             return list
         }
+        function evicted(list) {
+            var out = []
+            for (var i = 0; i < list.length; ++i) {
+                if (!list[i].Slide.inCache)
+                    out.push(i)
+            }
+            return out
+        }
 
-        function test_defaults_and_flow() {
+        function test_defaults_and_setters() {
             var v = create()
             compare(v.currentItem, null)
             compare(v.alternateItem, null)
             compare(v.flow, Slide.LeftToRight)
-            compare(v.cacheSize, 5)
+            compare(v.cacheSize, 3)
             compare(v.cacheExpiry, 0)
             // defaultProperty: data
             compare(v.children.length, 1)
@@ -63,12 +72,14 @@ Item {
             v.flow = Slide.TopToBottom
             compare(spy.count, 1)
 
-            var props = [["cacheSize", 3, "cacheSizeChanged"], ["cacheExpiry", 500, "cacheExpiryChanged"]]
+            var props = [["cacheSize", 2, "cacheSizeChanged"], ["cacheExpiry", 500, "cacheExpiryChanged"]]
             for (var i = 0; i < props.length; ++i) {
                 spy.target = null; spy.signalName = props[i][2]; spy.target = v; spy.clear()
                 v[props[i][0]] = props[i][1]
                 compare(v[props[i][0]], props[i][1])
                 compare(spy.count, 1, props[i][2])
+                v[props[i][0]] = props[i][1]
+                compare(spy.count, 1, props[i][2] + " only on a change")
             }
         }
 
@@ -76,10 +87,8 @@ Item {
             var v = create()
             var p = pages(v, 2)
             spy.target = null; spy.signalName = "currentItemChanged"; spy.target = v; spy.clear()
-            spy2.target = null; spy2.signalName = "exposedChanged"; spy2.target = v; spy2.clear()
             v.currentItem = p[0]
             compare(spy.count, 1)
-            compare(spy2.count, 1)
             compare(p[0].Slide.view, v)
             compare(p[0].Slide.isCurrent, true)
             compare(p[0].Slide.isExposed, true)
@@ -90,6 +99,59 @@ Item {
             compare(p[1].Slide.isCurrent, true)
             compare(p[1].Slide.isExposed, true)
             compare(spy.count, 2)
+        }
+
+        // Old current: isExposed then its currentItemChanged; new current:
+        // view, offset, then exposed and its currentItemChanged; the view's
+        // currentItemChanged last.
+        function test_current_item_signal_order() {
+            var v = create()
+            var p = pages(v, 2)
+            v.currentItem = p[0]
+            var order = []
+            var conns = [
+                [p[0].Slide.exposedChanged, function() { order.push("old exposed") }],
+                [p[0].Slide.currentItemChanged, function() { order.push("old current") }],
+                [p[1].Slide.viewChanged, function() { order.push("new view") }],
+                [p[1].Slide.offsetChanged, function() { order.push("new offset") }],
+                [p[1].Slide.exposedChanged, function() { order.push("new exposed") }],
+                [p[1].Slide.currentItemChanged, function() { order.push("new current") }],
+                [v.currentItemChanged, function() { order.push("view") }]]
+            for (var i = 0; i < conns.length; ++i)
+                conns[i][0].connect(conns[i][1])
+            v.currentItem = p[1]
+            for (i = 0; i < conns.length; ++i)
+                conns[i][0].disconnect(conns[i][1])
+            compare(order, ["old exposed", "old current", "new view", "new offset",
+                            "new exposed", "new current", "view"])
+        }
+
+        // The view takes over a page whatever its view was.
+        function test_setters_set_the_view() {
+            var a = create(), b = create()
+            var p = pages(a, 2)
+            p[0].Slide._view = a
+            b.currentItem = p[0]
+            compare(p[0].Slide.view, b)
+            p[1].Slide._view = a
+            b._alternateItem = p[1]
+            compare(p[1].Slide.view, b)
+        }
+
+        // offset mirrors x (flow 0/180) or y (flow 90/270) when an item is
+        // set and when flow changes.
+        function test_offset_mirrors_position() {
+            var v = create()
+            var p = pages(v, 3)
+            v.currentItem = p[1]
+            compare(p[1].Slide.offset, 10)
+            v._alternateItem = p[2]
+            compare(p[2].Slide.offset, 20)
+            v.flow = Slide.BottomToTop
+            compare(p[1].Slide.offset, 100)
+            compare(p[2].Slide.offset, 200)
+            v.flow = Slide.RightToLeft
+            compare(p[1].Slide.offset, 10)
         }
 
         // alternateItem is read-only; `_alternateItem` writes it. The
@@ -108,88 +170,108 @@ Item {
             var threw = false
             try { v.alternateItem = null } catch (e) { threw = true }
             verify(threw, "alternateItem is read-only")
-            v._alternateItem = null
+            // The old current as the alternate: no longer current, still exposed.
+            v._alternateItem = p[0]
             compare(p[1].Slide.isExposed, false)
+            v.currentItem = p[1]
+            compare(p[0].Slide.isCurrent, false)
+            compare(p[0].Slide.isExposed, true, "still the alternate")
+            v._alternateItem = null
+            compare(p[0].Slide.isExposed, false)
         }
 
-        // A page that has a view keeps it.
-        function test_view_not_taken_over() {
-            var a = create(), b = create()
-            var p = pages(a, 1)
-            p[0].Slide._view = a
-            b.currentItem = p[0]
-            compare(p[0].Slide.view, a)
-        }
-
-        function test_cache_sets_in_cache() {
+        // cache() sets inCache (already true by default: no signal), and not
+        // the view nor the alternate item.
+        function test_cache_sets_nothing_else() {
             var v = create()
             var p = pages(v, 1)
             spy.target = null; spy.signalName = "inCacheChanged"; spy.target = p[0].Slide; spy.clear()
             v.cache(p[0])
             compare(p[0].Slide.inCache, true)
-            compare(p[0].Slide.view, v)
-            compare(spy.count, 1)
-            v.cache(p[0])
-            compare(spy.count, 1, "cached again: no change")
+            compare(spy.count, 0)
+            compare(p[0].Slide.view, null)
+            compare(v.alternateItem, null)
+            compare(p[0].Slide.isExposed, false)
         }
 
-        // cacheSize bounds the cache: the least recently used page leaves
-        // it, never the current, alternate or keepAlive one.
-        function test_cache_size_bound() {
+        // Eviction only when the expiry timer fires (cacheExpiry 0: at the next
+        // turn of the event loop), never on insert; the first cacheSize most
+        // recent pages stay, and so do current and alternate further back;
+        // keepAlive is not consulted.
+        function test_eviction_on_timer_only() {
             var v = create()
             v.cacheSize = 2
-            var p = pages(v, 4)
-            v.cache(p[0]); v.cache(p[1])
-            v.cache(p[0])          // p0 most recent again
-            v.cache(p[2])          // p1 is the least recently used
-            compare(p[1].Slide.inCache, false)
-            compare(p[0].Slide.inCache, true)
-            compare(p[2].Slide.inCache, true)
-
+            var p = pages(v, 5)
+            v._alternateItem = p[4]   // no timer while there is an alternate
             v.currentItem = p[0]
-            p[2].Slide.keepAlive = true
-            v.cache(p[3])
-            // p0 is current and p2 keepAlive: both stay; with the bound
-            // reached the one page that may go is p3.
-            compare(p[0].Slide.inCache, true)
-            compare(p[2].Slide.inCache, true)
-            compare(p[3].Slide.inCache, false)
-
-            p[2].Slide.keepAlive = false
-            v.cacheSize = 1        // shrinking trims
-            compare(p[2].Slide.inCache, false)
-            compare(p[0].Slide.inCache, true, "current stays")
+            p[1].Slide.keepAlive = true
+            v.cache(p[1]); v.cache(p[2]); v.cache(p[3])
+            // Most recent first: p3 p2 p1 p0 (current) p4 (alternate)
+            compare(evicted(p), [], "nothing on insert")
+            wait(50)
+            compare(evicted(p), [], "no timer while there is an alternate")
+            v._alternateItem = null   // starts it
+            compare(evicted(p), [], "not yet")
+            tryCompare(p[1].Slide, "inCache", false, 1000)
+            compare(evicted(p), [1, 4], "p1 (keepAlive not consulted) and p4, no longer alternate")
         }
 
-        // cacheExpiry: when it runs out after the last cache(), unused cached
-        // pages leave the cache; current and alternate ones stay.
-        function test_cache_expiry() {
+        // Eviction: remove(), then inCache false, then inCacheChanged.
+        function test_eviction_order() {
             var v = create()
+            v.cacheSize = 0
             v.cacheExpiry = 100
-            var p = pages(v, 3)
+            var p = pages(v, 1)
+            var order = []
+            var s = p[0].Slide
+            var f1 = function() { order.push("remove:" + s.inCache) }
+            var f2 = function() { order.push("inCacheChanged:" + s.inCache) }
+            s.remove.connect(f1)
+            s.inCacheChanged.connect(f2)
+            v.cache(p[0])
+            compare(order, [])
+            tryCompare(s, "inCache", false, 1000)
+            s.remove.disconnect(f1)
+            s.inCacheChanged.disconnect(f2)
+            compare(order, ["remove:true", "inCacheChanged:false"])
+        }
+
+        // cacheExpiry: the timer runs from the first cache() with no
+        // alternate; another cache() while it runs does not restart it.
+        function test_cache_expiry_not_restarted() {
+            var v = create()
+            v.cacheSize = 1
+            v.cacheExpiry = 300
+            var p = pages(v, 2)
+            v.cache(p[0])
+            wait(150)
+            v.cache(p[1])
+            compare(p[0].Slide.inCache, true)
+            wait(220)
+            compare(p[0].Slide.inCache, false, "fired 300 ms after the first cache()")
+            compare(p[1].Slide.inCache, true, "within cacheSize")
+        }
+
+        // A re-cached page moves to the front.
+        function test_recache_refreshes() {
+            var v = create()
+            v.cacheSize = 1
+            v.cacheExpiry = 50
+            var p = pages(v, 2)
+            v.cache(p[0]); v.cache(p[1]); v.cache(p[0])
+            tryCompare(p[1].Slide, "inCache", false, 1000)
+            compare(p[0].Slide.inCache, true)
+        }
+
+        // exposedChanged and createAdjacentItem: signals for the QML; C++
+        // never emits them.
+        function test_qml_signals() {
+            var v = create()
+            var p = pages(v, 2)
+            spy2.target = null; spy2.signalName = "exposedChanged"; spy2.target = v; spy2.clear()
             v.currentItem = p[0]
             v._alternateItem = p[1]
-            v.cache(p[0]); v.cache(p[1]); v.cache(p[2])
-            wait(50)
-            v.cache(p[2])          // restarts the timer
-            wait(70)
-            compare(p[2].Slide.inCache, true, "timer restarted")
-            tryCompare(p[2].Slide, "inCache", false, 1000)
-            compare(p[0].Slide.inCache, true)
-            compare(p[1].Slide.inCache, true)
-        }
-
-        function test_no_expiry_by_default() {
-            var v = create()
-            var p = pages(v, 1)
-            v.cache(p[0])
-            wait(100)
-            compare(p[0].Slide.inCache, true)
-        }
-
-        function test_create_adjacent_item_signal() {
-            var v = create()
-            var p = pages(v, 1)
+            compare(spy2.count, 0)
             spy.target = null; spy.signalName = "createAdjacentItem"; spy.target = v; spy.clear()
             verify(spy.valid)
             v.createAdjacentItem(p[0], Slide.Forward)

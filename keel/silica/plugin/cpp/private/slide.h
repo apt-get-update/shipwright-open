@@ -15,9 +15,13 @@
 // directions as angles in degrees, Direction a signed step.
 //
 // A page reaches its Slide as an attached object (Slide.view, Slide.offset,
-// ...): the spec calls Slide "attached to a sliding page" and gives it the
-// constant `_object`. The view keeps isCurrent, isExposed and inCache; a page
-// is exposed while it is the view's current or alternate item.
+// ...); `_object` is the Slide itself. Defaults: isFirst, isLast and inCache
+// true, the rest false or null. Setting `backward` (`forward`) also sets
+// isFirst = no backward (isLast = no forward), until isFirst (isLast) is
+// written. The view keeps isCurrent, isExposed (current or the view's
+// alternate item) and inCache (false only once the view evicts the page).
+// Only the view's eviction emits remove(); nothing in C++ emits cleanup() or
+// transitionItemChanged().
 #ifndef KEEL_SLIDE_H
 #define KEEL_SLIDE_H
 
@@ -77,12 +81,15 @@ public:
     bool inCache() const { return m_inCache; }
     bool keepAlive() const { return m_keepAlive; }
     void setKeepAlive(bool keepAlive);
-    QObject *object() const { return m_object; }
+    QObject *object() const { return const_cast<KeelSlide *>(this); }
 
-    // Kept by the view (read-only in QML).
+    // Kept by the view (read-only in QML). setCurrent() and setAlternate()
+    // only store: the view emits currentItemChanged() where it belongs.
     void setCurrent(bool current);
     void setExposed(bool exposed);
     void setInCache(bool inCache);
+    bool isAlternate() const { return m_alternate; }
+    void setAlternate(bool alternate);
 
 signals:
     void viewChanged();
@@ -100,16 +107,18 @@ signals:
     void cleanup();
 
 private:
-    QPointer<QObject> m_object;
     QPointer<KeelSlideable> m_view;
     QPointer<QQuickItem> m_backward;
     QPointer<QQuickItem> m_forward;
     qreal m_offset = 0;
     bool m_current = false;
     bool m_exposed = false;
-    bool m_first = false;
-    bool m_last = false;
-    bool m_inCache = false;
+    bool m_first = true;
+    bool m_last = true;
+    bool m_firstPinned = false;
+    bool m_lastPinned = false;
+    bool m_alternate = false;
+    bool m_inCache = true;
     bool m_keepAlive = false;
 };
 

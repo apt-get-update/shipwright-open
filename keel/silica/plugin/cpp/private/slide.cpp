@@ -10,7 +10,6 @@
 
 KeelSlide::KeelSlide(QObject *object)
     : QObject(object)
-    , m_object(object)
 {
 }
 
@@ -44,6 +43,10 @@ void KeelSlide::setBackward(QQuickItem *item)
     if (item == m_backward)
         return;
     m_backward = item;
+    if (!m_firstPinned && m_first != !item) {
+        m_first = !item;
+        emit firstItemChanged();
+    }
     emit backwardItemChanged();
 }
 
@@ -52,6 +55,10 @@ void KeelSlide::setForward(QQuickItem *item)
     if (item == m_forward)
         return;
     m_forward = item;
+    if (!m_lastPinned && m_last != !item) {
+        m_last = !item;
+        emit lastItemChanged();
+    }
     emit forwardItemChanged();
 }
 
@@ -65,6 +72,7 @@ void KeelSlide::setOffset(qreal offset)
 
 void KeelSlide::setFirst(bool first)
 {
+    m_firstPinned = true;
     if (first == m_first)
         return;
     m_first = first;
@@ -73,6 +81,7 @@ void KeelSlide::setFirst(bool first)
 
 void KeelSlide::setLast(bool last)
 {
+    m_lastPinned = true;
     if (last == m_last)
         return;
     m_last = last;
@@ -89,10 +98,7 @@ void KeelSlide::setKeepAlive(bool keepAlive)
 
 void KeelSlide::setCurrent(bool current)
 {
-    if (current == m_current)
-        return;
     m_current = current;
-    emit currentItemChanged();
 }
 
 void KeelSlide::setExposed(bool exposed)
@@ -109,4 +115,9 @@ void KeelSlide::setInCache(bool inCache)
         return;
     m_inCache = inCache;
     emit inCacheChanged();
+}
+
+void KeelSlide::setAlternate(bool alternate)
+{
+    m_alternate = alternate;
 }
