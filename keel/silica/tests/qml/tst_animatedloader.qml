@@ -42,7 +42,7 @@ Item {
                 if (runAnimation)
                     fade.restart()
             }
-            onItemChanged: events.push("itemChanged")
+            onItemChanged: events.push("itemChanged:" + status)
             onReplacedItemChanged: events.push("replacedItemChanged")
             onStatusChanged: events.push("statusChanged")
             onLoaded: events.push("loaded")
@@ -69,6 +69,16 @@ Item {
             property int animations
             source: content
             onAnimate: animations++
+        }
+    }
+
+    Component {
+        id: asyncSourcedLoader
+        AnimatedLoader {
+            property var animated: []
+            asynchronous: true
+            source: content
+            onAnimate: animated.push(replacedItem)
         }
     }
 
@@ -107,7 +117,7 @@ Item {
             l.events = []
             l.load(other)
             compare(l.events, ["transitioning:true", "statusChanged", // Loading
-                               "itemChanged", "replacedItemChanged", "animate",
+                               "itemChanged:1", "replacedItemChanged", "animate",
                                "replacedItemChanged", "transitioning:false", "transitionComplete",
                                "statusChanged", "loaded"])
         }
@@ -190,14 +200,74 @@ Item {
             verify(l.item)
             l.active = false
             compare(spy.count, 1)
-            compare(l.item, null)
+            // Unloaded on the next polish, not at once.
+            verify(l.item)
+            tryCompare(l, "item", null)
             compare(l.status, AnimatedLoader.Null)
             l.load(other)
+            wait(0)
             compare(l.item, null, "not active: nothing loads")
             l.active = true
             verify(l.item)
             compare(l.item.width, 20)
             compare(l.status, AnimatedLoader.Ready)
+        }
+
+        // Unload: status Null before the swap signals (their handlers read
+        // it), statusChanged last.
+        function test_unload_order() {
+            var l = create({ "runAnimation": false })
+            l.load(content)
+            l.events = []
+            l.active = false
+            tryCompare(l, "item", null)
+            compare(l.events, ["itemChanged:0", "replacedItemChanged", "animate",
+                               "replacedItemChanged", "statusChanged"])
+        }
+
+        // load() while not active: transitioning := false silently (no
+        // transitioningChanged, no transitionComplete) and the item stays
+        // until the next polish.
+        function test_load_while_inactive() {
+            var l = create({ "runAnimation": false })
+            l.load(content)
+            l.runAnimation = true
+            l.load(other)
+            verify(l.transitioning)
+            verify(l.animating)
+            l.active = false
+            l.events = []
+            l.load(content)
+            compare(l.transitioning, false)
+            compare(l.events, [], "silent")
+            verify(l.item, "not unloaded at once")
+            tryCompare(l, "item", null)
+            tryCompare(l, "animating", false)
+            compare(l.events.indexOf("transitioning:false"), -1)
+            compare(l.events.indexOf("transitionComplete"), -1)
+        }
+
+        // With no item there is nothing to swap: an unload leaves
+        // transitioning as it is.
+        function test_unload_without_item_keeps_transitioning() {
+            var l = create({ "asynchronous": true })
+            l.load(content)
+            verify(l.transitioning)
+            compare(l.status, AnimatedLoader.Loading)
+            l.load(undefined)
+            compare(l.item, null)
+            compare(l.status, AnimatedLoader.Null)
+            compare(l.transitioning, true)
+            compare(l.events.indexOf("transitionComplete"), -1)
+        }
+
+        // An asynchronous first load that finishes after completion is
+        // animated (no replaced item).
+        function test_async_first_load_animated() {
+            var l = createTemporaryObject(asyncSourcedLoader, root)
+            tryVerify(function() { return l.item !== null })
+            compare(l.animated.length, 1)
+            compare(l.animated[0], null)
         }
 
         // The first load, inside the loader's completion, is not animated.
