@@ -19,7 +19,7 @@
 
 Name:       shipwright-keel-silica
 Version:    0.1.0
-Release:    36.11
+Release:    36.12
 Summary:    Sailfish.Silica compatibility module for Qt6 apps (Keel)
 # Clean-room QML and C++ are Shipwright's; most QML files are Silica's own
 # BSD-3-Clause QML (Jolla Ltd), ported to Qt 6: keel/silica/PROVENANCE.md
@@ -152,6 +152,9 @@ systemctl-user try-restart 'booster-keel@*.service' >/dev/null 2>&1 || :
 %{_datadir}/doc/%{name}
 
 %changelog
+* Mon Dec 21 2026 apt-get-update <spam@neptune.one> - 0.1.0-36.12
+- Page stack swipes follow the finger as in Silica: the page starts moving one step after the swipe takes it.
+- Lists and other items start a drag at the theme's drag distance, so a sideways swipe no longer scrolls a list.
 * Mon Dec 21 2026 apt-get-update <spam@neptune.one> - 0.1.0-36.11
 - GlassItem glows as in Silica: native size, spread, dimming and dashes, with a fine pattern shine.
 - A pulley menu snaps only when a flick will stop just past it, as in Silica.
