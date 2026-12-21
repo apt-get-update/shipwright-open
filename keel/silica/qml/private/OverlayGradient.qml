@@ -47,5 +47,5 @@ SilicaPrivate.OverlayGradientBase {
     startColor: Theme.rgba(palette.overlayBackgroundColor, Theme.opacityFaint)
     endColor: Theme.rgba(palette.overlayBackgroundColor, 0.0)
 
-    noise: "noise.png"
+    noise: Qt.resolvedUrl("noise.png") // Modified by Shipwright for Qt 6: Qt 6 does not resolve a url property against its file
 }

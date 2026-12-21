@@ -21,7 +21,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 qsb=${QSB:-qsb}
 for src in "$here"/*.vert "$here"/*.frag; do
     batchable=""
-    case $(basename "$src") in glassitem.vert) batchable="-b" ;; esac
+    case $(basename "$src") in glassitem.vert|overlaygradient.vert) batchable="-b" ;; esac
     # shellcheck disable=SC2086 # $batchable is a flag or nothing
     "$qsb" $batchable --glsl "100 es,120,150" -o "$src.qsb" "$src"
     # The compiled shader has its source's licence.

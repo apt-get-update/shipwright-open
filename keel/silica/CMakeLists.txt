@@ -261,6 +261,9 @@ add_dependencies(silicacoreplugin keelplugin)
 # JavaScript libraries are imported by path (`import "private/Util.js"`), not
 # as module members: `Util` in this module is the C++ singleton.
 set_source_files_properties(${_silica_private_js} ${_silica_public_js} PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
+# OverlayGradient.qml's dither, "noise.png" next to it (Keel's own tile,
+# ambience/make-ambience.py).
+set_source_files_properties(ambience/overlay-noise.png PROPERTIES QT_RESOURCE_ALIAS "noise.png")
 qt_add_qml_module(silicaprivateplugin
     URI Sailfish.Silica.private
     VERSION 1.0
@@ -271,6 +274,7 @@ qt_add_qml_module(silicaprivateplugin
     RESOURCE_PREFIX /qt/qml
     DEPENDENCIES Keel Keel.SilicaCore QtQuick
     QML_FILES ${_silica_private_qml} ${_silica_private_js}
+    RESOURCES ambience/overlay-noise.png
     SOURCES
         plugin/cpp/private/privateplugin.cpp
         plugin/cpp/private/palette.cpp plugin/cpp/private/palette.h
@@ -280,6 +284,7 @@ qt_add_qml_module(silicaprivateplugin
         plugin/cpp/private/dragfilter.cpp plugin/cpp/private/dragfilter.h
         plugin/cpp/private/inversemousearea.cpp plugin/cpp/private/inversemousearea.h
         plugin/cpp/private/glassitem.cpp plugin/cpp/private/glassitem.h
+        plugin/cpp/private/overlaygradient.cpp plugin/cpp/private/overlaygradient.h
         plugin/cpp/private/pulleymenulogic.cpp plugin/cpp/private/pulleymenulogic.h
         plugin/cpp/private/textsupport.cpp plugin/cpp/private/textsupport.h
         plugin/cpp/private/textbaseitem.cpp plugin/cpp/private/textbaseitem.h
