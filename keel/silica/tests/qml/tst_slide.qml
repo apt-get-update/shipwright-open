@@ -16,6 +16,7 @@ Item {
 
     SlideableBase { id: view }
     Item { id: page }
+    Component { id: itemComponent; Item {} }
     Item { id: other }
 
     SignalSpy { id: spy }
@@ -42,25 +43,32 @@ Item {
             compare(obj, null)
         }
 
+        function fresh() {
+            var item = createTemporaryObject(itemComponent, root)
+            verify(item)
+            return item
+        }
+
+        // Defaults: isFirst, isLast and inCache true; `_object` is the Slide.
         function test_attached_defaults() {
-            var s = page.Slide
+            var s = fresh().Slide
             verify(s)
-            compare(s._object, page)
+            compare(s._object, s)
             compare(s.view, null)
             compare(s.backward, null)
             compare(s.forward, null)
             compare(s.offset, 0)
             compare(s.isCurrent, false)
             compare(s.isExposed, false)
-            compare(s.isFirst, false)
-            compare(s.isLast, false)
-            compare(s.inCache, false)
+            compare(s.isFirst, true)
+            compare(s.isLast, true)
+            compare(s.inCache, true)
             compare(s.keepAlive, false)
         }
 
         // `view` and `offset` are read-only views of `_view` and `_offset`.
         function test_private_backing_fields() {
-            var s = other.Slide
+            var s = fresh().Slide
             spy.target = null; spy.signalName = "viewChanged"; spy.target = s; spy.clear()
             s._view = view
             compare(s.view, view)
@@ -80,18 +88,17 @@ Item {
             threw = false
             try { s.isCurrent = true } catch (e) { threw = true }
             verify(threw, "isCurrent is read-only")
-            s._offset = 0
-            s._view = null
         }
 
         function test_writable_flags_and_neighbours() {
-            var s = page.Slide
+            var s = fresh().Slide
             var cases = [["backward", other, "backwardItemChanged"],
                          ["forward", other, "forwardItemChanged"],
                          ["isFirst", true, "firstItemChanged"],
                          ["isLast", true, "lastItemChanged"],
                          ["keepAlive", true, "keepAliveChanged"]]
             for (var i = 0; i < cases.length; ++i) {
+                s.isFirst = false; s.isLast = false
                 spy.target = null; spy.signalName = cases[i][2]; spy.target = s; spy.clear()
                 s[cases[i][0]] = cases[i][1]
                 compare(s[cases[i][0]], cases[i][1], cases[i][0])
@@ -99,7 +106,37 @@ Item {
                 s[cases[i][0]] = cases[i][1]
                 compare(spy.count, 1, cases[i][2] + " only on a change")
             }
-            s.backward = null; s.forward = null; s.isFirst = false; s.isLast = false; s.keepAlive = false
+        }
+
+        // Until written, isFirst follows "no backward" and isLast "no
+        // forward", changed before the neighbour's own signal.
+        function test_neighbours_derive_first_and_last() {
+            var s = fresh().Slide
+            var order = []
+            var log = function(name) { return function() { order.push(name) } }
+            var f1 = log("first"), f2 = log("backward"), f3 = log("last"), f4 = log("forward")
+            s.firstItemChanged.connect(f1)
+            s.backwardItemChanged.connect(f2)
+            s.lastItemChanged.connect(f3)
+            s.forwardItemChanged.connect(f4)
+            s.backward = other
+            compare(s.isFirst, false)
+            s.forward = other
+            compare(s.isLast, false)
+            compare(order, ["first", "backward", "last", "forward"])
+            s.backward = null
+            compare(s.isFirst, true)
+            // A write pins it.
+            s.isFirst = false
+            s.backward = other
+            s.backward = null
+            compare(s.isFirst, false, "pinned by the write")
+            s.forward = null
+            compare(s.isLast, true, "isLast still derived")
+            s.firstItemChanged.disconnect(f1)
+            s.backwardItemChanged.disconnect(f2)
+            s.lastItemChanged.disconnect(f3)
+            s.forwardItemChanged.disconnect(f4)
         }
 
         // remove, cleanup and transitionItemChanged are signals, for the

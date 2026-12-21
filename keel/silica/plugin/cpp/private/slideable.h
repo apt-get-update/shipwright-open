@@ -9,26 +9,29 @@
 // use it. The slide transition itself is the QML's (it animates each page's
 // Slide._offset).
 //
-//  - currentItem (read/write) and alternateItem (read-only; the QML writes
-//    `_alternateItem`) keep each page's Slide: `view`, `isCurrent`, and
-//    `isExposed` (current or alternate). exposedChanged() is emitted when
-//    the exposed pages change;
-//  - flow is a Slide.Flow (default LeftToRight);
-//  - cache(item) puts the item first in the cache (most recently used),
-//    sets its Slide.inCache and (re)starts the cacheExpiry timer;
-//  - cacheSize bounds the cached pages: past it, the least recently used
-//    one that is neither current, alternate nor keepAlive leaves the cache
-//    (Slide.inCache false). When the cacheExpiry timer fires (milliseconds,
-//    0 = never), every cached page that is neither current, alternate nor
-//    keepAlive leaves the cache;
-//  - createAdjacentItem(item, direction) is a signal a view emits to ask the
-//    QML for the page next to `item` in `direction` (Slide.Direction).
-//
-// Not in the spec, so not done: when createAdjacentItem, Slide.remove,
-// Slide.cleanup and Slide.transitionItemChanged are emitted (the type has the
-// signals, the QML that drives it emits them), whether leaving the cache
-// asks for the page's removal, and the native defaults of cacheSize and
-// cacheExpiry (Keel: 5 and 0).
+//  - setting currentItem: the old current's Slide stops being current
+//    (isExposed = alternate, then its currentItemChanged); the new one's
+//    Slide gets this view as `_view` (whatever it was), `offset` = the
+//    item's x (flow 0/180) or y (flow 90/270), is cached, then becomes
+//    current and exposed (then its currentItemChanged); last the view's
+//    currentItemChanged;
+//  - `_alternateItem` (alternateItem is read-only): the old alternate's
+//    Slide: isExposed = isCurrent; a new one: view and offset as above,
+//    cached, exposed, and the expiry timer stops; a null alternate
+//    (re)starts it with cacheExpiry ms. Last alternateItemChanged;
+//  - flow (a Slide.Flow) re-mirrors the alternate's and the current's offset;
+//  - cache(item) moves the item first in the cache (most recently used),
+//    sets its Slide.inCache, and when there is no alternate item and the
+//    timer is not running starts the expiry timer. It sets neither the
+//    Slide's view nor the alternate item;
+//  - eviction runs only when the expiry timer fires (cacheExpiry 0 = at the
+//    next turn of the event loop): the first cacheSize entries (most recent
+//    first) stay, and so do the current and the alternate page; every other
+//    one leaves the cache: its Slide emits remove(), then inCache goes false
+//    (inCacheChanged). keepAlive is the QML's business;
+//  - defaults: cacheSize 3, cacheExpiry 0, flow LeftToRight;
+//  - exposedChanged() and createAdjacentItem(item, direction) are signals
+//    for the QML; this C++ never emits them.
 #ifndef KEEL_SLIDEABLE_H
 #define KEEL_SLIDEABLE_H
 
@@ -64,7 +67,7 @@ public:
     void setFlow(KeelSlide::Flow flow);
     int cacheSize() const { return m_cacheSize; }
     void setCacheSize(int size);
-    int cacheExpiry() const { return m_expiry.interval(); }
+    int cacheExpiry() const { return m_cacheExpiry; }
     void setCacheExpiry(int ms);
 
     Q_INVOKABLE void cache(QQuickItem *item);
@@ -79,17 +82,15 @@ signals:
     void createAdjacentItem(QQuickItem *item, int direction);
 
 private:
-    KeelSlide *claim(QQuickItem *item);
-    bool pinned(QQuickItem *item) const;
-    void updateExposed(QQuickItem *a, QQuickItem *b);
-    void trim();
+    KeelSlide *adopt(QQuickItem *item);
+    void mirrorOffset(QQuickItem *item);
     void expire();
-    void drop(QQuickItem *item);
 
     QPointer<QQuickItem> m_current;
     QPointer<QQuickItem> m_alternate;
     KeelSlide::Flow m_flow = KeelSlide::LeftToRight;
-    int m_cacheSize = 5;
+    int m_cacheSize = 3;
+    int m_cacheExpiry = 0;
     // Most recently used first.
     QList<QPointer<QQuickItem>> m_cache;
     QTimer m_expiry;

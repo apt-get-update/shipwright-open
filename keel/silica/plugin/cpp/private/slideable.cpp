@@ -9,64 +9,52 @@ KeelSlideable::KeelSlideable(QQuickItem *parent)
     : QQuickItem(parent)
 {
     m_expiry.setSingleShot(true);
-    m_expiry.setInterval(0);
     connect(&m_expiry, &QTimer::timeout, this, &KeelSlideable::expire);
 }
 
 KeelSlideable::~KeelSlideable() = default;
 
-// The Slide of a page this view handles; a page without a view gets this one.
-KeelSlide *KeelSlideable::claim(QQuickItem *item)
-{
-    KeelSlide *slide = KeelSlide::get(item);
-    if (slide && !slide->view())
-        slide->setView(this);
-    return slide;
-}
-
-bool KeelSlideable::pinned(QQuickItem *item) const
+// The item's offset along the flow axis, from its position.
+void KeelSlideable::mirrorOffset(QQuickItem *item)
 {
     if (!item)
-        return false;
-    if (item == m_current || item == m_alternate)
-        return true;
-    KeelSlide *slide = KeelSlide::get(item, false);
-    return slide && slide->keepAlive();
+        return;
+    const bool vertical = m_flow == KeelSlide::TopToBottom || m_flow == KeelSlide::BottomToTop;
+    KeelSlide::get(item)->setOffset(vertical ? item->y() : item->x());
 }
 
-// `a` and `b` were or are current or alternate: set their isExposed.
-void KeelSlideable::updateExposed(QQuickItem *a, QQuickItem *b)
+// A page this view shows (current or alternate): its Slide gets this view
+// and its offset, and it is cached.
+KeelSlide *KeelSlideable::adopt(QQuickItem *item)
 {
-    bool changed = false;
-    for (QQuickItem *item : {a, b}) {
-        if (!item)
-            continue;
-        KeelSlide *slide = KeelSlide::get(item, false);
-        if (!slide)
-            continue;
-        const bool exposed = item == m_current || item == m_alternate;
-        if (exposed != slide->isExposed()) {
-            slide->setExposed(exposed);
-            changed = true;
-        }
-    }
-    if (changed)
-        emit exposedChanged();
+    KeelSlide *slide = KeelSlide::get(item);
+    slide->setView(this);
+    mirrorOffset(item);
+    cache(item);
+    return slide;
 }
 
 void KeelSlideable::setCurrentItem(QQuickItem *item)
 {
     if (item == m_current)
         return;
-    QQuickItem *old = m_current;
-    m_current = item;
-    if (old) {
-        if (KeelSlide *slide = KeelSlide::get(old, false))
-            slide->setCurrent(false);
+    if (m_current) {
+        KeelSlide *old = KeelSlide::get(m_current, false);
+        if (old && old->isCurrent()) {
+            old->setCurrent(false);
+            old->setExposed(old->isAlternate());
+            emit old->currentItemChanged();
+        }
     }
-    if (item)
-        claim(item)->setCurrent(true);
-    updateExposed(old, item);
+    m_current = item;
+    if (item) {
+        KeelSlide *slide = adopt(item);
+        if (!slide->isCurrent()) {
+            slide->setCurrent(true);
+            slide->setExposed(true);
+            emit slide->currentItemChanged();
+        }
+    }
     emit currentItemChanged();
 }
 
@@ -74,11 +62,21 @@ void KeelSlideable::setAlternateItem(QQuickItem *item)
 {
     if (item == m_alternate)
         return;
-    QQuickItem *old = m_alternate;
+    if (m_alternate) {
+        if (KeelSlide *old = KeelSlide::get(m_alternate, false)) {
+            old->setAlternate(false);
+            old->setExposed(old->isCurrent());
+        }
+    }
     m_alternate = item;
-    if (item)
-        claim(item);
-    updateExposed(old, item);
+    if (item) {
+        KeelSlide *slide = adopt(item);
+        slide->setAlternate(true);
+        slide->setExposed(true);
+        m_expiry.stop();
+    } else {
+        m_expiry.start(qMax(0, m_cacheExpiry));
+    }
     emit alternateItemChanged();
 }
 
@@ -87,29 +85,26 @@ void KeelSlideable::setFlow(KeelSlide::Flow flow)
     if (flow == m_flow)
         return;
     m_flow = flow;
+    mirrorOffset(m_alternate);
+    mirrorOffset(m_current);
     emit flowChanged();
 }
 
 void KeelSlideable::setCacheSize(int size)
 {
-    size = qMax(0, size);
     if (size == m_cacheSize)
         return;
     m_cacheSize = size;
     emit cacheSizeChanged();
-    trim();
 }
 
 void KeelSlideable::setCacheExpiry(int ms)
 {
-    ms = qMax(0, ms);
-    if (ms == m_expiry.interval())
+    if (ms == m_cacheExpiry)
         return;
-    m_expiry.setInterval(ms);
-    if (ms == 0)
-        m_expiry.stop();
-    else if (m_expiry.isActive())
-        m_expiry.start();
+    m_cacheExpiry = ms;
+    if (m_expiry.isActive())
+        m_expiry.start(qMax(0, m_cacheExpiry));
     emit cacheExpiryChanged();
 }
 
@@ -118,38 +113,30 @@ void KeelSlideable::cache(QQuickItem *item)
     if (!item)
         return;
     m_cache.removeAll(QPointer<QQuickItem>(item));
-    m_cache.removeAll(QPointer<QQuickItem>());
     m_cache.prepend(item);
-    claim(item)->setInCache(true);
-    trim();
-    if (m_expiry.interval() > 0)
-        m_expiry.start();
-}
-
-void KeelSlideable::drop(QQuickItem *item)
-{
-    m_cache.removeAll(QPointer<QQuickItem>(item));
-    if (KeelSlide *slide = KeelSlide::get(item, false))
-        slide->setInCache(false);
-}
-
-// Past cacheSize: the least recently used pages that may go leave.
-void KeelSlideable::trim()
-{
-    m_cache.removeAll(QPointer<QQuickItem>());
-    for (int i = m_cache.size() - 1; i >= 0 && m_cache.size() > m_cacheSize; --i) {
-        QQuickItem *item = m_cache.at(i);
-        if (!pinned(item))
-            drop(item);
-    }
+    KeelSlide *slide = KeelSlide::get(item);
+    slide->setInCache(true);
+    if (!m_alternate && !m_expiry.isActive())
+        m_expiry.start(qMax(0, m_cacheExpiry));
 }
 
 void KeelSlideable::expire()
 {
+    m_expiry.stop();
     const QList<QPointer<QQuickItem>> cached = m_cache;
+    m_cache.clear();
+    int i = 0;
     for (const QPointer<QQuickItem> &item : cached) {
-        if (item && !pinned(item))
-            drop(item);
+        if (!item)
+            continue;
+        KeelSlide *slide = KeelSlide::get(item, false);
+        if (i++ < m_cacheSize || !slide || slide->isCurrent() || slide->isAlternate()) {
+            m_cache.append(item);
+            continue;
+        }
+        if (slide->inCache()) {
+            emit slide->remove();
+            slide->setInCache(false);
+        }
     }
-    m_cache.removeAll(QPointer<QQuickItem>());
 }
