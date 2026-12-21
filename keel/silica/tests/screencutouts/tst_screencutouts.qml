@@ -84,6 +84,7 @@ TestCase {
         compare(S.Theme.buttonWidthMedium, 530)
         compare(S.Theme.buttonWidthLarge, 666)
         compare(S.Theme.startDragDistance, 30)
+        compare(Qt.styleHints.startDragDistance, 30)
         compare(S.Theme.flickDeceleration, 2250)
         compare(S.Theme.maximumFlickVelocity, 11250)
         compare(String(S.Theme.lightSecondaryColor), "#bababa")

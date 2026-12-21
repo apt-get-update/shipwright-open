@@ -80,6 +80,11 @@ TestCase {
         compare(Theme._lineWidth, evenScale(2))
     }
 
+    // Qt's own drags (Flickable, MouseArea) start where Silica's do.
+    function test_style_hint_drag_distance() {
+        compare(Qt.styleHints.startDragDistance, Theme.startDragDistance)
+    }
+
     function test_font_size_bases() {
         compare(Theme.fontSizeTinyBase, evenScale(20))
         compare(Theme.fontSizeExtraSmallBase, evenScale(24))
