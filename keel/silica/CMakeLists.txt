@@ -373,9 +373,10 @@ target_link_libraries(silicascreenplugin PRIVATE Qt6::Core Qt6::Gui Qt6::Qml)
 
 # ---------------------------------------------------------------------------
 # Sailfish.Silica.Background 1.0: Keel's stand-ins for the two names of
-# Silica's (proprietary) Background module that its BSD QML uses.
+# Silica's (proprietary) Background module that its BSD QML uses, and the
+# module's Fill enum (design/silica-spec/6-background-gpu.adoc).
 # ---------------------------------------------------------------------------
-set(_silica_background_qml background/ColorBackground.qml background/Corners.qml)
+set(_silica_background_qml background/ColorBackground.qml background/Corners.qml background/Fill.qml)
 keel_qml_overrides(_silica_background_qml)
 foreach(_f IN LISTS _silica_background_qml)
     get_filename_component(_name "${_f}" NAME)
