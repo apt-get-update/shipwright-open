@@ -52,10 +52,16 @@
 //    is nothing to swap and `transitioning` stays as it is;
 //  - `transitionEnabled` follows the loader's `visible` until written (and
 //    after a reset); turning false while `animating` emits
-//    completeAnimation().
+//    completeAnimation();
+//  - the attached object (AnimatedLoader.status, .errorString and
+//    .asynchronous on the loaded item) mirrors the loader's state, so the
+//    item reads it without a reference to the loader; errorString lives
+//    there, not on the loader. An item whose AnimatedLoader.status is
+//    Loading when it is made holds the loader's readiness back (the loader
+//    stays Loading, the item is not swapped in and not drawn) until it sets
+//    it to Ready.
 // Not done (Keel loads at once, the native loader in updatePolish): the
-// polish-time load, culling a new item until it is shown, the attached
-// object (AnimatedLoader.status / errorString on the loaded item).
+// polish-time load, culling a new item until it is shown.
 #ifndef KEEL_ANIMATEDLOADER_H
 #define KEEL_ANIMATEDLOADER_H
 
@@ -67,6 +73,7 @@
 #include <QtQml/qqmlregistration.h>
 
 class KeelAnimatedLoader;
+class KeelAnimatedLoaderAttached;
 
 class KeelLoaderIncubator : public QQmlIncubator
 {
@@ -89,11 +96,11 @@ class KeelAnimatedLoader : public QQuickItem
 {
     Q_OBJECT
     QML_NAMED_ELEMENT(AnimatedLoader)
+    QML_ATTACHED(KeelAnimatedLoaderAttached)
     Q_PROPERTY(QVariant source READ source WRITE setSource NOTIFY sourceChanged)
     Q_PROPERTY(QQuickItem *item READ item NOTIFY itemChanged)
     Q_PROPERTY(QQuickItem *replacedItem READ replacedItem NOTIFY replacedItemChanged)
     Q_PROPERTY(Status status READ status NOTIFY statusChanged)
-    Q_PROPERTY(QString errorString READ errorString NOTIFY statusChanged)
     Q_PROPERTY(bool asynchronous READ asynchronous WRITE setAsynchronous NOTIFY asynchronousChanged)
     Q_PROPERTY(bool animating READ animating WRITE setAnimating NOTIFY animatingChanged)
     Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
@@ -108,12 +115,13 @@ public:
     explicit KeelAnimatedLoader(QQuickItem *parent = nullptr);
     ~KeelAnimatedLoader() override;
 
+    static KeelAnimatedLoaderAttached *qmlAttachedProperties(QObject *object);
+
     QVariant source() const { return m_source; }
     void setSource(const QVariant &source);
     QQuickItem *item() const { return m_item; }
     QQuickItem *replacedItem() const { return m_replaced; }
     Status status() const { return m_status; }
-    QString errorString() const { return m_errorString; }
     bool asynchronous() const { return m_asynchronous; }
     void setAsynchronous(bool a);
     bool animating() const { return m_animating; }
@@ -152,10 +160,15 @@ protected:
 
 private:
     friend class KeelLoaderIncubator;
+    friend class KeelAnimatedLoaderAttached;
     void setStatus(Status status, const QString &errorString = QString());
     void startCreate();
     static QQmlComponent *cachedComponent(QQmlEngine *engine, const QUrl &url, bool asynchronous);
     void created(QObject *object);
+    void ready(QQuickItem *item);
+    void deferredStatusChanged();
+    void dropDeferred();
+    void mirrorStatus();
     void failed(const QString &message);
     void clearReplaced();
     void cancelIncubation();
@@ -195,6 +208,41 @@ private:
     bool m_unloadQueued = false;
     // A load has started and its item is not swapped in yet.
     bool m_loadPending = false;
+    // A made item that reports Loading on its attached object.
+    QPointer<QQuickItem> m_deferred;
+    QMetaObject::Connection m_deferredConnection;
+};
+
+// AnimatedLoader.status, .errorString and .asynchronous on an item; see
+// KeelAnimatedLoader.
+class KeelAnimatedLoaderAttached : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(KeelAnimatedLoader::Status status READ status WRITE setStatus NOTIFY statusChanged)
+    Q_PROPERTY(QString errorString READ errorString WRITE setErrorString NOTIFY errorStringChanged)
+    Q_PROPERTY(bool asynchronous READ asynchronous NOTIFY asynchronousChanged)
+
+public:
+    explicit KeelAnimatedLoaderAttached(QObject *attachee);
+
+    KeelAnimatedLoader::Status status() const { return m_status; }
+    void setStatus(KeelAnimatedLoader::Status status);
+    QString errorString() const { return m_errorString; }
+    void setErrorString(const QString &errorString);
+    bool asynchronous() const { return m_loader && m_loader->asynchronous(); }
+
+    void setLoader(KeelAnimatedLoader *loader);
+
+signals:
+    void statusChanged();
+    void errorStringChanged();
+    void asynchronousChanged();
+
+private:
+    QPointer<KeelAnimatedLoader> m_loader;
+    QMetaObject::Connection m_asynchronousConnection;
+    KeelAnimatedLoader::Status m_status = KeelAnimatedLoader::Null;
+    QString m_errorString;
 };
 
 #endif // KEEL_ANIMATEDLOADER_H

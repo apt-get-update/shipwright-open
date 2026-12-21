@@ -10,12 +10,71 @@
 #include <QQmlEngine>
 #include <QQmlProperty>
 #include <QTimer>
+#include <QtQuick/private/qquickitem_p.h>
+
+namespace {
+
+KeelAnimatedLoaderAttached *attachedOf(QObject *object)
+{
+    return object ? qobject_cast<KeelAnimatedLoaderAttached *>(
+                        qmlAttachedPropertiesObject<KeelAnimatedLoader>(object, false))
+                  : nullptr;
+}
+
+} // namespace
+
+KeelAnimatedLoaderAttached::KeelAnimatedLoaderAttached(QObject *attachee)
+    : QObject(attachee)
+{
+    // Made by the loaded item itself: its parent item is the loader. While
+    // it is the loader's item it starts with the loader's state.
+    auto *item = qobject_cast<QQuickItem *>(attachee);
+    if (auto *loader = item ? qobject_cast<KeelAnimatedLoader *>(item->parentItem()) : nullptr) {
+        setLoader(loader);
+        if (loader->item() == item) {
+            m_status = loader->status();
+            m_errorString = loader->m_errorString;
+        }
+    }
+}
+
+void KeelAnimatedLoaderAttached::setStatus(KeelAnimatedLoader::Status status)
+{
+    if (status == m_status)
+        return;
+    m_status = status;
+    emit statusChanged();
+}
+
+void KeelAnimatedLoaderAttached::setErrorString(const QString &errorString)
+{
+    if (errorString == m_errorString)
+        return;
+    m_errorString = errorString;
+    emit errorStringChanged();
+}
+
+void KeelAnimatedLoaderAttached::setLoader(KeelAnimatedLoader *loader)
+{
+    if (loader == m_loader)
+        return;
+    const bool was = asynchronous();
+    disconnect(m_asynchronousConnection);
+    m_loader = loader;
+    if (loader)
+        m_asynchronousConnection = connect(loader, &KeelAnimatedLoader::asynchronousChanged,
+                                           this, &KeelAnimatedLoaderAttached::asynchronousChanged);
+    if (was != asynchronous())
+        emit asynchronousChanged();
+}
 
 void KeelLoaderIncubator::setInitialState(QObject *object)
 {
     if (auto *item = qobject_cast<QQuickItem *>(object))
         item->setParentItem(m_loader);
     object->setParent(m_loader);
+    if (auto *attached = attachedOf(object))
+        attached->setLoader(m_loader);
     for (auto it = m_loader->m_properties.cbegin(); it != m_loader->m_properties.cend(); ++it) {
         QQmlProperty prop(object, it.key());
         if (prop.isValid() && prop.isWritable())
@@ -45,6 +104,21 @@ KeelAnimatedLoader::KeelAnimatedLoader(QQuickItem *parent)
 KeelAnimatedLoader::~KeelAnimatedLoader()
 {
     cancelIncubation();
+}
+
+KeelAnimatedLoaderAttached *KeelAnimatedLoader::qmlAttachedProperties(QObject *object)
+{
+    return new KeelAnimatedLoaderAttached(object);
+}
+
+// The current item's attached object follows the loader's status and
+// error string.
+void KeelAnimatedLoader::mirrorStatus()
+{
+    if (auto *attached = attachedOf(m_item)) {
+        attached->setStatus(m_status);
+        attached->setErrorString(m_errorString);
+    }
 }
 
 void KeelAnimatedLoader::setAsynchronous(bool a)
@@ -189,6 +263,7 @@ void KeelAnimatedLoader::unload()
     const bool statusChange = m_status != Null || !m_errorString.isEmpty();
     m_status = Null;
     m_errorString.clear();
+    mirrorStatus();
     m_properties.clear();
     m_transition.clear();
     m_loadPending = false;
@@ -204,6 +279,7 @@ void KeelAnimatedLoader::setStatus(Status status, const QString &errorString)
         return;
     m_status = status;
     m_errorString = errorString;
+    mirrorStatus();
     emit statusChanged();
 }
 
@@ -243,10 +319,22 @@ void KeelAnimatedLoader::setSource(const QVariant &source)
 
 void KeelAnimatedLoader::cancelIncubation()
 {
+    dropDeferred();
     if (m_incubator) {
         m_incubator->clear();
         delete m_incubator;
         m_incubator = nullptr;
+    }
+}
+
+// A deferring item that a new load or an unload supersedes never comes in.
+void KeelAnimatedLoader::dropDeferred()
+{
+    disconnect(m_deferredConnection);
+    if (QQuickItem *item = m_deferred) {
+        m_deferred = nullptr;
+        item->setParentItem(nullptr);
+        item->deleteLater();
     }
 }
 
@@ -416,13 +504,40 @@ void KeelAnimatedLoader::created(QObject *object)
         failed(QStringLiteral("AnimatedLoader: the component did not create an Item"));
         return;
     }
-    // Ready: the status, the swap (itemChanged ... animate), then
-    // statusChanged and loaded.
+    // An item that reports Loading on its attached object is ready when it
+    // reports Ready; meanwhile it is not drawn and the loader stays Loading.
+    if (auto *attached = attachedOf(item); attached && attached->status() == Loading) {
+        m_deferred = item;
+        QQuickItemPrivate::get(item)->setCulled(true);
+        m_deferredConnection = connect(attached, &KeelAnimatedLoaderAttached::statusChanged,
+                                       this, &KeelAnimatedLoader::deferredStatusChanged);
+        return;
+    }
+    ready(item);
+}
+
+void KeelAnimatedLoader::deferredStatusChanged()
+{
+    auto *attached = attachedOf(m_deferred);
+    if (!attached || attached->status() != Ready)
+        return;
+    disconnect(m_deferredConnection);
+    QQuickItem *item = m_deferred;
+    m_deferred = nullptr;
+    QQuickItemPrivate::get(item)->setCulled(false);
+    ready(item);
+}
+
+// Ready: the status, the swap (itemChanged ... animate), then
+// statusChanged and loaded.
+void KeelAnimatedLoader::ready(QQuickItem *item)
+{
     const bool statusChange = m_status != Ready || !m_errorString.isEmpty();
     m_status = Ready;
     m_errorString.clear();
     swap(item);
     m_mayAnimate = true;
+    mirrorStatus();
     if (statusChange)
         emit statusChanged();
     emit loaded();
@@ -449,6 +564,7 @@ void KeelAnimatedLoader::failed(const QString &message)
     // statusChanged. No item: nothing to swap, `transitioning` stays.
     m_status = Error;
     m_errorString = message;
+    mirrorStatus();
     emit error(message);
     if (m_status != Error || m_errorString != message)
         return;
