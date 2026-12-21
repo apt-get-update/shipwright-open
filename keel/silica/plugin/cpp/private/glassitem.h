@@ -26,11 +26,12 @@
 //     linear, repeated; no texture = a pattern term of 1.
 // No halo padding: the quad is the item's rect, the glow is cut at its edge.
 // pattern defaults to the theme's glass pattern: native Silica's
-// Theme.patternImage, which Keel's Theme lacks; Keel's equivalent is its glass
-// dither (ambience/glass-dither.png, the tile ApplicationWindow lays over the
-// wallpaper). Writing pattern stops following it; resetting follows it again.
-// Default size Theme.itemSizeExtraSmall square (native: itemSizeMedium; Keel's
-// Switch and TextSwitch layouts rely on the smaller size).
+// Theme.patternImage (image://theme/graphic-shader-texture, Jolla artwork),
+// which Keel's Theme and theme image provider lack; Keel's equivalent is its
+// own tile with the same statistics (ambience/glass-pattern.png, 16 x 16,
+// white, half clear, mean alpha 0.166; ambience/make-ambience.py). Writing
+// pattern stops following it; resetting follows it again.
+// Default size Theme.itemSizeMedium square, as an integer.
 #ifndef KEEL_GLASSITEM_H
 #define KEEL_GLASSITEM_H
 

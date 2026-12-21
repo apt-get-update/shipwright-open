@@ -22,23 +22,26 @@ Item {
     }
 
     // A glass item without a size: Silica's TextSwitch and Switch rely on its
-    // implicit size (Theme.itemSizeExtraSmall at the current pixelRatio).
+    // implicit size (Theme.itemSizeMedium at the current pixelRatio, as an
+    // integer).
     Private.GlassItem {
         id: sizeProbe
         visible: false
     }
 
+    // A checked TextSwitch's indicator as Silica sets it up (look spec): no
+    // size, radius, ratio or pattern of its own, falloffRadius
+    // defaultFalloffRadius, brightness 1, white; the halo is left out here.
     Rectangle {
         id: glassHolder
         x: 300
-        width: 123
-        height: 123
+        width: glass.width
+        height: glass.height
         color: "black"
         Private.GlassItem {
-            anchors.fill: parent
+            id: glass
             color: "white"
-            radius: 0.22
-            falloffRadius: 0.17
+            falloffRadius: defaultFalloffRadius
         }
     }
 
@@ -119,8 +122,8 @@ Item {
         function ring(image, r) {
             var sum = 0, n = 0
             for (var a = 0; a < 360; a += 3) {
-                var x = Math.round(61.5 + r * Math.cos(a * Math.PI / 180))
-                var y = Math.round(61.5 + r * Math.sin(a * Math.PI / 180))
+                var x = Math.round(glass.width / 2 - 0.5 + r * Math.cos(a * Math.PI / 180))
+                var y = Math.round(glass.height / 2 - 0.5 + r * Math.sin(a * Math.PI / 180))
                 sum += image.red(x, y) / 255
                 ++n
             }
@@ -128,24 +131,24 @@ Item {
         }
 
         function test_glass_default_size() {
-            compare(sizeProbe.implicitWidth, Theme.itemSizeExtraSmall)
-            compare(sizeProbe.implicitHeight, Theme.itemSizeExtraSmall)
+            compare(sizeProbe.implicitWidth, Math.floor(Theme.itemSizeMedium))
+            compare(sizeProbe.implicitHeight, Math.floor(Theme.itemSizeMedium))
+            compare(sizeProbe.implicitWidth, 175)
         }
 
         function test_glass_glow_profile() {
             var item = glassHolder
             waitForRendering(item)
             var image = grabImage(item)
-            // Measured on a checked TextSwitch: full at the centre, about half
-            // at 0.13 of the height, a tenth at 0.30, nothing at the edge.
-            // Silica's glass shader (look spec: sigma = falloffRadius) gives
-            // 0.41 at 0.13 and 0.03 at 0.30 for these radii: the screenshot's
-            // tail is wider (different radii or size on the device?).
+            // Measured on a checked TextSwitch (in screenshot pixels; its glass
+            // item is 175 px): full at the centre, about half at 16 px, a tenth
+            // at 36.9 px, nothing at 60 px. The look spec's shader with the
+            // theme pattern predicts 1.0 / 0.61 / 0.125 / 0.011.
             verify(ring(image, 0) > 0.9, "centre " + ring(image, 0))
             var half = ring(image, 0.13 * 123)
-            verify(half > 0.3 && half < 0.75, "at 0.13: " + half)
+            verify(half > 0.3 && half < 0.75, "at 16 px: " + half)
             var tenth = ring(image, 0.30 * 123)
-            verify(tenth > 0.015 && tenth < 0.22, "at 0.30: " + tenth)
+            verify(tenth > 0.04 && tenth < 0.22, "at 36.9 px: " + tenth)
             verify(ring(image, 60) < 0.03, "edge " + ring(image, 60))
         }
     }

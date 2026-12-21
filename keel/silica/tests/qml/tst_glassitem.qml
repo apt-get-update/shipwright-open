@@ -18,10 +18,25 @@ import Sailfish.Silica.private 1.0 as Private
 Item {
     id: root
     width: 400
-    height: 300
+    height: 400
 
     // No pattern term (alpha 0 everywhere), for the profile tests.
     readonly property url clearPattern: Qt.resolvedUrl("data/glass-clear.png")
+
+    Rectangle {
+        id: themedHolder
+        x: 100
+        y: 200
+        width: 160
+        height: 160
+        color: "black"
+        Private.GlassItem {
+            id: themed
+            anchors.fill: parent
+            color: "white"
+            brightness: 0
+        }
+    }
 
     Rectangle {
         id: dotHolder
@@ -168,10 +183,11 @@ Item {
             compare(probe.falloffRadius, 0.15)
         }
 
-        // pattern: a URL, by default the theme's glass pattern (Keel: its glass
-        // dither), followed until written; reset follows the theme again.
+        // pattern: a URL, by default the theme's glass pattern (Keel: its own
+        // 16 x 16 tile, mean alpha 0.166 as Silica's), followed until
+        // written; reset follows the theme again.
         function test_pattern_default() {
-            var theme = "qrc:/qt/qml/Sailfish/Silica/ambience/glass-dither.png"
+            var theme = "qrc:/qt/qml/Sailfish/Silica/ambience/glass-pattern.png"
             compare(probe.pattern.toString(), theme)
             probe.pattern = Qt.resolvedUrl("data/glass-pattern.png")
             compare(patternSpy.count, 1)
@@ -180,6 +196,34 @@ Item {
             probe.pattern = undefined
             compare(probe.pattern.toString(), theme)
             compare(patternSpy.count, 2)
+        }
+
+        // Implicit size: Theme.itemSizeMedium, as an integer.
+        function test_implicit_size() {
+            compare(probe.implicitWidth, Math.floor(Theme.itemSizeMedium))
+            compare(probe.implicitHeight, Math.floor(Theme.itemSizeMedium))
+        }
+
+        // The theme pattern's statistics (Silica's: 16 x 16, white, half the
+        // texels clear, specks up to 0.96, mean alpha 0.166), read back through
+        // the pattern term: brightness 0 leaves weight = shine x alpha.
+        function test_theme_pattern_term() {
+            waitForRendering(themedHolder)
+            var image = grabImage(themedHolder)
+            var sum = 0, max = 0, clear = 0
+            for (var y = 72; y < 88; ++y) {
+                for (var x = 72; x < 88; ++x) {
+                    var g = glass(themed, x + 0.5, y + 0.5, 100, 1)
+                    var alpha = image.red(x, y) / 255 / g.weight
+                    sum += alpha
+                    max = Math.max(max, alpha)
+                    if (image.red(x, y) === 0)
+                        ++clear
+                }
+            }
+            near(sum / 256, 0.166, 0.01, "mean alpha")
+            verify(max > 0.9, "brightest speck " + max)
+            compare(clear, 128)
         }
 
         // A dot: the Gaussian/disc profile out from the centre, in white on

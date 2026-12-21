@@ -53,7 +53,7 @@ void KeelGlassItem::resetHighlighted()
 
 QUrl KeelGlassItem::themePattern()
 {
-    return QUrl(QStringLiteral("qrc:/qt/qml/Sailfish/Silica/ambience/glass-dither.png"));
+    return QUrl(QStringLiteral("qrc:/qt/qml/Sailfish/Silica/ambience/glass-pattern.png"));
 }
 
 void KeelGlassItem::setPattern(const QUrl &url)
@@ -96,7 +96,8 @@ void KeelGlassItem::componentComplete()
 {
     QQuickItem::componentComplete();
     m_palette->componentComplete();
-    const qreal size = keel::themeValue(this, "itemSizeExtraSmall", 70);
+    // Theme.itemSizeMedium, truncated to an integer as Silica does.
+    const qreal size = std::trunc(keel::themeValue(this, "itemSizeMedium", 100));
     setImplicitSize(size, size);
     loadPattern();  // relative to the now complete context
 }
