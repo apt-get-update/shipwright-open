@@ -4,7 +4,10 @@
 // SwipeGestureArea (Sailfish.Silica.private), as in Silica's behaviour spec:
 // threshold capture (X first, inclusive), origin rebase, signed swipeAmount,
 // direction flips, allowed / force grab rules, endGesture, the setters'
-// mid-gesture rules and the thresholdY getter that reads thresholdX.
+// mid-gesture rules and the thresholdY getter that reads thresholdX; the own
+// press stays accepted (a bare area swipes), swipeEnabled gates only the child
+// filter, a captured but not allowed swipe keeps updating, and setters
+// ignore an equal value.
 import QtQuick 2.6
 import QtTest 1.0
 import Sailfish.Silica.private 1.0 as Private
@@ -33,6 +36,19 @@ Item {
                 anchors.fill: parent
                 onCanceled: wasCanceled = true
             }
+        }
+    }
+
+    Component {
+        id: bareComponent
+        Private.SwipeGestureArea {
+            property var log: []
+            anchors.fill: parent
+            thresholdX: 20
+            thresholdY: 30
+            onDirectionChanged: log.push("direction")
+            onSwipeAmountChanged: log.push("swipeAmount")
+            onGestureInProgressChanged: log.push("gestureInProgress")
         }
     }
 
@@ -66,7 +82,7 @@ Item {
             verify(area.swipeEnabled)
             compare(area.allowedDirections, Private.SwipeGestureArea.DirectionAll)
             compare(area.forceDirections, Private.SwipeGestureArea.DirectionNone)
-            compare(area.direction, Private.SwipeGestureArea.DirectionNone)
+            compare(area.direction, Private.SwipeGestureArea.DirectionLeft, "starts at Left")
             compare(area.swipeAmount, 0)
             verify(!area.gestureInProgress)
         }
@@ -83,8 +99,9 @@ Item {
             compare(changes, 1)
             compare(area.thresholdY, 20)
             mousePress(root, 100, 100)
+            area.log = []
             mouseMove(root, 100, 140)
-            compare(area.direction, Private.SwipeGestureArea.DirectionNone, "40 < real thresholdY 50")
+            compare(area.log, [], "40 < real thresholdY 50")
             mouseMove(root, 100, 150)
             compare(area.direction, Private.SwipeGestureArea.DirectionDown)
         }
@@ -92,8 +109,9 @@ Item {
         function test_capture_x_inclusive() {
             var area = createArea()
             mousePress(root, 100, 100)
+            area.log = []
             mouseMove(root, 119, 100)
-            compare(area.direction, Private.SwipeGestureArea.DirectionNone)
+            compare(area.log, [])
             verify(!area.gestureInProgress)
             mouseMove(root, 120, 100)
             compare(area.direction, Private.SwipeGestureArea.DirectionRight)
@@ -104,15 +122,18 @@ Item {
         function test_capture_x_before_y() {
             var area = createArea()
             mousePress(root, 100, 100)
+            area.log = []
             mouseMove(root, 80, 160)
+            compare(area.log, ["direction", "swipeAmount", "gestureInProgress"])
             compare(area.direction, Private.SwipeGestureArea.DirectionLeft)
         }
 
         function test_capture_vertical() {
             var area = createArea()
             mousePress(root, 100, 200)
+            area.log = []
             mouseMove(root, 110, 171)
-            compare(area.direction, Private.SwipeGestureArea.DirectionNone)
+            compare(area.log, [])
             mouseMove(root, 110, 170)
             compare(area.direction, Private.SwipeGestureArea.DirectionUp)
             verify(area.gestureInProgress)
@@ -151,16 +172,30 @@ Item {
             compare(area.log, ["swipeAmount"])
         }
 
-        function test_not_allowed_stays_captured() {
+        function test_not_allowed_keeps_updating() {
             var area = createArea({ allowedDirections: Private.SwipeGestureArea.DirectionHorizontal })
             mousePress(root, 100, 100)
+            area.log = []
             mouseMove(root, 100, 140)
+            compare(area.log, ["direction"], "captured, no grab, no gesture")
             compare(area.direction, Private.SwipeGestureArea.DirectionDown)
             verify(!area.gestureInProgress)
             verify(area.child.pressed, "the child keeps the grab")
-            mouseMove(root, 200, 140)
-            compare(area.direction, Private.SwipeGestureArea.DirectionDown, "locked: no new capture")
+            area.log = []
+            mouseMove(root, 200, 160)
+            compare(area.log, ["swipeAmount"], "locked to the vertical axis")
+            compare(area.swipeAmount, 20)
+            area.log = []
+            mouseMove(root, 200, 130)
+            compare(area.log, ["direction", "swipeAmount"])
+            compare(area.swipeAmount, -10)
+            compare(area.direction, Private.SwipeGestureArea.DirectionUp)
             verify(!area.gestureInProgress)
+            verify(area.child.pressed)
+            mouseRelease(root, 200, 130)
+            area.log = []
+            mouseMove(root, 200, 300)
+            compare(area.log, [], "release ended it")
         }
 
         function test_other_grabber_not_forced_aborts() {
@@ -170,8 +205,10 @@ Item {
             compare(area.direction, Private.SwipeGestureArea.DirectionRight)
             verify(!area.gestureInProgress)
             verify(area.child.pressed, "not stolen")
+            area.log = []
             mouseMove(root, 130, 200)
-            compare(area.direction, Private.SwipeGestureArea.DirectionRight, "aborted for this press")
+            mouseMove(root, 60, 200)
+            compare(area.log, [], "aborted: inert for this press")
             verify(!area.gestureInProgress)
         }
 
@@ -220,34 +257,53 @@ Item {
             verify(!area.gestureInProgress)
             mouseRelease(root, 130, 100)
             mousePress(root, 100, 100)
+            area.log = []
             mouseMove(root, 200, 100)
-            compare(area.swipeAmount, 0)
+            compare(area.log, [], "the child filter is off")
             verify(!area.gestureInProgress, "a disabled area does not capture")
         }
 
-        function test_allowed_change_mid_gesture() {
-            var area = createArea()
+        function test_bare_area_own_press() {
+            var area = createTemporaryObject(bareComponent, root)
+            verify(area)
             mousePress(root, 100, 100)
             mouseMove(root, 130, 100)
-            var changes = 0
-            area.allowedDirectionsChanged.connect(function() { changes++ })
-            area.allowedDirections = Private.SwipeGestureArea.DirectionRight
-            verify(area.gestureInProgress, "still allowed")
-            compare(changes, 1)
-            area.allowedDirections = Private.SwipeGestureArea.DirectionVertical
-            verify(!area.gestureInProgress, "no longer allowed")
-            compare(changes, 2)
+            compare(area.log, ["direction", "swipeAmount", "gestureInProgress"])
+            verify(area.gestureInProgress, "the own press grabs: moves reach the area")
+            mouseMove(root, 150, 100)
+            compare(area.swipeAmount, 20)
+            mouseRelease(root, 150, 100)
+            verify(!area.gestureInProgress)
         }
 
-        function test_force_change_while_holding_grab() {
-            var area = createArea()
+        function test_own_handlers_ignore_swipeEnabled() {
+            var area = createTemporaryObject(bareComponent, root, { swipeEnabled: false })
+            verify(area)
             mousePress(root, 100, 100)
-            mouseMove(root, 130, 100)
-            var changes = 0
-            area.forceDirectionsChanged.connect(function() { changes++ })
+            mouseMove(root, 100, 140)
+            compare(area.direction, Private.SwipeGestureArea.DirectionDown)
+            verify(area.gestureInProgress)
+        }
+
+        function test_setters_ignore_equal_value() {
+            var area = createArea()
+            var n = 0
+            function count() { n++ }
+            area.swipeEnabledChanged.connect(count)
+            area.thresholdXChanged.connect(count)
+            area.thresholdYChanged.connect(count)
+            area.allowedDirectionsChanged.connect(count)
+            area.forceDirectionsChanged.connect(count)
+            area.swipeEnabled = true
+            area.thresholdX = 20
+            area.thresholdY = 30
+            area.allowedDirections = Private.SwipeGestureArea.DirectionAll
+            area.forceDirections = Private.SwipeGestureArea.DirectionAll
+            compare(n, 0)
+            area.swipeEnabled = false
+            area.allowedDirections = Private.SwipeGestureArea.DirectionLeft
             area.forceDirections = Private.SwipeGestureArea.DirectionNone
-            verify(area.gestureInProgress, "the area holds the grab itself")
-            compare(changes, 1)
+            compare(n, 3)
         }
     }
 }
