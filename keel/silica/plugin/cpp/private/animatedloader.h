@@ -15,33 +15,41 @@
 // Clean-room behaviour:
 //  - aboutToComplete() is emitted while the loader completes, before it
 //    loads `source` (when that is still unset, its handler may call load());
+//    the first load runs there, before the base class completes;
 //  - load() creates the object (in the loader's context for a URL, in the
 //    component's own for a Component) with `properties` as initial
 //    properties, parented to the loader; asynchronously when `asynchronous`.
 //    The component of a URL is made once per engine and kept (a page pushed
 //    again does not go through the type loader again);
 //  - a new item is announced with initializeItem(item) while it is made;
-//  - the swap: when transitions apply (`transitionEnabled`, and not the
-//    first load, inside the loader's completion, which is never animated)
-//    the new item becomes `item` and the previous one `replacedItem` (an
+//  - the swap: when the loader may animate and `transitionEnabled`, the new
+//    item becomes `item` and the previous one `replacedItem` (an
 //    older replaced item goes at once), then itemChanged(),
 //    replacedItemChanged(), animate(""): the argument is always empty, the
 //    transition given to load() is not passed on. When `animating` is false
 //    after animate() (or later, when it goes false) the swap finishes: the
 //    replaced item is destroyed (replacedItemChanged()). Without
 //    transitions the previous item is destroyed and the new one stored at
-//    once (itemChanged()), and the swap finishes too;
-//  - finishing sets `transitioning` to "another load is pending"; when that
-//    makes it go false, transitioningChanged() then transitionComplete()
-//    (with or without transitions);
-//  - `transitioning` becomes true when `source` changes after completion,
-//    or load() is given a new source while `active`;
+//    once (itemChanged()), and the swap finishes too. "May animate" is false
+//    for the first load (inside the completion) and stays false while a
+//    synchronous load waits for its component; an asynchronous first load
+//    that is ready later is animated;
+//  - finishing sets `transitioning` to "another load is pending"; only a
+//    true -> false change emits, transitioningChanged() then
+//    transitionComplete() (with or without transitions);
+//  - `transitioning` becomes true when `source` changes after completion;
+//    load() sets it to `active` (new source, or the same one unless
+//    undefined): a drop to false is silent. Only false -> true is announced
+//    there;
 //  - ready: status Ready, the swap, then statusChanged(), then loaded();
 //  - a load that starts while an animation runs first emits
 //    completeAnimation();
-//  - `active` (default true): false unloads (status Null, the item swapped
-//    for none, the pending properties dropped); true again loads the
-//    remembered source;
+//  - `active` (default true): false unloads (status Null first, the item
+//    swapped for none, the pending transition and properties dropped,
+//    statusChanged() last) at the next turn of the event loop (Keel's
+//    stand-in for the native next polish), as does load() while not
+//    active; true again loads the remembered source. With no item there
+//    is nothing to swap and `transitioning` stays as it is;
 //  - `transitionEnabled` follows the loader's `visible` until written (and
 //    after a reset); turning false while `animating` emits
 //    completeAnimation().
@@ -155,7 +163,10 @@ private:
     void swap(QQuickItem *next);
     void finishSwap();
     void unload();
-    void startTransitioning();
+    void scheduleUnload();
+    void process();
+    static bool isUndefined(const QVariant &source);
+    void setTransitioning(bool transitioning);
     void updateTransitionEnabled(bool enabled);
 
     QVariant m_source;
@@ -178,8 +189,10 @@ private:
     bool m_transitioning = false;
     bool m_transitionEnabled = true;
     bool m_transitionEnabledSet = false;
-    // Inside componentComplete(): the first load is not animated.
-    bool m_completing = false;
+    // The swap may animate (false for the first load).
+    bool m_mayAnimate = false;
+    // An unload waits for the next turn of the event loop.
+    bool m_unloadQueued = false;
     // A load has started and its item is not swapped in yet.
     bool m_loadPending = false;
 };
