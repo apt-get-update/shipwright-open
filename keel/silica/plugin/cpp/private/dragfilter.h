@@ -3,14 +3,21 @@
 //
 // DragFilter (Sailfish.Silica.private), attached to a pressable item. API
 // inferred from Silica's BSD QML (BackgroundItem, Button, Switch, TextSwitch,
-// SliderBase): begin(x, y) on press, end() on cancel, `canceled`,
-// `screenMargin`, `orientations`. Clean-room behaviour: between begin() and
-// the release, a pointer movement beyond the start-drag distance along one
-// of `orientations` (default horizontal and vertical) cancels the press
-// feedback (`canceled` becomes true), so that a press that turns into a
-// page swipe or a scroll does not stay highlighted. Presses that start
-// within `screenMargin` of the left or right window edge cancel at half that
-// distance (edge swipes). The release ends the filter.
+// SliderBase): begin(x, y) on press, end() on cancel, cancelClick(),
+// `canceled`, `screenMargin`, `orientations`. Clean-room behaviour, as in
+// Silica:
+//  - between begin() and the release, a pointer movement further than twice
+//    the start-drag distance along one of `orientations` (default horizontal
+//    and vertical) cancels the press feedback (`canceled` becomes true), so
+//    that a press that turns into a page swipe or a scroll does not stay
+//    highlighted. A single orientation follows the screen: with the window
+//    turned by 90 or 270 degrees it tests the other window axis;
+//  - a press or a release within `screenMargin` of any edge of the window
+//    item (the full-screen ApplicationWindow, not the pressed item) cancels
+//    at once: edge swipes start there;
+//  - on release, a canceled item that still has the pointer lets go of it,
+//    so no click follows; then the filter ends and `canceled` clears;
+//  - cancelClick() lets go of the pointer the same way, without `canceled`.
 #ifndef KEEL_DRAGFILTER_H
 #define KEEL_DRAGFILTER_H
 
@@ -20,6 +27,8 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QtQml/qqmlregistration.h>
+
+class QPointerEvent;
 
 class KeelDragFilterAttached : public QObject
 {
@@ -39,6 +48,7 @@ public:
 
     Q_INVOKABLE void begin(qreal x, qreal y);
     Q_INVOKABLE void end();
+    Q_INVOKABLE void cancelClick();
 
 signals:
     void canceledChanged();
@@ -50,13 +60,16 @@ protected:
 
 private:
     void setCanceled(bool canceled);
+    QQuickItem *findWindowItem() const;
+    bool atEdge(const QPointF &scenePos) const;
     void move(const QPointF &scenePos);
+    void release(QPointerEvent *event);
 
     QPointer<QQuickItem> m_item;
     QPointer<QQuickWindow> m_window;
+    QPointer<QQuickItem> m_windowItem;
     QPointF m_start;
     bool m_active = false;
-    bool m_edge = false;
     bool m_canceled = false;
     qreal m_screenMargin = 0;
     int m_orientations = Qt::Horizontal | Qt::Vertical;
