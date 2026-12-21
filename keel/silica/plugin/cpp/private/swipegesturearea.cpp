@@ -23,6 +23,8 @@ KeelSwipeGestureArea::KeelSwipeGestureArea(QQuickItem *parent)
 
 void KeelSwipeGestureArea::setSwipeEnabled(bool enabled)
 {
+    if (enabled == m_swipeEnabled)
+        return;
     m_swipeEnabled = enabled;
     emit swipeEnabledChanged();
     if (m_pressed && !m_swipeEnabled)
@@ -47,6 +49,8 @@ void KeelSwipeGestureArea::setThresholdY(int threshold)
 
 void KeelSwipeGestureArea::setAllowedDirections(Directions directions)
 {
+    if (directions == m_allowed)
+        return;
     m_allowed = directions;
     if (m_inProgress && !(m_allowed & m_direction))
         endGesture();
@@ -55,6 +59,8 @@ void KeelSwipeGestureArea::setAllowedDirections(Directions directions)
 
 void KeelSwipeGestureArea::setForceDirections(Directions directions)
 {
+    if (directions == m_force)
+        return;
     m_force = directions;
     if (m_inProgress && grabberIsOther() && !(m_force & m_direction))
         endGesture();
@@ -86,11 +92,8 @@ QPoint KeelSwipeGestureArea::localPoint(const QPointF &scenePos) const
 
 void KeelSwipeGestureArea::press(const QPoint &pos)
 {
-    if (!m_swipeEnabled)
-        return;
     m_origin = pos;
     m_pressed = true;
-    m_captured = false;
 }
 
 void KeelSwipeGestureArea::move(const QPoint &pos)
@@ -115,7 +118,7 @@ void KeelSwipeGestureArea::move(const QPoint &pos)
         emit directionChanged();
 
         if (!(m_allowed & m_direction))
-            return;  // captured, but not a gesture
+            return;  // captured, not a gesture; later moves still update
         QQuickItem *grabber = window() ? window()->mouseGrabberItem() : nullptr;
         if (grabber && grabber != this) {
             if (!(m_force & m_direction)) {
@@ -135,8 +138,6 @@ void KeelSwipeGestureArea::move(const QPoint &pos)
         return;
     }
 
-    if (!m_inProgress)
-        return;
     const bool horizontal = m_direction & DirectionHorizontal;
     m_swipeAmount = horizontal ? dx : dy;
     Direction flipped = m_direction;
@@ -155,51 +156,32 @@ void KeelSwipeGestureArea::move(const QPoint &pos)
     emit swipeAmountChanged();
 }
 
-void KeelSwipeGestureArea::release()
-{
-    if (m_pressed)
-        endGesture();
-}
-
 void KeelSwipeGestureArea::mousePressEvent(QMouseEvent *event)
 {
+    // Left accepted: the area becomes the grabber and gets its own moves.
     press(localPoint(event->scenePosition()));
-    event->ignore();
 }
 
 void KeelSwipeGestureArea::mouseMoveEvent(QMouseEvent *event)
 {
     move(localPoint(event->scenePosition()));
-    event->ignore();
 }
 
-void KeelSwipeGestureArea::mouseReleaseEvent(QMouseEvent *event)
+void KeelSwipeGestureArea::mouseReleaseEvent(QMouseEvent *)
 {
-    release();
-    event->ignore();
+    endGesture();
 }
 
 void KeelSwipeGestureArea::mouseUngrabEvent()
 {
-    // The grab went elsewhere (or the press ended) during a gesture.
-    if (m_inProgress)
-        endGesture();
-}
-
-void KeelSwipeGestureArea::touchEvent(QTouchEvent *event)
-{
-    if (event->type() == QEvent::TouchUpdate) {
-        if (event->points().size() == 1)
-            move(localPoint(event->points().first().scenePosition()));
-        else if (event->points().size() > 1)
-            endGesture();
-    }
-    event->ignore();
+    endGesture();
 }
 
 bool KeelSwipeGestureArea::childMouseEventFilter(QQuickItem *item, QEvent *event)
 {
     Q_UNUSED(item)
+    if (!m_swipeEnabled)
+        return false;
     switch (event->type()) {
     case QEvent::MouseButtonPress:
         press(localPoint(static_cast<QMouseEvent *>(event)->scenePosition()));
@@ -208,16 +190,12 @@ bool KeelSwipeGestureArea::childMouseEventFilter(QQuickItem *item, QEvent *event
         move(localPoint(static_cast<QMouseEvent *>(event)->scenePosition()));
         break;
     case QEvent::MouseButtonRelease:
-        release();
+        endGesture();
         break;
-    case QEvent::TouchUpdate: {
-        auto *touch = static_cast<QTouchEvent *>(event);
-        if (touch->points().size() == 1)
-            move(localPoint(touch->points().first().scenePosition()));
-        else if (touch->points().size() > 1)
+    case QEvent::TouchUpdate:
+        if (static_cast<QTouchEvent *>(event)->points().size() > 1)
             endGesture();
         break;
-    }
     default:
         break;
     }

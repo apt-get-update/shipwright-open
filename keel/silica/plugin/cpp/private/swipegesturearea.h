@@ -4,20 +4,27 @@
 // SwipeGestureArea (Sailfish.Silica.private 1.0): a reusable detector that
 // reports a directional swipe, independent of the page stack. Clean-room
 // behaviour, from the Silica behaviour spec:
-// - A press records the origin (rounded local position).
+// - Defaults: swipeEnabled, both thresholds = the start-drag distance,
+//   direction Left, allowedDirections All, forceDirections None.
+// - A press records the origin (rounded local position). The area's own
+//   press stays accepted, so a bare area grabs at press and swipes itself;
+//   swipeEnabled gates only the child filter.
 // - A move past thresholdX (inclusive) captures horizontally; only below it,
 //   a move past thresholdY captures vertically. Capture rebases the origin,
 //   locks the axis and emits directionChanged.
-// - A captured direction outside allowedDirections stays captured but not
-//   in progress. Otherwise the area takes the mouse grab; another item's
+// - A captured direction outside allowedDirections takes no grab and is not
+//   in progress, but its moves keep updating swipeAmount and direction.
+//   Otherwise the area takes the mouse grab; another item's
 //   grab is stolen only for a direction in forceDirections, else the
 //   gesture is dropped. Then swipeAmount = 0 and gestureInProgress = true.
 // - While in progress, swipeAmount is the signed net displacement along the
 //   locked axis (+ right / down) and direction follows its sign.
 // - endGesture() ungrabs and clears gestureInProgress; swipeAmount and
-//   direction keep their last values.
-// - The mouse handlers and the child filter never claim events: the grab
-//   routes the moves.
+//   direction keep their last values. Release and ungrab end the gesture.
+// - The child filter never steals a child's event. A child's touch update
+//   with more than one point ends the gesture; one point is left to the
+//   synthesized mouse events.
+// - Setters do nothing on an equal value.
 // - Like Silica, reading thresholdY returns thresholdX (the setter and the
 //   capture use the real Y threshold).
 #ifndef KEEL_SWIPEGESTUREAREA_H
@@ -89,21 +96,19 @@ protected:
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
     void mouseUngrabEvent() override;
-    void touchEvent(QTouchEvent *event) override;
     bool childMouseEventFilter(QQuickItem *item, QEvent *event) override;
 
 private:
     QPoint localPoint(const QPointF &scenePos) const;
     void press(const QPoint &pos);
     void move(const QPoint &pos);
-    void release();
     bool grabberIsOther() const;
 
     QPoint m_origin;
     int m_thresholdX;
     int m_thresholdY;
     int m_swipeAmount = 0;
-    Direction m_direction = DirectionNone;
+    Direction m_direction = DirectionLeft;
     Directions m_allowed = DirectionAll;
     Directions m_force = DirectionNone;
     bool m_swipeEnabled = true;
