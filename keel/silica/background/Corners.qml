@@ -3,11 +3,13 @@
 //
 // Corners (Sailfish.Silica.Background): flags for ColorBackground's
 // `roundedCorners`. Names from Silica's BSD QML (RemorseBase, Scrollbar,
-// BannerBackground); values are Keel's. Silica's Background module is not
+// BannerBackground); values from the background spec
+// (design/silica-spec/6-background-gpu.adoc, "Corners"): clockwise from the
+// top left, as RoundedWindowCorners numbers them. Silica's Background module is not
 // open (its QML has proprietary headers); this module is Keel's clean-room
 // stand-in for the two names the BSD QML uses.
 import QtQml
 
 QtObject {
-    enum Corner { None = 0, TopLeft = 1, TopRight = 2, BottomLeft = 4, BottomRight = 8, All = 15 }
+    enum Corner { None = 0, TopLeft = 1, TopRight = 2, BottomRight = 4, BottomLeft = 8, All = 15 }
 }
