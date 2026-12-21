@@ -4,9 +4,12 @@
 // ColorBackground (Sailfish.Silica.Background): a filled background with
 // `color`, `radius` and `roundedCorners` (Corners flags; default all).
 // Names from Silica's BSD QML (RemorseBase, Scrollbar, BannerBackground);
-// Silica's own file is proprietary. Keel's clean-room stand-in: a rounded
-// rectangle with square patches over the corners that are not rounded,
-// with the SilicaItem `highlighted` and `palette` the BSD QML reads.
+// Silica's own file is proprietary. Keel's clean-room stand-in: one
+// rectangle whose corners in `roundedCorners` have `radius` and the others
+// none, so each pixel is covered once (the background spec,
+// design/silica-spec/6-background-gpu.adoc, section 3: a translucent colour
+// or item shows no darker corners), with the SilicaItem `highlighted` and
+// `palette` the BSD QML reads.
 pragma ComponentBehavior: Bound
 import QtQuick
 import Sailfish.Silica.private 1.0
@@ -25,21 +28,9 @@ Item {
     Rectangle {
         anchors.fill: parent
         color: root.color
-        radius: root.radius
+        topLeftRadius: root.roundedCorners & Corners.TopLeft ? root.radius : 0
+        topRightRadius: root.roundedCorners & Corners.TopRight ? root.radius : 0
+        bottomRightRadius: root.roundedCorners & Corners.BottomRight ? root.radius : 0
+        bottomLeftRadius: root.roundedCorners & Corners.BottomLeft ? root.radius : 0
     }
-    component SquareCorner: Rectangle {
-        property int flag
-        property bool atRight
-        property bool atBottom
-        visible: root.radius > 0 && !(root.roundedCorners & flag)
-        width: Math.min(root.radius, root.width / 2)
-        height: Math.min(root.radius, root.height / 2)
-        x: atRight ? root.width - width : 0
-        y: atBottom ? root.height - height : 0
-        color: root.color
-    }
-    SquareCorner { flag: Corners.TopLeft }
-    SquareCorner { flag: Corners.TopRight; atRight: true }
-    SquareCorner { flag: Corners.BottomLeft; atBottom: true }
-    SquareCorner { flag: Corners.BottomRight; atRight: true; atBottom: true }
 }

@@ -14,12 +14,15 @@
 #                      Sailfish OS 4/5 shows on application backgrounds
 #   glass-pattern.png  16x16 tile of brighter specks, GlassItem's default
 #                      pattern (Silica's Theme.patternImage stand-in)
+#   overlay-noise.png  64x64 tile of grey white noise, OverlayGradient's
+#                      dither (Sailfish.Silica.private's noise.png)
 #
 # The wallpapers are soft on purpose: ApplicationWindow blurs them further
 # (image://keelambience). Requires Pillow.
 #   python3 keel/silica/ambience/make-ambience.py [outdir]
 import math
 import os
+import random
 import sys
 
 from PIL import Image, ImageDraw, ImageFilter
@@ -114,12 +117,26 @@ def pattern():
     return tile
 
 
+def noise():
+    """OverlayGradient's dither: 64x64 opaque grey texels, each level drawn
+    uniformly from 0..255 (fixed seed, so the file is reproducible). The
+    gradient takes red x noiseWeight off its alpha."""
+    rng = random.Random(64)
+    tile = Image.new("RGBA", (64, 64))
+    for y in range(64):
+        for x in range(64):
+            v = rng.randrange(256)
+            tile.putpixel((x, y), (v, v, v, 255))
+    return tile
+
+
 def main():
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.abspath(__file__))
     dark().save(os.path.join(out, "harbour-dark.jpg"), quality=88, optimize=True, progressive=True)
     light().save(os.path.join(out, "harbour-light.jpg"), quality=88, optimize=True, progressive=True)
     dither().save(os.path.join(out, "glass-dither.png"), optimize=True)
     pattern().save(os.path.join(out, "glass-pattern.png"), optimize=True)
+    noise().save(os.path.join(out, "overlay-noise.png"), optimize=True)
 
 
 if __name__ == "__main__":
