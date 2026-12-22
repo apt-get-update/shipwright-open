@@ -17,14 +17,15 @@ Item {
     id: cover
 
     enum Status { Inactive, Activating, Active, Deactivating }
-    enum Size { Large, Small }
+    enum Size { Small, Large }
 
     property bool transparent: false
     property bool allowResize: false
-    // Keel: the size of the cover window the compositor gives (Lipstick sizes
-    // the cover surface): Small when it is nearer coverSizeSmall's height.
-    readonly property int size: Window.height > 0
-                                && Window.height < (Theme.coverSizeLarge.height + Theme.coverSizeSmall.height) / 2
+    // From the width of the cover window the compositor gives, as Silica's
+    // cover window layout: Large from Theme.coverSizeLarge's width up;
+    // narrower, Small only for a cover that reflows (allowResize), as a
+    // scale-to-fit cover keeps its Large design.
+    readonly property int size: Window.width > 0 && Window.width < Theme.coverSizeLarge.width && allowResize
                                 ? Cover.Small : Cover.Large
     // Keel: the shell reports only exposed or not; the cover passes through
     // Activating and Deactivating on the way, for one turn of the event loop,
