@@ -53,15 +53,21 @@
 //  - `transitionEnabled` follows the loader's `visible` until written (and
 //    after a reset); turning false while `animating` emits
 //    completeAnimation();
+//  - every new item is culled (not drawn) from its creation until it is
+//    swapped in as Ready; an item swapped out is culled again;
 //  - the attached object (AnimatedLoader.status, .errorString and
-//    .asynchronous on the loaded item) mirrors the loader's state, so the
-//    item reads it without a reference to the loader; errorString lives
-//    there, not on the loader. An item whose AnimatedLoader.status is
-//    Loading when it is made holds the loader's readiness back (the loader
-//    stays Loading, the item is not swapped in and not drawn) until it sets
-//    it to Ready.
+//    .asynchronous on the loaded item) is the item's report to the loader,
+//    not a mirror of it: status (default Ready) and errorString are written
+//    by the item only, the loader only reads them; the loader writes only
+//    `asynchronous`, copied once when the item is made. errorString lives
+//    there, not on the loader. At Ready time an item whose status is
+//    Loading makes the loader wait (status Loading, the current item kept,
+//    nothing emitted) until it writes Ready (the Ready order) or Error (the
+//    load fails with its errorString: the item deleted, the Error order);
+//    Error or Null at Ready time fails the load at once. A new load or an
+//    unload drops a waiting item.
 // Not done (Keel loads at once, the native loader in updatePolish): the
-// polish-time load, culling a new item until it is shown.
+// polish-time load.
 #ifndef KEEL_ANIMATEDLOADER_H
 #define KEEL_ANIMATEDLOADER_H
 
@@ -166,9 +172,9 @@ private:
     static QQmlComponent *cachedComponent(QQmlEngine *engine, const QUrl &url, bool asynchronous);
     void created(QObject *object);
     void ready(QQuickItem *item);
-    void deferredStatusChanged();
+    void waitingStatusChanged();
+    void failWaiting(QQuickItem *item);
     void dropDeferred();
-    void mirrorStatus();
     void failed(const QString &message);
     void clearReplaced();
     void cancelIncubation();
@@ -208,9 +214,9 @@ private:
     bool m_unloadQueued = false;
     // A load has started and its item is not swapped in yet.
     bool m_loadPending = false;
-    // A made item that reports Loading on its attached object.
+    // A made item that reported Loading on its attached object: the
+    // loader waits for it.
     QPointer<QQuickItem> m_deferred;
-    QMetaObject::Connection m_deferredConnection;
 };
 
 // AnimatedLoader.status, .errorString and .asynchronous on an item; see
@@ -229,9 +235,12 @@ public:
     void setStatus(KeelAnimatedLoader::Status status);
     QString errorString() const { return m_errorString; }
     void setErrorString(const QString &errorString);
-    bool asynchronous() const { return m_loader && m_loader->asynchronous(); }
+    bool asynchronous() const { return m_asynchronous; }
 
-    void setLoader(KeelAnimatedLoader *loader);
+    // The loader's one write, when it makes the item.
+    void setAsynchronous(bool asynchronous);
+    // The loader waiting on this item (null when none).
+    void setWaitingLoader(KeelAnimatedLoader *loader) { m_loader = loader; }
 
 signals:
     void statusChanged();
@@ -240,9 +249,9 @@ signals:
 
 private:
     QPointer<KeelAnimatedLoader> m_loader;
-    QMetaObject::Connection m_asynchronousConnection;
-    KeelAnimatedLoader::Status m_status = KeelAnimatedLoader::Null;
+    KeelAnimatedLoader::Status m_status = KeelAnimatedLoader::Ready;
     QString m_errorString;
+    bool m_asynchronous = false;
 };
 
 #endif // KEEL_ANIMATEDLOADER_H
