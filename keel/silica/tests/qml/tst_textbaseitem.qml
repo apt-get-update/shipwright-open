@@ -116,6 +116,13 @@ Item {
             compare(alignSpy.count, 0)
         }
 
+        function test_reset_when_not_explicit_emits_nothing() {
+            compare(base.explicitHorizontalAlignment, false)
+            base.horizontalAlignment = undefined
+            compare(explicitSpy.count, 0)
+            compare(alignSpy.count, 0)
+        }
+
         function test_implicit_applies_only_while_not_explicit() {
             base.setImplicitHorizontalAlignment(TextInput.AlignRight)
             compare(base.horizontalAlignment, TextInput.AlignRight)

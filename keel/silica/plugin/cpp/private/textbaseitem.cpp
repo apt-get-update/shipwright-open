@@ -48,9 +48,12 @@ void KeelTextBaseItem::setHorizontalAlignment(int alignment)
     }
 }
 
-// Implicit again; the value stays until the next implicit one.
+// Implicit again; the value stays until the next implicit one. Nothing to
+// do when it is implicit already.
 void KeelTextBaseItem::resetHorizontalAlignment()
 {
+    if (!m_explicitAlignment)
+        return;
     m_explicitAlignment = false;
     emit explicitHorizontalAlignmentChanged();
 }
