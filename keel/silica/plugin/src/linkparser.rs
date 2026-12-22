@@ -1,10 +1,17 @@
 // SPDX-FileCopyrightText: 2026 Patrick Quinn
 // SPDX-License-Identifier: MIT
 
-//! `Keel.LinkParser`: `text`, `shortenUrl` and the read-only `linkedText`
-//! (`crate::linkify`). `Sailfish.Silica.private`'s `LinkParser`
+//! `Keel.LinkParser`: `text`, `shortenUrl`, the read-only `linkedText` and
+//! `parsing` (`crate::linkify`). `Sailfish.Silica.private`'s `LinkParser`
 //! (`qml/private/LinkParser.qml`) is this type; Silica's BSD
 //! `LinkedLabel.qml` uses it.
+//!
+//! As in Silica, the links are found off the GUI thread: setting `text`
+//! shows the HTML-escaped text in `linkedText` at once, drops any parse
+//! still running, and (for a non-empty text) sets `parsing` and starts a
+//! parse with the current `shortenUrl`; when it ends, `linkedText` takes the
+//! linked text (if different) and `parsing` clears. A `shortenUrl` change
+//! alone does not parse again: it applies from the next `text`.
 
 #![allow(
     clippy::unnecessary_box_returns,
@@ -21,32 +28,91 @@ pub mod qobject {
     extern "RustQt" {
         #[qobject]
         #[namespace = "keel"]
-        #[qproperty(QString, text, READ, WRITE, NOTIFY = inputs_changed)]
-        #[qproperty(bool, shorten_url, cxx_name = "shortenUrl", READ, WRITE, NOTIFY = inputs_changed)]
-        #[qproperty(QString, linked_text, cxx_name = "linkedText", READ = linked_text_value, NOTIFY = inputs_changed)]
+        #[qproperty(QString, text, READ, WRITE = set_text, NOTIFY = text_changed)]
+        #[qproperty(bool, shorten_url, cxx_name = "shortenUrl", READ, WRITE, NOTIFY = shorten_url_changed)]
+        #[qproperty(QString, linked_text, cxx_name = "linkedText", READ, NOTIFY = linked_text_changed)]
+        #[qproperty(bool, parsing, READ, NOTIFY = parsing_changed)]
         type LinkParser = super::LinkParserRust;
 
         #[qsignal]
-        #[cxx_name = "inputsChanged"]
-        fn inputs_changed(self: Pin<&mut Self>);
+        #[cxx_name = "textChanged"]
+        fn text_changed(self: Pin<&mut Self>);
 
-        #[cxx_name = "linkedTextValue"]
-        fn linked_text_value(self: &Self) -> QString;
+        #[qsignal]
+        #[cxx_name = "shortenUrlChanged"]
+        fn shorten_url_changed(self: Pin<&mut Self>);
+
+        #[qsignal]
+        #[cxx_name = "linkedTextChanged"]
+        fn linked_text_changed(self: Pin<&mut Self>);
+
+        #[qsignal]
+        #[cxx_name = "parsingChanged"]
+        fn parsing_changed(self: Pin<&mut Self>);
+
+        #[cxx_name = "setText"]
+        fn set_text(self: Pin<&mut Self>, value: QString);
     }
+
+    impl cxx_qt::Threading for LinkParser {}
 }
 
+use core::pin::Pin;
+use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
 
 #[derive(Default)]
 pub struct LinkParserRust {
     text: QString,
     shorten_url: bool,
+    linked_text: QString,
+    parsing: bool,
+    /// Counts `text` changes: a parse whose count is not the latest was
+    /// dropped, and its result is ignored.
+    generation: u64,
 }
 
 impl qobject::LinkParser {
-    pub fn linked_text_value(&self) -> QString {
-        QString::from(
-            crate::linkify::linkify(&self.text().to_string(), *self.shorten_url()).as_str(),
-        )
+    pub fn set_text(mut self: Pin<&mut Self>, value: QString) {
+        if *self.text() == value {
+            return;
+        }
+        let plain = value.to_string();
+        let escaped = QString::from(crate::linkify::escaped(&plain).as_str());
+        let shorten = *self.shorten_url();
+        let generation = {
+            let mut rust = self.as_mut().rust_mut();
+            rust.text = value;
+            rust.linked_text = escaped;
+            rust.generation = rust.generation.wrapping_add(1);
+            rust.parsing = !plain.is_empty();
+            rust.generation
+        };
+        self.as_mut().text_changed();
+        self.as_mut().linked_text_changed();
+        if !plain.is_empty() {
+            let thread = self.qt_thread();
+            std::thread::spawn(move || {
+                let linked = crate::linkify::linkify(&plain, shorten);
+                // An error means the object is gone: nothing to update.
+                thread
+                    .queue(move |parser| parser.encoding_finished(generation, &linked))
+                    .ok();
+            });
+        }
+        self.as_mut().parsing_changed();
+    }
+
+    fn encoding_finished(mut self: Pin<&mut Self>, generation: u64, linked: &str) {
+        if generation != self.rust().generation {
+            return;
+        }
+        let linked = QString::from(linked);
+        if *self.linked_text() != linked {
+            self.as_mut().rust_mut().linked_text = linked;
+            self.as_mut().linked_text_changed();
+        }
+        self.as_mut().rust_mut().parsing = false;
+        self.as_mut().parsing_changed();
     }
 }
