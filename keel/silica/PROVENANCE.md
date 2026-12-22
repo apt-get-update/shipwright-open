@@ -854,7 +854,7 @@ other non-BSD Silica types (Keel's clean-room C++ or QML); the Qt 5 to Qt 6 edit
 | `PageBusyIndicator.qml` | `qml/PageBusyIndicator.qml` | modified | 1 | Util.js | Screen (C++) | `Screen.` qualified as `KeelSilica.Screen.` (2 places; Qt Quick's attached Screen shadows Silica's in Qt 6) |
 | `PageHeader.qml` | `qml/PageHeader.qml` | modified | 1 | Util.js | Screen (C++), SilicaControl (Keel QML), Theme (C++) | the description's wrapMode binding is set after createObject(); imports Sailfish.Silica.private for PageHeaderDescription, PageHeaderMouseArea, which Keel's Sailfish.Silica qmldir does not export; `Screen.` qualified as `KeelSilica.Screen.` (2 places; Qt Quick's attached Screen shadows Silica's in Qt 6); compiled to C++ by qmlcachegen: names qualified with their object's id, functions typed `var` (unchanged behaviour) |
 | `PageStack.js` | `qml/PageStack.js` | verbatim | 14 | - | - | - |
-| `PageStack.qml` | `qml/PageStack.qml` | modified | 2 | PageEdgeTransition, PageStackBase (private Keel QML), PageStack.js | Screen (C++), Theme (C++) | signal handlers in Connections written as functions, and handlers that use signal parameters declare them (1 places); directory imports ("private", "..") import the module by name; `Screen.` qualified as `KeelSilica.Screen.` (4 places; Qt Quick's attached Screen shadows Silica's in Qt 6); on headless platforms (offscreen, minimal) animated operations complete at once unless KEEL_PAGE_TRANSITIONS=1; compiled to C++ by qmlcachegen: names qualified with their object's id, `pragma ComponentBehavior: Bound` (the inner components are made only here), functions typed `var` (unchanged behaviour) |
+| `PageStack.qml` | `qml/PageStack.qml` | modified | 2 | PageEdgeTransition, PageStackBase (private C++), PageStack.js | Screen (C++), Theme (C++) | signal handlers in Connections written as functions, and handlers that use signal parameters declare them (1 places); directory imports ("private", "..") import the module by name; `Screen.` qualified as `KeelSilica.Screen.` (4 places; Qt Quick's attached Screen shadows Silica's in Qt 6); on headless platforms (offscreen, minimal) animated operations complete at once unless KEEL_PAGE_TRANSITIONS=1; compiled to C++ by qmlcachegen: names qualified with their object's id, `pragma ComponentBehavior: Bound` (the inner components are made only here), functions typed `var` (unchanged behaviour) |
 | `PanelBackground.qml` | `qml/PanelBackground.qml` | verbatim | 1 | - | SilicaItem (Keel QML), Theme (C++) | - |
 | `PasswordField.qml` | `qml/PasswordField.qml` | modified | 3 | - | Screen (C++), Theme (C++) | signal handlers in Connections written as functions, and handlers that use signal parameters declare them (1 places); `Screen.` qualified as `KeelSilica.Screen.` (1 places; Qt Quick's attached Screen shadows Silica's in Qt 6) |
 | `ProgressBar.qml` | `qml/ProgressBar.qml` | modified | 1 | GlassItem (private C++) | Screen (C++), SilicaItem (Keel QML), Theme (C++) | `Screen.` qualified as `KeelSilica.Screen.` (2 places; Qt Quick's attached Screen shadows Silica's in Qt 6) |
@@ -957,7 +957,7 @@ says where its names come from.
 | `HorizontalAutoScroll`, `VerticalAutoScroll` (attached) | private | C++ `plugin/cpp/private/textsupport.*` | BSD TextBase.qml, ContextMenu.qml |
 | `InverseMouseArea` | private | C++ `plugin/cpp/private/inversemousearea.*` | BSD ContextMenu, DockedPanel, PulleyMenuBase, TextBase |
 | `LinkParser` | private | Rust (CXX-Qt) `plugin/src/linkparser.rs`, `linkify.rs`; QML `qml/private/LinkParser.qml` | BSD LinkedLabel.qml |
-| `PageStackGestureArea` | private (Keel's name) | C++ `plugin/cpp/private/pagestackgesture.*`, QML `qml/private/PageStackBase.qml` | BSD PageStack.qml (what it reads from its base) |
+| `PageStackBase` | private | C++ `plugin/cpp/private/pagestackgesture.*` (a SilicaControlBase) | Keel's Silica specification (page stack); BSD PageStack.qml (what it reads from its base) |
 | `Palette` | private; public | C++ `plugin/cpp/private/palette.*`; public `qml/Palette.qml` derives from it | Silica documentation ("Palette QML Type"); BSD QML (`palette.*`) |
 | `PagedView` | public | QML `qml/PagedView.qml` on C++ `plugin/cpp/private/pagedview.*` (`PagedViewBase`, the attached properties) | Silica documentation ("PagedView QML Type", read 2026-10-02: members, enums, attached `view`, `contentWidth`, `contentHeight`); BSD private/TabView.qml and TabItem.qml (attached `isCurrentItem`, `exposed`) |
 | `PreeditText`, `ProxyValidator` | private | C++ `plugin/cpp/private/textsupport.*` | BSD TextField.qml, TextArea.qml, TextBase.qml |
@@ -985,9 +985,9 @@ BSD QML uses; Silica's own files are proprietary or native.
 - Private: `BackgroundRectangle`, `ClockItem`, `Expander` (as
   sailfish-components-webview's context menu uses it), `GestureHintAnimation`,
   `GridItemRemorseContainer`, `HighlightImageBase`, `OverlayGradientBase`,
-  `PageStackBase`, `QuickScrollButtonBase`, `TextEditorLabel`,
+  `QuickScrollButtonBase`, `TextEditorLabel`,
   `TimePickerGlassItem`, `Underline`, `VariantInterpolator`
-  (`qml/private/`); `TextBaseItem`, `WindowBackground` (`plugin/cpp/private/`).
+  (`qml/private/`); `PageStackBase`, `TextBaseItem`, `WindowBackground` (`plugin/cpp/private/`).
 - `Sailfish.Silica.Background`: `ColorBackground`, `Corners`
   (`background/`; Silica's Background module QML is proprietary).
 - Look values measured from published Sailfish OS 4/5 screenshots and the

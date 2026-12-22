@@ -1,56 +1,109 @@
 // SPDX-FileCopyrightText: 2026 Patrick Quinn
 // SPDX-License-Identifier: MIT
 //
-// PageStackGestureArea (Sailfish.Silica.private, Keel's own name): the
-// native half of PageStackBase, the base of Silica's BSD PageStack.qml.
-// The properties are those PageStack.qml reads from its base: `pressed`,
-// pressed()/released()/canceled(), the drag distances
-// `_leftFlickDifference`, `_rightFlickDifference`, `_upFlickDifference`,
-// `_downFlickDifference`, `backNavigation`, `forwardNavigation`,
-// `navigationStyle` (PageNavigation.Horizontal 0 / Vertical 1),
-// `horizontalNavigationStyle`, and resolveImportPage().
+// PageStackBase (Sailfish.Silica.private 1.0): the native base of Silica's
+// BSD PageStack.qml, the item that turns a swipe into a page turn.
+// Clean-room, from Keel's Silica specification (page stack).
 //
-// Clean-room behaviour: the area watches the pointer events of its
-// children (pages). A drag that passes the start-drag distance along the
-// navigation axis, in a direction the current page can navigate (to the
-// right or down: back; to the left: forward), is taken over: `pressed`
-// becomes true and pressed() is emitted, the child that had the press is
-// cancelled, and the distances follow the pointer:
-// _leftFlickDifference is how far right of the press point it is,
-// _rightFlickDifference how far left, _upFlickDifference how far below,
-// _downFlickDifference how far above (in the area's own coordinates, so
-// they follow the page orientation). On release released() is emitted
-// with the distances still set; they return to 0 afterwards. A child that
-// keeps its grab (MouseArea.preventStealing) is not interrupted. Mouse and
-// touch alike: on a phone the pages' flickables get touch events, and the
-// area takes over the touch point itself (grabbing "the mouse" there took
-// nothing, so the drag never ended and the page stack stayed half dragged).
+// A Silica control (SilicaControlBase, silicaitems.h): `palette`,
+// `highlighted` (set to false until reset) and the focus scope come from
+// the control base.
+//
+//   pressed                    read-only; pressed() / released() / canceled()
+//   busy                       read-only: _ongoingTransitionCount > 0
+//   depth                      PageStack.js keeps it
+//   _ongoingTransitionCount    PageStack.qml counts its running transitions
+//   _currentContainer          the current page's container
+//   currentPage                the current page
+//   _noGrabbing                read-only
+//   backNavigation, forwardNavigation
+//   navigationStyle            PageNavigation.Horizontal 0 / Vertical 1
+//   horizontalNavigationStyle  read-only
+//   _leftFlickDifference       backFlickDifferenceChanged
+//   _rightFlickDifference      forwardFlickDifferenceChanged
+//   _upFlickDifference         upFlickDifferenceChanged
+//   _downFlickDifference       downFlickDifferenceChanged
+//   resolveImportPage(page)    "Sailfish.Contacts.ContactCardPage" -> the file
+//                              in the QML import path (a string)
+//
+// Each flick difference has its own change signal, emitted only when its
+// value changes. `busy` changes only when the count goes from 0 or to 0.
+// A deleted container or page reads as null.
+//
+// The gesture, from the pointer events of the item's children (pages) and
+// its own, each point first taken into the current page: its scene position
+// mapped into the item, plus the current container's position, mapped into
+// the current page (so it follows the page's orientation, and the drag
+// does not move the frame it is measured in). Without a container and a
+// page there is no gesture.
+//
+// - Press: the press point becomes the origin. When the page can navigate
+//   (or _noGrabbing) and no other item holds the pointer, `pressed` becomes
+//   true: pressed(), then pressedChanged().
+// - Moves: one and a half times the start drag distance along the
+//   navigation axis, in a direction the page can go (horizontal: right is
+//   back, left is forward; vertical: both ways are back), takes the pointer
+//   over (the child that had it is cancelled). A drag that far across the
+//   axis first leaves the rest of the press to the view below (a list
+//   scrolls). A drag that far towards a direction the page cannot go moves
+//   the origin to the pointer. Another item that takes the pointer and keeps
+//   it (a Flickable dragging, MouseArea.preventStealing) cancels the press.
+// - After the take-over the flick differences follow the pointer, each
+//   direction from where the pointer is on the first move after the
+//   take-over move, along the navigation axis:
+//     _leftFlickDifference   right of it, back, horizontal style only
+//     _rightFlickDifference  left of it, forward, both styles
+//     _upFlickDifference     below it, back, vertical style only
+//     _downFlickDifference   above it, back, vertical style only
+// - Release: pressedChanged(), then released() with the distances still
+//   set; a cancel: pressedChanged(), then canceled(). The distances return
+//   to 0 afterwards.
+//
+// Mouse and touch alike: on a phone the pages' flickables get touch events,
+// and the item takes over the touch point itself (grabbing "the mouse"
+// there took nothing, so the drag never ended and the page stack stayed
+// half dragged).
 #ifndef KEEL_PAGESTACKGESTURE_H
 #define KEEL_PAGESTACKGESTURE_H
 
-#include <QPointF>
-#include <QQuickItem>
-#include <QUrl>
-#include <QtQml/qqmlregistration.h>
+#include "silicaitems.h"
 
-class KeelPageStackGestureArea : public QQuickItem
+#include <QPointF>
+#include <QPointer>
+#include <QString>
+
+class QEventPoint;
+class QPointerEvent;
+
+class KeelPageStackBase : public KeelSilicaControl
 {
     Q_OBJECT
-    QML_NAMED_ELEMENT(PageStackGestureArea)
+    QML_NAMED_ELEMENT(PageStackBase)
     Q_PROPERTY(bool pressed READ isPressed NOTIFY pressedChanged)
+    Q_PROPERTY(bool busy READ isBusy NOTIFY busyChanged)
+    Q_PROPERTY(int depth READ depth WRITE setDepth NOTIFY depthChanged)
     Q_PROPERTY(bool backNavigation READ backNavigation WRITE setBackNavigation NOTIFY backNavigationChanged)
     Q_PROPERTY(bool forwardNavigation READ forwardNavigation WRITE setForwardNavigation NOTIFY forwardNavigationChanged)
+    Q_PROPERTY(bool horizontalNavigationStyle READ horizontalNavigationStyle NOTIFY horizontalNavigationStyleChanged)
     Q_PROPERTY(int navigationStyle READ navigationStyle WRITE setNavigationStyle NOTIFY navigationStyleChanged)
-    Q_PROPERTY(bool horizontalNavigationStyle READ horizontalNavigationStyle NOTIFY navigationStyleChanged)
-    Q_PROPERTY(qreal _leftFlickDifference READ leftDifference NOTIFY differencesChanged)
-    Q_PROPERTY(qreal _rightFlickDifference READ rightDifference NOTIFY differencesChanged)
-    Q_PROPERTY(qreal _upFlickDifference READ upDifference NOTIFY differencesChanged)
-    Q_PROPERTY(qreal _downFlickDifference READ downDifference NOTIFY differencesChanged)
+    Q_PROPERTY(qreal _leftFlickDifference READ leftDifference NOTIFY backFlickDifferenceChanged)
+    Q_PROPERTY(qreal _rightFlickDifference READ rightDifference NOTIFY forwardFlickDifferenceChanged)
+    Q_PROPERTY(qreal _upFlickDifference READ upDifference NOTIFY upFlickDifferenceChanged)
+    Q_PROPERTY(qreal _downFlickDifference READ downDifference NOTIFY downFlickDifferenceChanged)
+    Q_PROPERTY(int _ongoingTransitionCount READ ongoingTransitionCount WRITE setOngoingTransitionCount
+                       NOTIFY ongoingTransitionCountChanged)
+    Q_PROPERTY(QQuickItem *_currentContainer READ currentContainer WRITE setCurrentContainer
+                       NOTIFY currentContainerChanged)
+    Q_PROPERTY(QQuickItem *currentPage READ currentPage WRITE setCurrentPage NOTIFY currentPageChanged)
+    Q_PROPERTY(bool _noGrabbing READ noGrabbing NOTIFY noGrabbingChanged)
 
 public:
-    explicit KeelPageStackGestureArea(QQuickItem *parent = nullptr);
+    explicit KeelPageStackBase(QQuickItem *parent = nullptr);
 
     bool isPressed() const { return m_pressed; }
+    bool isBusy() const { return m_transitionCount > 0; }
+    int depth() const { return m_depth; }
+    void setDepth(int depth);
     bool backNavigation() const { return m_back; }
     void setBackNavigation(bool b);
     bool forwardNavigation() const { return m_forward; }
@@ -58,33 +111,48 @@ public:
     int navigationStyle() const { return m_style; }
     void setNavigationStyle(int style);
     bool horizontalNavigationStyle() const { return m_style == 0; }
-    // Only the directions the page can go: a drag that turns round past its
-    // start, towards a direction the page cannot navigate (the last page has
-    // no forward), does not move the page that way (it stays at 0). Ungated,
-    // the last page slid off, nothing navigated on release and the page below
-    // stayed drawn beside it.
-    qreal leftDifference() const { return m_back ? qMax<qreal>(0, backDelta().x()) : 0; }
-    qreal rightDifference() const { return m_forward ? qMax<qreal>(0, -forwardDelta().x()) : 0; }
-    qreal upDifference() const { return m_back ? qMax<qreal>(0, backDelta().y()) : 0; }
-    // Vertical style: up and down both go back (Silica gates the pair by
-    // backNavigation, not forwardNavigation).
-    qreal downDifference() const { return m_back ? qMax<qreal>(0, -backDelta().y()) : 0; }
+    qreal leftDifference() const { return m_left; }
+    qreal rightDifference() const { return m_right; }
+    qreal upDifference() const { return m_up; }
+    qreal downDifference() const { return m_down; }
+    int ongoingTransitionCount() const { return m_transitionCount; }
+    void setOngoingTransitionCount(int count);
+    QQuickItem *currentContainer() const { return m_container.data(); }
+    void setCurrentContainer(QQuickItem *container);
+    QQuickItem *currentPage() const { return m_page.data(); }
+    void setCurrentPage(QQuickItem *page);
+    bool noGrabbing() const { return m_noGrabbing; }
 
-    // "Sailfish.Contacts.ContactCardPage" -> the file in the QML import path.
-    Q_INVOKABLE QUrl resolveImportPage(const QString &source) const;
+    // The pointer in the current page's coordinates.
+    Q_INVOKABLE bool handlePress(const QPointF &pos);
+    Q_INVOKABLE bool handleMove(const QPointF &pos);
+    Q_INVOKABLE void handleRelease();
+    Q_INVOKABLE QString resolveImportPage(const QString &page) const;
+    Q_INVOKABLE void _grabMouse();
 
 signals:
-    void pressedChanged();
+    void busyChanged();
+    void depthChanged();
+    void backFlickDifferenceChanged();
+    void forwardFlickDifferenceChanged();
+    void upFlickDifferenceChanged();
+    void downFlickDifferenceChanged();
+    void ongoingTransitionCountChanged();
     void backNavigationChanged();
     void forwardNavigationChanged();
+    void horizontalNavigationStyleChanged();
     void navigationStyleChanged();
-    void differencesChanged();
+    void currentContainerChanged();
+    void currentPageChanged();
+    void pressedChanged();
+    void noGrabbingChanged();
     void pressed();
     void released();
     void canceled();
 
 protected:
     bool childMouseEventFilter(QQuickItem *item, QEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
     void mouseUngrabEvent() override;
@@ -92,11 +160,16 @@ protected:
     void touchUngrabEvent() override;
 
 private:
-    QPointF deltaTo(const QPointF &scenePos) const;
-    bool wantsDrag(const QPointF &delta);
+    // Map the point and run handlePress / handleMove / handleRelease for
+    // it; false when there is no gesture (no container or page).
+    bool dispatch(QPointerEvent *event, const QEventPoint &point, QEvent::Type type, bool *result);
+    bool mapPointer(const QPointF &scenePos, QPointF *pos) const;
+    bool grabConflict() const;
+    void reset();
     void setDelta(const QPointF &delta);
-    void moveTo(const QPointF &scenePos);
-    void finish(bool release);
+    // Recompute the four flick differences; each emits its own signal
+    // when it changed.
+    void updateDifferences();
     // The pointer's way along the navigation axis only.
     QPointF alongAxis(const QPointF &delta) const
     {
@@ -107,20 +180,34 @@ private:
     QPointF backDelta() const { return m_delta - (m_backLatched ? m_backOrigin : alongAxis(m_delta)); }
     QPointF forwardDelta() const { return m_delta - (m_forwardLatched ? m_forwardOrigin : alongAxis(m_delta)); }
 
-    QPointF m_pressScenePos;
-    int m_pointId = -1;
-    QPointF m_delta; // from the press
+    QPointF m_origin; // the press point, or where a drag the page cannot go moved it
+    QPointF m_delta;  // from the origin, after the take-over
     // As in Silica: the origin of each direction along the navigation axis
     // is where the pointer is on the first move after the capture move.
     QPointF m_backOrigin;
     QPointF m_forwardOrigin;
     bool m_backLatched = false;
     bool m_forwardLatched = false;
-    bool m_tracking = false;
+    // The event being dispatched, for the grab.
+    QPointerEvent *m_event = nullptr;
+    const QEventPoint *m_point = nullptr;
+    int m_pointId = -1;
     bool m_pressed = false;
+    bool m_captured = false;
+    bool m_grabbing = false;
+    bool m_blocked = false; // went across the axis first: until the next press
     bool m_back = false;
     bool m_forward = false;
+    bool m_noGrabbing = false;
     int m_style = 0;
+    int m_depth = 0;
+    int m_transitionCount = 0;
+    qreal m_left = 0;
+    qreal m_right = 0;
+    qreal m_up = 0;
+    qreal m_down = 0;
+    QPointer<QQuickItem> m_container;
+    QPointer<QQuickItem> m_page;
 };
 
 #endif // KEEL_PAGESTACKGESTURE_H

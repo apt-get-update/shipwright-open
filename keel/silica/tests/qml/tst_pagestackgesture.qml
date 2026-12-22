@@ -4,7 +4,8 @@
 // When the page stack's back swipe takes the pointer, as in Silica: after
 // one and a half times the start drag distance along the navigation axis,
 // and never once the swipe went across that axis first (the page's list
-// scrolls instead).
+// scrolls instead). `pressed` is latched at the press; the take-over shows
+// as the page losing its press.
 import QtQuick 2.6
 import QtTest 1.0
 import Sailfish.Silica 1.0
@@ -18,6 +19,31 @@ Item {
 
     Component { id: pageComponent; Page { } }
     Component { id: verticalPageComponent; Page { navigationStyle: PageNavigation.Vertical } }
+
+    // A bare PageStackBase whose page is not inside its container: the
+    // container's position counts on its own.
+    Component {
+        id: bareComponent
+        Private.PageStackBase {
+            property alias container: container
+            property alias page: page
+            anchors.fill: parent
+            backNavigation: true
+            _currentContainer: container
+            currentPage: page
+            Item { id: container; width: 10; height: 10 }
+            MouseArea { id: page; anchors.fill: parent }
+        }
+    }
+
+    SignalSpy { id: spy }
+
+    property var order: []
+    Connections {
+        target: win.pageStack
+        function onPressed() { order.push("pressed") }
+        function onPressedChanged() { order.push("pressedChanged " + win.pageStack.pressed) }
+    }
 
     ApplicationWindow {
         id: win
@@ -44,13 +70,100 @@ Item {
         function test_capture_after_one_and_a_half_drag_distances() {
             var d = Theme.startDragDistance
             verify(d > 2)
+            var page = win.pageStack.currentPage
             mousePress(win, 100, 400)
+            verify(page.pressed, "the page has the press")
             mouseMove(win, 100 + d + 1, 400, 10)
-            verify(!win.pageStack.pressed, "not yet at 1 x startDragDistance")
+            verify(page.pressed, "not yet at 1 x startDragDistance")
             mouseMove(win, 100 + Math.floor(d * 1.5), 400, 10)
-            verify(!win.pageStack.pressed, "not yet at 1.5 x startDragDistance")
+            verify(page.pressed, "not yet at 1.5 x startDragDistance")
             mouseMove(win, 100 + Math.floor(d * 1.5) + 2, 400, 10)
-            verify(win.pageStack.pressed, "past 1.5 x startDragDistance")
+            verify(!page.pressed, "past 1.5 x startDragDistance: taken over")
+            verify(win.pageStack.pressed)
+        }
+
+        // As in Silica: `pressed` is latched at the press when the page can
+        // navigate, before any drag; a tap releases it.
+        function test_pressed_latches_at_press() {
+            spy.target = win.pageStack
+            spy.signalName = "released"
+            spy.clear()
+            mousePress(win, 100, 400)
+            verify(win.pageStack.pressed, "pressed at the press")
+            mouseRelease(win, 100, 400)
+            verify(!win.pageStack.pressed)
+            compare(spy.count, 1, "released()")
+            compare(win.pageStack.depth, 2)
+            // Nowhere to go: no press.
+            win.pageStack.pop(undefined, PageStackAction.Immediate)
+            verify(!win.pageStack.backNavigation && !win.pageStack.forwardNavigation)
+            mousePress(win, 100, 400)
+            verify(!win.pageStack.pressed, "no navigation, no press")
+            mouseRelease(win, 100, 400)
+        }
+
+        // pressed(), then pressedChanged().
+        function test_press_signal_order() {
+            order = []
+            var d = Theme.startDragDistance
+            mousePress(win, 100, 400)
+            mouseMove(win, 100 + 3 * d, 400, 10)
+            mouseRelease(win, 100 + 3 * d, 400)
+            compare(order.slice(0, 3).join(","), "pressed,pressedChanged true,pressedChanged false")
+        }
+
+        // A drag towards a direction the page cannot go (no forward here)
+        // moves the origin along: the turn back counts from there.
+        function test_disabled_direction_moves_the_origin() {
+            verify(win.pageStack.backNavigation && !win.pageStack.forwardNavigation)
+            var d = Theme.startDragDistance
+            var capture = Math.floor(d * 1.5) + 2
+            var page = win.pageStack.currentPage
+            mousePress(win, 300, 400)
+            mouseMove(win, 300 - 2 * d, 400, 10) // past the threshold, forward: origin here
+            verify(page.pressed)
+            mouseMove(win, 300 - 2 * d + capture, 400, 10)
+            verify(!page.pressed, "taken over, counted from the turning point")
+            mouseMove(win, 300 - 2 * d + capture + 10, 400, 10)
+            mouseMove(win, 300 - 2 * d + capture + 30, 400, 10)
+            compare(win.pageStack._leftFlickDifference, 20)
+        }
+
+        // The current container's position is added before the point is
+        // taken into the current page.
+        function test_container_position_counts() {
+            var stack = createTemporaryObject(bareComponent, win.contentItem)
+            verify(stack)
+            mousePress(stack, 100, 100)
+            verify(stack.pressed)
+            stack.container.x = 60
+            mouseMove(stack, 100, 100, 10) // 60 along: taken over
+            verify(!stack.page.pressed, "taken over")
+            stack.container.x = 70
+            mouseMove(stack, 100, 100, 10) // the origin
+            stack.container.x = 100
+            mouseMove(stack, 100, 100, 10)
+            compare(stack._leftFlickDifference, 30)
+            mouseRelease(stack, 100, 100)
+            verify(!stack.pressed)
+        }
+
+        // handlePress/handleMove/handleRelease take points in the page.
+        function test_handlers_are_invokable() {
+            var stack = createTemporaryObject(bareComponent, win.contentItem)
+            spy.target = stack
+            spy.signalName = "released"
+            spy.clear()
+            compare(stack.handlePress(Qt.point(0, 0)), true)
+            verify(stack.pressed)
+            stack.handleMove(Qt.point(50, 0))
+            stack.handleMove(Qt.point(60, 0))
+            stack.handleMove(Qt.point(90, 0))
+            compare(stack._leftFlickDifference, 30)
+            stack.handleRelease()
+            verify(!stack.pressed)
+            compare(spy.count, 1)
+            compare(stack._leftFlickDifference, 0)
         }
 
         // The page follows the pointer only from the first move after the one
@@ -74,7 +187,8 @@ Item {
             compare(win.pageStack.depth, 2, "a swipe that went back is no back navigation")
         }
 
-        // Only the navigation axis takes the later origin.
+        // Only the navigation axis takes the later origin; the other
+        // style's pair stays 0 (Silica gates it by navigationStyle).
         function test_origin_latch_keeps_the_cross_axis() {
             var d = Theme.startDragDistance
             var capture = Math.floor(d * 1.5) + 2
@@ -83,7 +197,21 @@ Item {
             mouseMove(win, 100 + capture + 10, 410, 10)
             mouseMove(win, 100 + capture + 20, 420, 10)
             compare(win.pageStack._leftFlickDifference, 10)
+            compare(win.pageStack._upFlickDifference, 0, "horizontal style: no up")
+            compare(win.pageStack._downFlickDifference, 0)
+        }
+
+        // Vertical style: no back flick sideways.
+        function test_vertical_style_zeroes_the_back_flick() {
+            win.pageStack.push(verticalPageComponent, {}, PageStackAction.Immediate)
+            var d = Theme.startDragDistance
+            var capture = Math.floor(d * 1.5) + 2
+            mousePress(win, 200, 400)
+            mouseMove(win, 205, 400 + capture, 10)
+            mouseMove(win, 210, 400 + capture + 10, 10)
+            mouseMove(win, 240, 400 + capture + 30, 10)
             compare(win.pageStack._upFlickDifference, 20)
+            compare(win.pageStack._leftFlickDifference, 0, "vertical style: no left")
         }
 
         // Vertical style, a page with back but no forward navigation: a
@@ -110,19 +238,21 @@ Item {
 
         function test_vertical_swipe_blocks_the_back_swipe() {
             var d = Theme.startDragDistance
+            var page = win.pageStack.currentPage
             mousePress(win, 100, 300)
             mouseMove(win, 100, 300 + 3 * d, 10)
-            verify(!win.pageStack.pressed)
+            verify(page.pressed, "not taken over")
             // Now mostly sideways: the swipe went down first, it stays blocked.
             mouseMove(win, 100 + 10 * d, 300 + 3 * d, 10)
             mouseMove(win, 100 + 20 * d, 300 + 3 * d, 10)
-            verify(!win.pageStack.pressed, "blocked for the rest of the press")
+            verify(page.pressed, "blocked for the rest of the press")
+            compare(win.pageStack._leftFlickDifference, 0)
             mouseRelease(win, 100 + 20 * d, 300 + 3 * d)
             compare(win.pageStack.depth, 2)
             // The next press starts over.
             mousePress(win, 100, 300)
             mouseMove(win, 100 + 3 * d, 300, 10)
-            verify(win.pageStack.pressed, "a new press is not blocked")
+            verify(!page.pressed, "a new press is not blocked")
         }
     }
 }
