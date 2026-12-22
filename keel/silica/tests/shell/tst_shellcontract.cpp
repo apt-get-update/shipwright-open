@@ -251,12 +251,19 @@ void tst_ShellContract::coverSize()
         QSKIP("no cover window in this mode");
     QWindow *w = cover->window();
     const QSize large = w->size();
-    QCOMPARE(cover->property("size").toInt(), 0); // Cover.Large
-    // The compositor gives the cover window a small cover's size.
-    w->resize(large.width() * 148 / 234, large.height() * 237 / 374);
-    QTRY_COMPARE(cover->property("size").toInt(), 1); // Cover.Small
+    QCOMPARE(cover->property("size").toInt(), 1); // Cover.Large
+    // The compositor gives the cover window a small cover's size: a cover
+    // that scales to fit (allowResize false) keeps its Large design, one
+    // that reflows is Small (Silica's cover window layout).
+    const QSize small(large.width() * 148 / 234, large.height() * 237 / 374);
+    w->resize(small);
+    QTRY_COMPARE(w->size(), small);
+    QCOMPARE(cover->property("size").toInt(), 1);
+    cover->setProperty("allowResize", true);
+    QTRY_COMPARE(cover->property("size").toInt(), 0); // Cover.Small
     w->resize(large);
-    QTRY_COMPARE(cover->property("size").toInt(), 0);
+    QTRY_COMPARE(cover->property("size").toInt(), 1);
+    cover->setProperty("allowResize", false);
 }
 
 void tst_ShellContract::coverAction()
