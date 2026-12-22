@@ -236,7 +236,8 @@ public:
     qreal maximumFlickVelocity() const { return 7500 * m_pixelRatio; }
     int startDragDistance() const { return jsRound(20 * m_pixelRatio); }
     int minimumPressHighlightTime() const { return 64; }
-    qreal pageStackIndicatorWidth() const { return jsRound(36 * m_pixelRatio); }
+    // Silica's default 37, scaled like the other sizes.
+    qreal pageStackIndicatorWidth() const { return evenScaled(37); }
     qreal lineWidth() const { return evenScaled(2); }
 
     qreal opacityFaint() const { return 0.2; }
@@ -379,7 +380,7 @@ private:
 
     QColor m_colors[8];
     int m_colorScheme = LightOnDark;
-    qreal m_highlightBackgroundOpacity = 0;
+    qreal m_highlightBackgroundOpacity = 0.3;  // Silica's, without an ambience
     QString m_fontFamily;
     QString m_fontFamilyHeading;
     QString m_backgroundImage;

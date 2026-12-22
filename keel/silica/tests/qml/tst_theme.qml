@@ -80,6 +80,11 @@ TestCase {
         compare(Theme._lineWidth, evenScale(2))
     }
 
+    // Silica's default 37, scaled like the other sizes.
+    function test_page_stack_indicator_width() {
+        compare(Theme.pageStackIndicatorWidth, evenScale(37))
+    }
+
     // Qt's own drags (Flickable, MouseArea) start where Silica's do.
     function test_style_hint_drag_distance() {
         compare(Qt.styleHints.startDragDistance, Theme.startDragDistance)
