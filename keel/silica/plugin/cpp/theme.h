@@ -25,6 +25,7 @@
 #include <QPointer>
 #include <QSize>
 #include <QString>
+#include <QUrl>
 #include <QVariant>
 #include <QtQml/qqmlregistration.h>
 
@@ -125,6 +126,14 @@ class KeelTheme : public QObject
 
     // Keel extension: the wallpaper the ambience uses, when forwarded.
     Q_PROPERTY(QString _backgroundImage READ backgroundImage NOTIFY _backgroundImageChanged FINAL)
+    // Silica's ambience pattern and background material (Theme::patternImage,
+    // Theme::backgroundMaterial; design/silica-spec/6-background-gpu.adoc, P3
+    // Q8): KeyboardBackground's pattern image and its material name. From the
+    // ambience's `pattern` and `material` when it has them; else Keel's glass
+    // pattern (ambience/glass-pattern.png, GlassItem's default: Keel's theme
+    // provider has no graphic-shader-texture) and "" (the glass).
+    Q_PROPERTY(QUrl _patternImage READ patternImage NOTIFY patternImageChanged FINAL)
+    Q_PROPERTY(QString _backgroundMaterial READ backgroundMaterial NOTIFY backgroundMaterialChanged FINAL)
 
 public:
     enum ColorScheme { LightOnDark, DarkOnLight };
@@ -236,6 +245,8 @@ public:
     qreal opacityOverlay() const { return 0.8; }
 
     QString backgroundImage() const { return m_backgroundImage; }
+    QUrl patternImage() const;
+    QString backgroundMaterial() const { return m_backgroundMaterial; }
 
     // Methods
     Q_INVOKABLE qreal dp(qreal size) const { return size * m_pixelRatio; }
@@ -333,6 +344,8 @@ signals:
     void pageStackIndicatorWidthChanged();
     void _lineWidthChanged();
     void _backgroundImageChanged();
+    void patternImageChanged();
+    void backgroundMaterialChanged();
 
 private:
     // JavaScript's Math.round for the values Theme.qml computed with it.
@@ -370,6 +383,8 @@ private:
     QString m_fontFamily;
     QString m_fontFamilyHeading;
     QString m_backgroundImage;
+    QUrl m_patternImage;  // the ambience's; empty: Keel's glass pattern
+    QString m_backgroundMaterial;
     qreal m_pixelRatio = 1.0;
     int m_fontSizes[7] = {};
     bool m_phoneScreen = true;

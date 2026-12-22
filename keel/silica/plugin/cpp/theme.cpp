@@ -74,6 +74,8 @@ void KeelTheme::update()
         set(m_fontFamily, a->property("fontFamily").toString());
         set(m_fontFamilyHeading, a->property("fontFamilyHeading").toString());
         set(m_backgroundImage, a->property("backgroundImage").toString());
+        set(m_patternImage, a->property("pattern").toUrl());
+        set(m_backgroundMaterial, a->property("material").toString());
     }
 
     set(m_screenWidth, static_cast<qreal>(screenWidth(m_screen)));
@@ -182,6 +184,15 @@ void KeelTheme::emitChanged()
     emit pageStackIndicatorWidthChanged();
     emit _lineWidthChanged();
     emit _backgroundImageChanged();
+    emit patternImageChanged();
+    emit backgroundMaterialChanged();
+}
+
+QUrl KeelTheme::patternImage() const
+{
+    if (!m_patternImage.isEmpty())
+        return m_patternImage;
+    return QUrl(QStringLiteral("qrc:/qt/qml/Sailfish/Silica/ambience/glass-pattern.png"));
 }
 
 void KeelTheme::trackScreen(QScreen *screen)

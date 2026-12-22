@@ -163,6 +163,14 @@ if(KEEL_XVFB_RUN)
     set_tests_properties(keel_silica_roundedcorners_gl PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=xcb;QT_QUICK_BACKEND=rhi;QSG_RHI_BACKEND=opengl;QML_IMPORT_PATH=${KEEL_QML_OUTPUT_DIR};XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime"
         TIMEOUT 120)
+    # Background's GPU programs (plugin/cpp/private/background.cpp): the
+    # test keel_silica_qml runs on the software scene graph, here on OpenGL.
+    add_test(NAME keel_silica_background_gl
+        COMMAND ${KEEL_XVFB_RUN} -a ${KEEL_QMLTESTRUNNER} -import "${KEEL_QML_OUTPUT_DIR}"
+                -input "${CMAKE_CURRENT_SOURCE_DIR}/qml/tst_backgroundmaterial.qml")
+    set_tests_properties(keel_silica_background_gl PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=xcb;QT_QUICK_BACKEND=rhi;QSG_RHI_BACKEND=opengl;QML_IMPORT_PATH=${KEEL_QML_OUTPUT_DIR};XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime"
+        TIMEOUT 120)
 endif()
 
 # Label text format: markup in a PlainText Label (or under a window's
