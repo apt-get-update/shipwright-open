@@ -30,11 +30,15 @@
 //    one leaves the cache: its Slide emits remove(), then inCache goes false
 //    (inCacheChanged). keepAlive is the QML's business;
 //  - defaults: cacheSize 3, cacheExpiry 0, flow LeftToRight;
+//  - it is a Silica Control (SilicaControlBase, silicaitems.h): a focus
+//    scope with a palette, its `highlighted` starts set and it passes its
+//    highlight down;
 //  - exposedChanged() and createAdjacentItem(item, direction) are signals
 //    for the QML; this C++ never emits them.
 #ifndef KEEL_SLIDEABLE_H
 #define KEEL_SLIDEABLE_H
 
+#include "silicaitems.h"
 #include "slide.h"
 
 #include <QList>
@@ -43,7 +47,7 @@
 #include <QTimer>
 #include <QtQml/qqmlregistration.h>
 
-class KeelSlideable : public QQuickItem
+class KeelSlideable : public KeelSilicaControl
 {
     Q_OBJECT
     QML_NAMED_ELEMENT(SlideableBase)
