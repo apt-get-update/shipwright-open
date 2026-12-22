@@ -372,6 +372,20 @@ Item {
     }
     function _loadCover(): var { return _coverHolder.load() }
 
+    // The cover in its window, as Silica's cover window lays it out: a
+    // Cover that does not reflow (allowResize false) keeps
+    // Theme.coverSizeLarge, scaled by the window's width over that width
+    // and centred; one that reflows fills the window at scale 1. An item
+    // that is not a Cover fills the window.
+    function _layoutCover(item: Item, area: Item): void {
+        var fits = function() { return item.allowResize === false && Theme.coverSizeLarge.width > 0 }
+        item.width = Qt.binding(function() { return fits() ? Theme.coverSizeLarge.width : area.width })
+        item.height = Qt.binding(function() { return fits() ? Theme.coverSizeLarge.height : area.height })
+        item.x = Qt.binding(function() { return fits() ? Math.trunc((area.width - Theme.coverSizeLarge.width) / 2) : 0 })
+        item.y = Qt.binding(function() { return fits() ? Math.trunc((area.height - Theme.coverSizeLarge.height) / 2) : 0 })
+        item.scale = Qt.binding(function() { return fits() && area.width > 0 ? area.width / Theme.coverSizeLarge.width : 1 })
+    }
+
     // The cover is made after the app's first frame, not with it: a second
     // window (its render thread, GL context and QML) competed with that
     // frame, and Lipstick shows a cover only once the app is in the
@@ -479,7 +493,7 @@ Item {
                 var item = window._loadCover()
                 if (item) {
                     item.parent = coverWindow.contentItem
-                    item.anchors.fill = coverWindow.contentItem
+                    window._layoutCover(item, coverWindow.contentItem)
                 }
                 // Lipstick draws the cover background behind a transparent
                 // cover (CoverBackground), as for Silica's covers.
