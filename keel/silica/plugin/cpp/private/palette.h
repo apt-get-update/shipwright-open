@@ -19,10 +19,11 @@
 //     readonly property Palette palette: Palette {}
 //     property bool highlighted: palette._parentHighlighted
 //
-// A palette created that way belongs to its parent item; the nearest visual
-// ancestor that declares `__keel_silica_style` is its Silica ancestor, whose
-// palette it inherits from and whose `highlighted` it reports as
-// `_parentHighlighted` (Silica items are highlighted with their ancestor
+// A palette created that way belongs to its parent item; it inherits from the
+// palette of its source, the nearest ancestor that declares
+// `__keel_highlight_source` (a SilicaControl or a Silica mouse area; a plain
+// SilicaItem is skipped), whose `highlighted` it reports as
+// `_parentHighlighted` (Silica items are highlighted with their source
 // until they set `highlighted`).
 #ifndef KEEL_PALETTE_H
 #define KEEL_PALETTE_H

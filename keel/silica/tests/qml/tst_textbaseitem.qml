@@ -3,7 +3,8 @@
 //
 // TextBaseItem (Sailfish.Silica.private), the native base of TextField and
 // TextArea: a Silica control (palette and `highlighted` from the base,
-// `highlighted` resettable to the Silica ancestor's), `horizontalAlignment`
+// `highlighted` set (false) until reset to its source's: the nearest
+// SilicaControl or Silica mouse area), `horizontalAlignment`
 // explicit once set and implicit again after a reset (the value is kept),
 // setImplicitHorizontalAlignment() only while it is implicit, and the
 // focus of the wrapped editor kept inside the item.
@@ -16,7 +17,7 @@ Item {
     width: 540
     height: 960
 
-    SilicaItem {
+    SilicaControl {
         id: ancestor
         width: 540
         height: 200
@@ -68,17 +69,18 @@ Item {
             compare(typeof base.palette.highlightColor, "object")
         }
 
-        function test_highlighted_follows_ancestor_until_set_and_after_reset() {
-            ancestor.highlighted = false
-            compare(base.highlighted, false)
+        function test_highlighted_set_until_reset_then_follows_source() {
             ancestor.highlighted = true
-            compare(base.highlighted, true)
-            base.highlighted = false
-            compare(base.highlighted, false)
+            compare(base.highlighted, false) // a control starts set
             base.highlighted = undefined // reset
             compare(base.highlighted, true)
             ancestor.highlighted = false
             compare(base.highlighted, false)
+            base.highlighted = true
+            compare(base.highlighted, true)
+            ancestor.highlighted = true
+            base.highlighted = undefined
+            compare(base.highlighted, true)
         }
 
         // --- horizontalAlignment: explicit / implicit / reset ---
@@ -113,6 +115,13 @@ Item {
             compare(base.explicitHorizontalAlignment, false)
             compare(base.horizontalAlignment, TextInput.AlignRight)
             compare(explicitSpy.count, 1)
+            compare(alignSpy.count, 0)
+        }
+
+        function test_reset_when_not_explicit_emits_nothing() {
+            compare(base.explicitHorizontalAlignment, false)
+            base.horizontalAlignment = undefined
+            compare(explicitSpy.count, 0)
             compare(alignSpy.count, 0)
         }
 

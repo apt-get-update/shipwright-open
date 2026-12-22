@@ -35,7 +35,7 @@ constexpr qreal flickVelocity = 600;
 // ---------------------------------------------------------------------------
 
 KeelPagedView::KeelPagedView(QQuickItem *parent)
-    : KeelSilicaItemBase(parent)
+    : KeelSilicaControl(parent)
 {
     setClip(true);
     // Both thresholds read once, here: they follow no later style-hint or
@@ -114,12 +114,12 @@ KeelPagedViewAttached *KeelPagedView::qmlAttachedProperties(QObject *object)
 
 void KeelPagedView::classBegin()
 {
-    KeelSilicaItemBase::classBegin();
+    KeelSilicaControl::classBegin();
 }
 
 void KeelPagedView::componentComplete()
 {
-    KeelSilicaItemBase::componentComplete();
+    KeelSilicaControl::componentComplete();
     if (m_ownModel)
         m_ownModel->componentComplete();
     updateCount();

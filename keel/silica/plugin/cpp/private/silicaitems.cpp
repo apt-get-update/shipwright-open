@@ -70,6 +70,14 @@ void KeelSilicaItemBase::componentComplete()
     QQuickItem::componentComplete();
 }
 
+KeelSilicaControl::KeelSilicaControl(QQuickItem *parent)
+    : KeelSilicaItemBase(parent)
+{
+    setFlag(ItemIsFocusScope);
+    setAcceptedMouseButtons(Qt::AllButtons);
+    setHighlighted(false);
+}
+
 KeelSilicaMouseArea::KeelSilicaMouseArea(QQuickItem *parent)
     : QQuickMouseArea(parent)
 {

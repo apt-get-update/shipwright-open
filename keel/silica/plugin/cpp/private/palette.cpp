@@ -73,6 +73,8 @@ private:
 struct SilicaClass
 {
     bool silica = false;
+    // A control or a Silica mouse area: passes its highlight down.
+    bool source = false;
     int highlightedNotify = -1;
 };
 
@@ -84,6 +86,7 @@ const SilicaClass &silicaClass(const QMetaObject *mo)
         return *it;
     SilicaClass c;
     c.silica = mo->indexOfProperty("__keel_silica_style") >= 0;
+    c.source = mo->indexOfProperty("__keel_highlight_source") >= 0;
     const int index = mo->indexOfProperty("highlighted");
     if (index >= 0 && mo->property(index).hasNotifySignal())
         c.highlightedNotify = mo->property(index).notifySignalIndex();
@@ -133,9 +136,9 @@ void KeelPalette::componentComplete()
         emit changed();
 }
 
-static bool isSilicaItem(QObject *object)
+static bool isHighlightSource(QObject *object)
 {
-    return object && silicaClass(object->metaObject()).silica;
+    return object && silicaClass(object->metaObject()).source;
 }
 
 void KeelPalette::resolve()
@@ -144,11 +147,13 @@ void KeelPalette::resolve()
         disconnect(c);
     m_chain.clear();
 
+    // The palette's parent and the highlight's source: the nearest control or
+    // Silica mouse area (a plain SilicaItem is not one).
     QQuickItem *found = nullptr;
     if (m_owner) {
         m_chain << connect(m_owner, &QQuickItem::parentChanged, this, &KeelPalette::resolve);
         for (QQuickItem *p = m_owner->parentItem(); p; p = p->parentItem()) {
-            if (isSilicaItem(p)) {
+            if (isHighlightSource(p)) {
                 found = p;
                 break;
             }

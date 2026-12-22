@@ -6,8 +6,9 @@
 // stand-ins for Silica's own native types. Names and API inferred from
 // Silica's BSD QML:
 //
-//   SilicaItemBase    Item       (Keel's name; Sailfish.Silica's SilicaItem
-//                                 and SilicaControl derive from it)
+//   SilicaItemBase    Item       (Keel's name; Sailfish.Silica's SilicaItem)
+//   SilicaControlBase SilicaItemBase (Keel's name; Sailfish.Silica's
+//                                 SilicaControl, TextBaseItem, PagedView)
 //   SilicaMouseArea   MouseArea  (BackgroundItem, Button, Page, ...)
 //   SilicaRectangle   Rectangle
 //
@@ -15,6 +16,12 @@
 //   __keel_silica_style   true (palette.h: marks a Silica item)
 //   highlighted           the Silica ancestor's, until set
 //   palette               the item's own Palette
+//
+// A control (SilicaControlBase) is a focus scope, accepts every mouse button
+// (it still ignores the events: alone it grabs nothing), and its
+// `highlighted` starts set (false): it follows its ancestor only once reset.
+// Only controls and Silica mouse areas pass their highlight down
+// (__keel_highlight_source, palette.h): a plain SilicaItem is skipped.
 //
 // Native rather than QML (they were qml/SilicaItem.qml,
 // qml/private/SilicaMouseArea.qml and SilicaRectangle.qml): they are in
@@ -95,11 +102,22 @@ protected:
     void componentComplete() override;
 };
 
+class KeelSilicaControl : public KeelSilicaItemBase
+{
+    Q_OBJECT
+    QML_NAMED_ELEMENT(SilicaControlBase)
+    Q_PROPERTY(bool __keel_highlight_source READ silicaStyle CONSTANT FINAL)
+
+public:
+    explicit KeelSilicaControl(QQuickItem *parent = nullptr);
+};
+
 class KeelSilicaMouseArea : public QQuickMouseArea
 {
     Q_OBJECT
     QML_NAMED_ELEMENT(SilicaMouseArea)
     Q_PROPERTY(bool __keel_silica_style READ silicaStyle CONSTANT FINAL)
+    Q_PROPERTY(bool __keel_highlight_source READ silicaStyle CONSTANT FINAL)
     Q_PROPERTY(bool highlighted READ highlighted WRITE setHighlighted RESET resetHighlighted
                        NOTIFY highlightedChanged FINAL)
     Q_PROPERTY(KeelPalette *palette READ silicaPalette CONSTANT FINAL)

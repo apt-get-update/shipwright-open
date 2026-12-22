@@ -11,9 +11,8 @@
 static const char inputMethodExtensions[] = "__inputMethodExtensions";
 
 KeelTextBaseItem::KeelTextBaseItem(QQuickItem *parent)
-    : KeelSilicaItemBase(parent)
+    : KeelSilicaControl(parent)
 {
-    setFlag(ItemIsFocusScope);
 }
 
 void KeelTextBaseItem::setEditor(QQuickItem *editor)
@@ -48,9 +47,12 @@ void KeelTextBaseItem::setHorizontalAlignment(int alignment)
     }
 }
 
-// Implicit again; the value stays until the next implicit one.
+// Implicit again; the value stays until the next implicit one. Nothing to
+// do when it is implicit already.
 void KeelTextBaseItem::resetHorizontalAlignment()
 {
+    if (!m_explicitAlignment)
+        return;
     m_explicitAlignment = false;
     emit explicitHorizontalAlignmentChanged();
 }
@@ -65,7 +67,7 @@ void KeelTextBaseItem::setImplicitHorizontalAlignment(int alignment)
 
 void KeelTextBaseItem::updatePolish()
 {
-    KeelSilicaItemBase::updatePolish();
+    KeelSilicaControl::updatePolish();
     if (!m_editor)
         return;
     QVariant current = m_editor->property(inputMethodExtensions);
