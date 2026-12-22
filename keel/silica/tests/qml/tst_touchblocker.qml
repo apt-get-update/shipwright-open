@@ -2,15 +2,18 @@
 // SPDX-License-Identifier: MIT
 //
 // TouchBlocker, as Silica's C++ has it:
-//  - `target` (an item, notify targetChanged); setting it moves the
-//    TouchBlocker's event filter from the old target to the new one;
-//  - while the TouchBlocker is enabled the filter consumes the target's
-//    taps, touches, wheel and hover; disabled, everything passes;
+//  - `target` (an item, held weakly, notify targetChanged); setting it
+//    moves the TouchBlocker's event filter from the old target to the new
+//    one; a destroyed target reads null;
+//  - the filter consumes the target's mouse press, move and release and
+//    its touch begin, update and end, whatever the blocker's `enabled`;
+//    double click, wheel and hover reach the target;
 //  - the filter sits on the target itself: the target's children still
 //    get their own input;
 //  - the item, as ApplicationWindow uses it (anchors.fill, `enabled`),
-//    takes every tap, wheel and hover over its area, and a Flickable under
-//    it cannot steal its press.
+//    takes presses of every button, double clicks and touches on its own
+//    area; wheel and hover go through to what is under it, and it keeps
+//    no grab, so a Flickable under it may still take a drag.
 import QtQuick 2.6
 import QtTest 1.0
 import Sailfish.Silica 1.0
@@ -21,7 +24,7 @@ Item {
     height: 960
 
     // A blocker of no size: only its filter acts.
-    TouchBlocker { id: filter; width: 0; height: 0; enabled: false }
+    TouchBlocker { id: filter; width: 0; height: 0 }
 
     MouseArea {
         id: areaA
@@ -49,8 +52,16 @@ Item {
             id: under
             width: 540; height: 400
             hoverEnabled: true
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
             property int wheels: 0
             onWheel: function(wheel) { wheels++; wheel.accepted = true }
+        }
+        MultiPointTouchArea {
+            id: touchUnder
+            width: 540; height: 400
+            mouseEnabled: false
+            property int presses: 0
+            onPressed: presses++
         }
         TouchBlocker { id: overlay; anchors.fill: under; enabled: false }
     }
@@ -59,29 +70,34 @@ Item {
 
     SignalSpy { id: targetChanges; target: filter; signalName: "targetChanged" }
     SignalSpy { id: clicksA; target: areaA; signalName: "clicked" }
+    SignalSpy { id: doubleClicksA; target: areaA; signalName: "doubleClicked" }
     SignalSpy { id: clicksB; target: areaB; signalName: "clicked" }
     SignalSpy { id: childClicks; target: child; signalName: "clicked" }
     SignalSpy { id: underClicks; target: under; signalName: "clicked" }
+    SignalSpy { id: underDoubleClicks; target: under; signalName: "doubleClicked" }
 
     TestCase {
         name: "TouchBlocker"
         when: windowShown
 
         function init() {
-            if ("target" in filter)
-                filter.target = null
-            filter.enabled = false
+            filter.target = null
+            filter.enabled = true
             overlay.enabled = false
             flick.contentY = 0
             areaA.wheels = 0
             under.wheels = 0
             touchArea.presses = 0
+            touchUnder.presses = 0
             targetChanges.clear()
             clicksA.clear()
+            doubleClicksA.clear()
             clicksB.clear()
             childClicks.clear()
             underClicks.clear()
+            underDoubleClicks.clear()
             mouseMove(root, 520, 470)
+            wait(Qt.styleHints.mouseDoubleClickInterval + 50)
         }
 
         // --- API -------------------------------------------------------
@@ -100,62 +116,71 @@ Item {
         function test_target_destroyed() {
             var item = itemComponent.createObject(root)
             filter.target = item
-            compare(filter.target, item)
+            targetChanges.clear()
             item.destroy()
             wait(0)
             tryCompare(filter, "target", null)
+            compare(targetChanges.count, 0, "no notify when the target dies")
+            filter.target = null
+            compare(targetChanges.count, 0, "null over a dead target: no notify")
         }
 
         // --- the filter on the target ------------------------------------
         function test_target_tap_blocked() {
             filter.target = areaA
-            filter.enabled = true
             mouseClick(areaA, 50, 50)
             compare(clicksA.count, 0, "tap on the target consumed")
             verify(!areaA.pressed)
+            filter.target = null
+            mouseClick(areaA, 50, 50)
+            compare(clicksA.count, 1, "no target: the tap passes")
+        }
+
+        function test_target_filter_ignores_enabled() {
+            filter.target = areaA
             filter.enabled = false
             mouseClick(areaA, 50, 50)
-            compare(clicksA.count, 1, "disabled: the tap passes")
+            compare(clicksA.count, 0, "a disabled blocker still filters")
+            filter.visible = false
+            mouseClick(areaA, 60, 60)
+            compare(clicksA.count, 0, "an invisible blocker still filters")
+            filter.visible = true
         }
 
-        function test_target_wheel_blocked() {
+        function test_target_double_click_passes() {
             filter.target = areaA
-            filter.enabled = true
-            mouseWheel(areaA, 50, 50, 0, -120)
-            compare(areaA.wheels, 0, "wheel on the target consumed")
-            filter.enabled = false
-            mouseWheel(areaA, 50, 50, 0, -120)
-            compare(areaA.wheels, 1, "disabled: the wheel passes")
+            mouseDoubleClickSequence(areaA, 50, 50)
+            compare(clicksA.count, 0)
+            compare(doubleClicksA.count, 1, "double click reaches the target")
         }
 
-        function test_target_hover_blocked() {
+        function test_target_wheel_passes() {
             filter.target = areaA
-            filter.enabled = true
+            mouseWheel(areaA, 50, 50, 0, -120)
+            compare(areaA.wheels, 1, "wheel reaches the target")
+        }
+
+        function test_target_hover_passes() {
+            filter.target = areaA
             mouseMove(areaA, 50, 50)
             mouseMove(areaA, 60, 60)
-            verify(!areaA.containsMouse, "hover on the target consumed")
-            mouseMove(root, 520, 470)
-            filter.enabled = false
-            mouseMove(areaA, 50, 50)
-            mouseMove(areaA, 60, 60)
-            verify(areaA.containsMouse, "disabled: hover passes")
+            verify(areaA.containsMouse, "hover reaches the target")
         }
 
         function test_target_touch_blocked() {
             filter.target = touchArea
-            filter.enabled = true
+            filter.enabled = false
             var seq = touchEvent(touchArea)
             seq.press(0, touchArea, 50, 50).commit()
             seq.release(0, touchArea, 50, 50).commit()
             compare(touchArea.presses, 0, "touch on the target consumed")
-            filter.enabled = false
+            filter.target = null
             seq.press(0, touchArea, 50, 50).commit()
             seq.release(0, touchArea, 50, 50).commit()
-            compare(touchArea.presses, 1, "disabled: the touch passes")
+            compare(touchArea.presses, 1, "no target: the touch passes")
         }
 
         function test_target_swap() {
-            filter.enabled = true
             filter.target = areaA
             filter.target = areaB
             mouseClick(areaA, 50, 50)
@@ -166,39 +191,57 @@ Item {
 
         function test_target_children_pass() {
             filter.target = areaA
-            filter.enabled = true
             mouseClick(child, 25, 25)
             compare(childClicks.count, 1, "the filter is on the target only")
             compare(clicksA.count, 0)
         }
 
         // --- the item as an overlay ---------------------------------------
-        function test_overlay_blocks() {
+        function test_overlay_blocks_presses() {
             overlay.enabled = true
             mouseClick(under, 100, 100)
-            compare(underClicks.count, 0, "tap under the blocker")
+            compare(underClicks.count, 0, "left tap under the blocker")
+            mouseClick(under, 100, 100, Qt.RightButton)
+            compare(underClicks.count, 0, "right tap under the blocker")
+            wait(Qt.styleHints.mouseDoubleClickInterval + 50)
+            mouseDoubleClickSequence(under, 100, 100)
+            compare(underDoubleClicks.count, 0, "double click under the blocker")
+        }
+
+        function test_overlay_blocks_touch() {
+            overlay.enabled = true
+            var seq = touchEvent(touchUnder)
+            seq.press(0, touchUnder, 100, 100).commit()
+            seq.release(0, touchUnder, 100, 100).commit()
+            compare(touchUnder.presses, 0, "touch under the blocker")
+        }
+
+        function test_overlay_wheel_and_hover_pass() {
+            overlay.enabled = true
             mouseWheel(under, 100, 100, 0, -120)
-            compare(under.wheels, 0, "wheel under the blocker")
+            compare(under.wheels, 1, "wheel goes under the blocker")
             mouseMove(under, 100, 100)
             mouseMove(under, 110, 110)
-            verify(!under.containsMouse, "hover under the blocker")
+            verify(under.containsMouse, "hover goes under the blocker")
         }
 
         function test_overlay_disabled_passes() {
             mouseClick(under, 100, 100)
             compare(underClicks.count, 1)
-            mouseWheel(under, 100, 100, 0, -120)
-            compare(under.wheels, 1)
+            var seq = touchEvent(touchUnder)
+            seq.press(0, touchUnder, 100, 100).commit()
+            seq.release(0, touchUnder, 100, 100).commit()
+            compare(touchUnder.presses, 1)
         }
 
-        function test_overlay_press_not_stolen() {
+        function test_overlay_keeps_no_grab() {
             overlay.enabled = true
             mousePress(flick, 270, 300)
             for (var i = 1; i <= 10; ++i)
-                mouseMove(flick, 270, 300 - 20 * i)
+                mouseMove(flick, 270, 300 - 20 * i, 16)
             mouseRelease(flick, 270, 100)
-            compare(flick.contentY, 0, "the Flickable did not take the drag")
-            verify(!flick.moving)
+            verify(flick.contentY > 0, "the Flickable took the drag")
+            compare(underClicks.count, 0)
         }
     }
 }

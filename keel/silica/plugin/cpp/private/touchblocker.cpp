@@ -6,15 +6,16 @@
 #include "touchblocker.h"
 
 #include <QEvent>
-#include <QHoverEvent>
 #include <QMouseEvent>
-#include <QWheelEvent>
+#include <QTouchEvent>
 
 KeelTouchBlocker::KeelTouchBlocker(QQuickItem *parent)
     : QQuickItem(parent)
 {
     setAcceptedMouseButtons(Qt::AllButtons);
-    setAcceptHoverEvents(true);
+    // Qt 6 gives an item touch events only when it asks for them (Qt 5
+    // gave them to every item), so that touchEvent() below is called.
+    setAcceptTouchEvents(true);
 }
 
 KeelTouchBlocker::~KeelTouchBlocker()
@@ -37,20 +38,15 @@ void KeelTouchBlocker::setTarget(QQuickItem *target)
 
 bool KeelTouchBlocker::eventFilter(QObject *watched, QEvent *event)
 {
-    if (watched != m_target || !isEnabled())
+    if (!m_target || watched != m_target)
         return QQuickItem::eventFilter(watched, event);
     switch (event->type()) {
     case QEvent::MouseButtonPress:
     case QEvent::MouseButtonRelease:
-    case QEvent::MouseButtonDblClick:
     case QEvent::MouseMove:
     case QEvent::TouchBegin:
     case QEvent::TouchUpdate:
     case QEvent::TouchEnd:
-    case QEvent::Wheel:
-    case QEvent::HoverEnter:
-    case QEvent::HoverMove:
-        event->accept();
         return true;
     default:
         return QQuickItem::eventFilter(watched, event);
@@ -59,7 +55,6 @@ bool KeelTouchBlocker::eventFilter(QObject *watched, QEvent *event)
 
 void KeelTouchBlocker::mousePressEvent(QMouseEvent *event)
 {
-    setKeepMouseGrab(true);
     event->accept();
 }
 
@@ -70,7 +65,6 @@ void KeelTouchBlocker::mouseMoveEvent(QMouseEvent *event)
 
 void KeelTouchBlocker::mouseReleaseEvent(QMouseEvent *event)
 {
-    setKeepMouseGrab(false);
     event->accept();
 }
 
@@ -79,22 +73,7 @@ void KeelTouchBlocker::mouseDoubleClickEvent(QMouseEvent *event)
     event->accept();
 }
 
-void KeelTouchBlocker::wheelEvent(QWheelEvent *event)
-{
-    event->accept();
-}
-
-void KeelTouchBlocker::hoverEnterEvent(QHoverEvent *event)
-{
-    event->accept();
-}
-
-void KeelTouchBlocker::hoverMoveEvent(QHoverEvent *event)
-{
-    event->accept();
-}
-
-void KeelTouchBlocker::hoverLeaveEvent(QHoverEvent *event)
+void KeelTouchBlocker::touchEvent(QTouchEvent *event)
 {
     event->accept();
 }
