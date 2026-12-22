@@ -29,9 +29,17 @@ QString KeelClipboard::text() const
 void KeelClipboard::setText(const QString &text)
 {
     QClipboard *cb = QGuiApplication::clipboard();
-    if (!cb || cb->text() == text)
+    if (!cb)
         return;
-    cb->setText(text);
+    // As in Silica, an empty text clears the clipboard: nothing is left to
+    // paste, whatever it held.
+    if (text.isEmpty()) {
+        cb->clear();
+    } else {
+        if (cb->text() == text)
+            return;
+        cb->setText(text);
+    }
     // Some platforms (offscreen, minimal) do not emit dataChanged.
     emit textChanged();
     emit hasTextChanged();

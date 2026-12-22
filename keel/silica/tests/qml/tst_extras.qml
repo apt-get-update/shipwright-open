@@ -75,14 +75,19 @@ Item {
         }
 
         function test_linkedLabel() {
+            // The links come from an asynchronous parse.
+            tryVerify(function() { return linked.text.indexOf("<a ") >= 0 }, 2000, linked.text)
             var t = linked.text
             verify(t.indexOf('<a href="https://example.org/a/very/long/path/to/something">') >= 0, t)
             verify(t.indexOf('<a href="mailto:a.b@example.com">') >= 0, t)
             verify(t.indexOf('<a href="tel:+358401234567">') >= 0, t)
             verify(t.indexOf("&lt;b&gt;") >= 0, "plain text is escaped")
             compare(linked.linkColor, Theme.primaryColor)
+            // As in Silica, shortenUrl applies from the next text.
             linked.shortenUrl = true
-            verify(linked.text.indexOf(">example.org/a/very/long/pat…</a>") >= 0, linked.text)
+            linked.plainText = linked.plainText + " "
+            tryVerify(function() { return linked.text.indexOf(">example.org/a/very/long/pat…</a>") >= 0 },
+                      2000, linked.text)
             linked.linkActivated("mailto:a.b@example.com")
             compare(linked.activated, "mailto:a.b@example.com")
         }

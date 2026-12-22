@@ -33,11 +33,14 @@
 //    then stays put instead of flipping each frame at the content's end
 //    (the page shook). On a page that fits and has no menu at the other
 //    end, such a drag leaves the content where it rests;
-//  - a flickable resting at the inactive position stays there when the
-//    position moves (a header that grows once loaded).
+//  - a flickable resting at a pull-down menu's inactive position stays
+//    there when the position moves (a header that grows once loaded). As in
+//    Silica, a push-up menu's rest never moves the view;
 // BounceEffect, clean-room: for a view that stops at its bounds, `difference`
 // is how far the pointer has been dragged on past the bound the view rests
-// at, less the start drag distance; `active` while it is positive.
+// at, less the start drag distance; `active` while it is positive. As in
+// Silica, only a view that flicks vertically and whose content is taller than
+// the view bounces (content that fits: only under a pulley menu).
 #ifndef KEEL_PULLEYMENULOGIC_H
 #define KEEL_PULLEYMENULOGIC_H
 
@@ -140,6 +143,7 @@ protected:
 private:
     void watchWindow();
     void setDifference(qreal difference);
+    bool bouncesVertically() const;
     void track(const QPointF &scenePos);
 
     QPointer<QQuickItem> m_flickable;

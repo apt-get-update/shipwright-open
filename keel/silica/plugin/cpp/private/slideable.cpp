@@ -6,7 +6,7 @@
 #include "slideable.h"
 
 KeelSlideable::KeelSlideable(QQuickItem *parent)
-    : QQuickItem(parent)
+    : KeelSilicaControl(parent)
 {
     m_expiry.setSingleShot(true);
     connect(&m_expiry, &QTimer::timeout, this, &KeelSlideable::expire);

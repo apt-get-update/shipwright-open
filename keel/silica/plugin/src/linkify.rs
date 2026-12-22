@@ -32,6 +32,14 @@ fn escape(s: &str, out: &mut String) {
     }
 }
 
+/// The text with `&`, `<`, `>` and `"` escaped, as `QString::toHtmlEscaped`
+/// does: what `LinkParser` shows until the links are found.
+pub fn escaped(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    escape(text, &mut out);
+    out
+}
+
 fn at(chars: &[char], i: usize) -> Option<char> {
     chars.get(i).copied()
 }
@@ -230,7 +238,15 @@ pub fn linkify(text: &str, shorten: bool) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::linkify;
+    use super::{escaped, linkify};
+
+    #[test]
+    fn escaped_text_has_no_links() {
+        assert_eq!(
+            escaped("see https://example.com <b> & \"c\""),
+            "see https://example.com &lt;b&gt; &amp; &quot;c&quot;"
+        );
+    }
 
     #[test]
     fn plain_text_is_escaped() {
