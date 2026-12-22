@@ -17,6 +17,7 @@ Item {
     property alias __silica_applicationwindow_instance: win
 
     Component { id: pageComponent; Page { } }
+    Component { id: verticalPageComponent; Page { navigationStyle: PageNavigation.Vertical } }
 
     ApplicationWindow {
         id: win
@@ -83,6 +84,28 @@ Item {
             mouseMove(win, 100 + capture + 20, 420, 10)
             compare(win.pageStack._leftFlickDifference, 10)
             compare(win.pageStack._upFlickDifference, 20)
+        }
+
+        // Vertical style, a page with back but no forward navigation: a
+        // flick down the stack (the pointer moving up) goes back too.
+        function test_vertical_style_down_flick_goes_back() {
+            win.pageStack.push(verticalPageComponent, {}, PageStackAction.Immediate)
+            compare(win.pageStack.depth, 3)
+            verify(!win.pageStack.forwardNavigation)
+            verify(win.pageStack.backNavigation)
+            var d = Theme.startDragDistance
+            var capture = Math.floor(d * 1.5) + 2
+            mousePress(win, 270, 700)
+            mouseMove(win, 270, 700 - capture, 10)
+            verify(win.pageStack.pressed, "captured")
+            mouseMove(win, 270, 700 - capture - 10, 10)
+            for (var i = 1; i <= 10; ++i)
+                mouseMove(win, 270, 700 - capture - 10 - 30 * i, 10)
+            compare(win.pageStack._downFlickDifference, 300)
+            compare(win.pageStack._upFlickDifference, 0)
+            mouseRelease(win, 270, 700 - capture - 310)
+            tryCompare(win.pageStack, "busy", false)
+            compare(win.pageStack.depth, 2, "the down flick went back")
         }
 
         function test_vertical_swipe_blocks_the_back_swipe() {

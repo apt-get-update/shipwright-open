@@ -96,7 +96,8 @@ bool KeelPageStackGestureArea::wantsDrag(const QPointF &delta)
         return false;
     if (horizontal)
         return along > 0 ? m_back : m_forward;
-    return along > 0 && m_back;
+    // Vertical style: up and down are both back navigation.
+    return m_back;
 }
 
 void KeelPageStackGestureArea::setDelta(const QPointF &delta)

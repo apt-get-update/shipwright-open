@@ -66,7 +66,9 @@ public:
     qreal leftDifference() const { return m_back ? qMax<qreal>(0, backDelta().x()) : 0; }
     qreal rightDifference() const { return m_forward ? qMax<qreal>(0, -forwardDelta().x()) : 0; }
     qreal upDifference() const { return m_back ? qMax<qreal>(0, backDelta().y()) : 0; }
-    qreal downDifference() const { return m_forward ? qMax<qreal>(0, -forwardDelta().y()) : 0; }
+    // Vertical style: up and down both go back (Silica gates the pair by
+    // backNavigation, not forwardNavigation).
+    qreal downDifference() const { return m_back ? qMax<qreal>(0, -backDelta().y()) : 0; }
 
     // "Sailfish.Contacts.ContactCardPage" -> the file in the QML import path.
     Q_INVOKABLE QUrl resolveImportPage(const QString &source) const;
