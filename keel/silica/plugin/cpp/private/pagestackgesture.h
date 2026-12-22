@@ -30,21 +30,39 @@
 // value changes. `busy` changes only when the count goes from 0 or to 0.
 // A deleted container or page reads as null.
 //
-// The gesture: the item watches the pointer events of its children
-// (pages). A drag that passes one and a half times the start drag distance
-// along the navigation axis, in a direction the current page can navigate
-// (to the right or down: back; to the left: forward), is taken over:
-// `pressed` becomes true and pressed() is emitted, the child that had the
-// press is cancelled, and the distances follow the pointer:
-// _leftFlickDifference is how far right of the origin it is,
-// _rightFlickDifference how far left, _upFlickDifference how far below,
-// _downFlickDifference how far above (in the current page's coordinates,
-// so they follow the page orientation). On release released() is emitted
-// with the distances still set; they return to 0 afterwards. A child that
-// keeps its grab (MouseArea.preventStealing) is not interrupted. Mouse and
-// touch alike: on a phone the pages' flickables get touch events, and the
-// item takes over the touch point itself (grabbing "the mouse" there took
-// nothing, so the drag never ended and the page stack stayed half dragged).
+// The gesture, from the pointer events of the item's children (pages) and
+// its own, each point first taken into the current page: its scene position
+// mapped into the item, plus the current container's position, mapped into
+// the current page (so it follows the page's orientation, and the drag
+// does not move the frame it is measured in). Without a container and a
+// page there is no gesture.
+//
+// - Press: the press point becomes the origin. When the page can navigate
+//   (or _noGrabbing) and no other item holds the pointer, `pressed` becomes
+//   true: pressed(), then pressedChanged().
+// - Moves: one and a half times the start drag distance along the
+//   navigation axis, in a direction the page can go (horizontal: right is
+//   back, left is forward; vertical: both ways are back), takes the pointer
+//   over (the child that had it is cancelled). A drag that far across the
+//   axis first leaves the rest of the press to the view below (a list
+//   scrolls). A drag that far towards a direction the page cannot go moves
+//   the origin to the pointer. Another item that takes the pointer and keeps
+//   it (a Flickable dragging, MouseArea.preventStealing) cancels the press.
+// - After the take-over the flick differences follow the pointer, each
+//   direction from where the pointer is on the first move after the
+//   take-over move, along the navigation axis:
+//     _leftFlickDifference   right of it, back, horizontal style only
+//     _rightFlickDifference  left of it, forward, both styles
+//     _upFlickDifference     below it, back, vertical style only
+//     _downFlickDifference   above it, back, vertical style only
+// - Release: pressedChanged(), then released() with the distances still
+//   set; a cancel: pressedChanged(), then canceled(). The distances return
+//   to 0 afterwards.
+//
+// Mouse and touch alike: on a phone the pages' flickables get touch events,
+// and the item takes over the touch point itself (grabbing "the mouse"
+// there took nothing, so the drag never ended and the page stack stayed
+// half dragged).
 #ifndef KEEL_PAGESTACKGESTURE_H
 #define KEEL_PAGESTACKGESTURE_H
 
@@ -53,6 +71,9 @@
 #include <QPointF>
 #include <QPointer>
 #include <QString>
+
+class QEventPoint;
+class QPointerEvent;
 
 class KeelPageStackBase : public KeelSilicaControl
 {
@@ -102,7 +123,12 @@ public:
     void setCurrentPage(QQuickItem *page);
     bool noGrabbing() const { return m_noGrabbing; }
 
+    // The pointer in the current page's coordinates.
+    Q_INVOKABLE bool handlePress(const QPointF &pos);
+    Q_INVOKABLE bool handleMove(const QPointF &pos);
+    Q_INVOKABLE void handleRelease();
     Q_INVOKABLE QString resolveImportPage(const QString &page) const;
+    Q_INVOKABLE void _grabMouse();
 
 signals:
     void busyChanged();
@@ -126,6 +152,7 @@ signals:
 
 protected:
     bool childMouseEventFilter(QQuickItem *item, QEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
     void mouseUngrabEvent() override;
@@ -133,14 +160,16 @@ protected:
     void touchUngrabEvent() override;
 
 private:
-    QPointF deltaTo(const QPointF &scenePos) const;
-    bool wantsDrag(const QPointF &delta);
+    // Map the point and run handlePress / handleMove / handleRelease for
+    // it; false when there is no gesture (no container or page).
+    bool dispatch(QPointerEvent *event, const QEventPoint &point, QEvent::Type type, bool *result);
+    bool mapPointer(const QPointF &scenePos, QPointF *pos) const;
+    bool grabConflict() const;
+    void reset();
     void setDelta(const QPointF &delta);
     // Recompute the four flick differences; each emits its own signal
     // when it changed.
     void updateDifferences();
-    void moveTo(const QPointF &scenePos);
-    void finish(bool release);
     // The pointer's way along the navigation axis only.
     QPointF alongAxis(const QPointF &delta) const
     {
@@ -151,17 +180,22 @@ private:
     QPointF backDelta() const { return m_delta - (m_backLatched ? m_backOrigin : alongAxis(m_delta)); }
     QPointF forwardDelta() const { return m_delta - (m_forwardLatched ? m_forwardOrigin : alongAxis(m_delta)); }
 
-    QPointF m_pressScenePos;
-    int m_pointId = -1;
-    QPointF m_delta; // from the press
+    QPointF m_origin; // the press point, or where a drag the page cannot go moved it
+    QPointF m_delta;  // from the origin, after the take-over
     // As in Silica: the origin of each direction along the navigation axis
     // is where the pointer is on the first move after the capture move.
     QPointF m_backOrigin;
     QPointF m_forwardOrigin;
     bool m_backLatched = false;
     bool m_forwardLatched = false;
-    bool m_tracking = false;
+    // The event being dispatched, for the grab.
+    QPointerEvent *m_event = nullptr;
+    const QEventPoint *m_point = nullptr;
+    int m_pointId = -1;
     bool m_pressed = false;
+    bool m_captured = false;
+    bool m_grabbing = false;
+    bool m_blocked = false; // went across the axis first: until the next press
     bool m_back = false;
     bool m_forward = false;
     bool m_noGrabbing = false;
