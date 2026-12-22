@@ -176,6 +176,42 @@ TestCase {
         verify(Theme.highlightBackgroundFromColor("#5cb8ff", Theme.DarkOnLight) !== "")
     }
 
+    // Silica's HSV rules: the input's hue at a fixed saturation and value
+    // (design/silica-spec/3-look.adoc "Colour derivation formulas"); a grey
+    // stays a grey of that value.
+    function sameRgb(a, b) {
+        var x = Qt.lighter(a, 1.0), y = Qt.lighter(b, 1.0)
+        return Math.abs(x.r - y.r) * 255 <= 1 && Math.abs(x.g - y.g) * 255 <= 1
+                && Math.abs(x.b - y.b) * 255 <= 1
+    }
+
+    function hsv(input, s, v) {
+        var c = Qt.lighter(input, 1.0)
+        return c.hsvHue < 0 ? Qt.rgba(v, v, v, 1) : Qt.hsva(c.hsvHue, s, v, 1)
+    }
+
+    function test_hsv_derived_colors_data() {
+        return [
+            { tag: "dark blue", color: "#336699" },
+            { tag: "default highlight", color: "#7fd8ff" },
+            { tag: "water", color: "#7ff0fe" },
+            { tag: "light ambience", color: "#004c99" },
+            { tag: "red", color: "#ff0000" },
+            { tag: "grey", color: "#808080" },
+        ]
+    }
+
+    function test_hsv_derived_colors(data) {
+        var b = Theme.highlightBackgroundFromColor(data.color, Theme.LightOnDark)
+        verify(sameRgb(b, hsv(data.color, 1.0, 0.9)), "background light-on-dark " + b)
+        b = Theme.highlightBackgroundFromColor(data.color, Theme.DarkOnLight)
+        verify(sameRgb(b, hsv(data.color, 1.0, 1.0)), "background dark-on-light " + b)
+        var d = Theme.highlightDimmerFromColor(data.color, Theme.LightOnDark)
+        verify(sameRgb(d, hsv(data.color, 1.0, 0.2)), "dimmer light-on-dark " + d)
+        d = Theme.highlightDimmerFromColor(data.color, Theme.DarkOnLight)
+        verify(sameRgb(d, hsv(data.color, 0.6, 0.9)), "dimmer dark-on-light " + d)
+    }
+
     // A palette with its own highlight colour and scheme derives the other
     // highlight colours through Keel.Ambience's helpers (whose scheme argument
     // the Rust bridge declares as ::std::int32_t: looked up by signature
