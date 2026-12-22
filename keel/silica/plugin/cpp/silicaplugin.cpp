@@ -9,10 +9,13 @@
 // translations of Silica's BSD QML strings (translator.h). It also sets the
 // press-and-hold interval of the app (Qt.styleHints) to the phone's 600 ms:
 // Qt's default is 800, so every pressAndHold (a list item's context menu)
-// came 200 ms late.
+// came 200 ms late. And it sets Qt's start drag distance to Theme's at once,
+// before any item reads it (themerules.h).
 
 #include "ambienceimageprovider.h"
+#include "keeldconf.h"
 #include "screen.h"
+#include "themerules.h"
 #include "themeimageprovider.h"
 #include "translator.h"
 #include "windowdefaults.h"
@@ -76,6 +79,26 @@ static void followAmbience(QQmlEngine *engine, KeelThemeImageProvider *provider,
     }
 }
 
+// The pixel ratio Theme will have, from the sources it reads (Keel.Ambience
+// at its start, then the screen; plugin/src/config.rs for the order): a
+// KEEL_THEME_ override, else direct mode's dconf, else the ambience
+// keel-shell forwarded, else on a phone the screen width, else 1. A later
+// ambience (keel-shell's D-Bus) reaches Theme, which sets the hint again.
+static qreal startPixelRatio()
+{
+    using namespace keel::theme;
+    qreal ratio = overridePixelRatio();
+    const bool underShell = qEnvironmentVariable("KEEL_SHELL") == QLatin1String("1");
+    const bool direct = !underShell && qEnvironmentVariable("KEEL_DIRECT") == QLatin1String("1");
+    if (ratio <= 0 && direct && keel::dconf::available())
+        ratio = parsePixelRatio(keel::dconf::read(QStringLiteral("/desktop/sailfish/silica/theme_pixel_ratio")));
+    if (ratio <= 0)
+        ratio = forwardedPixelRatio();
+    if (ratio <= 0 && (underShell || direct))
+        ratio = screenPixelRatio(screenWidth(QGuiApplication::primaryScreen()));
+    return ratio > 0 ? ratio : 1.0;
+}
+
 class SailfishSilicaPlugin : public QQmlEngineExtensionPlugin
 {
     Q_OBJECT
@@ -109,6 +132,15 @@ public:
         keel::installSilicaTranslations();
         // Measured on the phone (Qt.styleHints.mousePressAndHoldInterval).
         QGuiApplication::styleHints()->setMousePressAndHoldInterval(600);
+        // Qt's start drag distance is Theme's (Silica's platform reports it
+        // to Qt at start), set while the module is imported, before any item
+        // reads it: Theme itself needs Keel.Ambience, not registered yet
+        // here. Once per process: after that Theme keeps it.
+        static bool distanceSet = false;
+        if (!distanceSet) {
+            distanceSet = true;
+            QGuiApplication::styleHints()->setStartDragDistance(keel::theme::startDragDistance(startPixelRatio()));
+        }
     }
 };
 

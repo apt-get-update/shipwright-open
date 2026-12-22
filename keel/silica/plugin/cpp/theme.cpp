@@ -89,7 +89,7 @@ void KeelTheme::update()
     if (ambienceRatio > 0)
         ratio = ambienceRatio;
     else if (m_shellPhone)
-        ratio = qMax(1.0, jsRound(m_screenWidth / 540 * 4) / 4.0);
+        ratio = keel::theme::screenPixelRatio(m_screenWidth);
     set(m_pixelRatio, ratio);
 
     // Text size: the Base sizes, scaled by the ambience at the person's
@@ -209,7 +209,7 @@ void KeelTheme::trackScreen(QScreen *screen)
 // Screen.width (screen.cpp): the short side, 540 without a screen.
 int KeelTheme::screenWidth(const QScreen *screen)
 {
-    return screen ? qMin(screen->size().width(), screen->size().height()) : 540;
+    return keel::theme::screenWidth(screen);
 }
 
 // Screen.sizeCategory <= Screen.Medium (screen.cpp): a diagonal under 6.9",

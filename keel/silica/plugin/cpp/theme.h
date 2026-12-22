@@ -29,6 +29,8 @@
 #include <QVariant>
 #include <QtQml/qqmlregistration.h>
 
+#include "themerules.h"
+
 class QQmlEngine;
 class QJSEngine;
 class QScreen;
@@ -234,9 +236,10 @@ public:
     // Theme.qml has 5000, which flicked a third slower than Jolla's apps on
     // every other ratio (Xperia 10 at 1.75, Jolla C2 at 1.0).
     qreal maximumFlickVelocity() const { return 7500 * m_pixelRatio; }
-    int startDragDistance() const { return jsRound(20 * m_pixelRatio); }
+    int startDragDistance() const { return keel::theme::startDragDistance(m_pixelRatio); }
     int minimumPressHighlightTime() const { return 64; }
-    qreal pageStackIndicatorWidth() const { return jsRound(36 * m_pixelRatio); }
+    // Silica's default 37, scaled like the other sizes.
+    qreal pageStackIndicatorWidth() const { return evenScaled(37); }
     qreal lineWidth() const { return evenScaled(2); }
 
     qreal opacityFaint() const { return 0.2; }
@@ -379,7 +382,7 @@ private:
 
     QColor m_colors[8];
     int m_colorScheme = LightOnDark;
-    qreal m_highlightBackgroundOpacity = 0;
+    qreal m_highlightBackgroundOpacity = 0.3;  // Silica's, without an ambience
     QString m_fontFamily;
     QString m_fontFamilyHeading;
     QString m_backgroundImage;

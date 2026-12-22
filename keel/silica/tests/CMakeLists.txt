@@ -36,6 +36,23 @@ add_test(NAME keel_silica_fontsize
 set_tests_properties(keel_silica_fontsize PROPERTIES
     ENVIRONMENT "${_keel_test_env};KEEL_THEME_PIXEL_RATIO=1.5" TIMEOUT 60)
 
+# Qt's start drag distance set when Sailfish.Silica is imported, before
+# Theme exists (silicaplugin.cpp): alone in its process, at ratio 1.5.
+add_test(NAME keel_silica_startdragdistance
+    COMMAND ${KEEL_QMLTESTRUNNER} -import "${KEEL_QML_OUTPUT_DIR}"
+            -input "${CMAKE_CURRENT_SOURCE_DIR}/startdragdistance")
+set_tests_properties(keel_silica_startdragdistance PROPERTIES
+    ENVIRONMENT "${_keel_test_env};KEEL_THEME_PIXEL_RATIO=1.5" TIMEOUT 60)
+
+# Theme's values without Keel.Ambience (an engine that cannot import Keel).
+qt_add_executable(tst_keel_themefallback themefallback/tst_themefallback.cpp
+    ../plugin/cpp/theme.cpp ../plugin/cpp/theme.h ../plugin/cpp/themerules.h)
+target_include_directories(tst_keel_themefallback PRIVATE ../plugin/cpp)
+target_link_libraries(tst_keel_themefallback PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Test)
+add_test(NAME keel_silica_themefallback COMMAND tst_keel_themefallback)
+set_tests_properties(keel_silica_themefallback PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+
 # PreeditText's preedit from the platform input context (textsupport.cpp),
 # with a fake input context plugin (QT_IM_MODULE=keelfake).
 if(TARGET Qt6::GuiPrivate)

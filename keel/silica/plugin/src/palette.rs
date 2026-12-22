@@ -169,55 +169,71 @@ pub fn secondary_highlight_from_color(color: Rgba, scheme: ColorScheme) -> Rgba 
 }
 
 /// Background behind highlighted content; drawn at
-/// `Theme.highlightBackgroundOpacity` by the components. In a dark ambience
-/// Sailfish uses the highlight's hue fully saturated: fitted to a `ComboBox`
-/// menu and its highlight bar in the stock "water" ambience (#7ff0fe), whose
-/// pixels match about #00cde7 at the 0.3 opacity (`tests/screenshots/reference/SOURCES.md`).
+/// `Theme.highlightBackgroundOpacity` by the components. Silica's rule
+/// (design/silica-spec/3-look.adoc, "Colour derivation formulas"): the
+/// colour's hue at full saturation, value 0.9 in a dark ambience and 1.0 in
+/// a light one. The stock "water" ambience (#7ff0fe) gives about #00cde7,
+/// as its `ComboBox` menu measures (`tests/screenshots/reference/SOURCES.md`).
 pub fn highlight_background_from_color(color: Rgba, scheme: ColorScheme) -> Rgba {
-    let h = highlight_from_color(color, scheme);
     match scheme {
-        ColorScheme::LightOnDark => saturated(h, 0.9),
-        ColorScheme::DarkOnLight => h,
+        ColorScheme::LightOnDark => with_hue_of(color, 1.0, 0.9),
+        ColorScheme::DarkOnLight => with_hue_of(color, 1.0, 1.0),
     }
 }
 
-/// `color` with full HSV saturation and `value_scale` times its value;
-/// greys stay grey.
-fn saturated(color: Rgba, value_scale: f64) -> Rgba {
+/// A strongly dimmed shade, used for dimming overlays. Silica's rule (same
+/// section): the colour's hue at saturation 1.0 and value 0.2 in a dark
+/// ambience (highlight #80d9ff gives #002333, as measured on a Silica phone
+/// by Onyx, codeberg.org/decon/onyx src/onyxsettings.cpp), saturation 0.6
+/// and value 0.9 in a light one.
+pub fn highlight_dimmer_from_color(color: Rgba, scheme: ColorScheme) -> Rgba {
+    match scheme {
+        ColorScheme::LightOnDark => with_hue_of(color, 1.0, 0.2),
+        ColorScheme::DarkOnLight => with_hue_of(color, 0.6, 0.9),
+    }
+}
+
+/// The HSV colour with `color`'s hue and the given saturation and value
+/// (0..1), alpha kept. A grey has no hue: it gives the grey of that value,
+/// as `QColor::setHsvF` does for hue -1.
+fn with_hue_of(color: Rgba, saturation: f64, value: f64) -> Rgba {
     let (red, green, blue) = (f64::from(color.r), f64::from(color.g), f64::from(color.b));
     let max = red.max(green).max(blue);
     let min = red.min(green).min(blue);
-    if max <= 0.0 || (max - min) / max < 0.05 {
-        let scale = |x: f64| to_byte(x * value_scale / 255.0);
+    if max - min <= 0.0 {
+        let v = to_byte(value);
         return Rgba {
-            r: scale(red),
-            g: scale(green),
-            b: scale(blue),
+            r: v,
+            g: v,
+            b: v,
             a: color.a,
         };
     }
-    // Same hue: each channel's position between min and max, stretched to
-    // 0..value.
-    let value = max * value_scale;
-    let stretch = |x: f64| to_byte((x - min) / (max - min) * value / 255.0);
+    let delta = max - min;
+    // Hue in sixths of the circle, 0..6.
+    let hue = if (max - red).abs() < f64::EPSILON {
+        ((green - blue) / delta).rem_euclid(6.0)
+    } else if (max - green).abs() < f64::EPSILON {
+        (blue - red) / delta + 2.0
+    } else {
+        (red - green) / delta + 4.0
+    };
+    let chroma = value * saturation;
+    let x = chroma * (1.0 - ((hue % 2.0) - 1.0).abs());
+    let (r, g, b) = match hue {
+        h if h < 1.0 => (chroma, x, 0.0),
+        h if h < 2.0 => (x, chroma, 0.0),
+        h if h < 3.0 => (0.0, chroma, x),
+        h if h < 4.0 => (0.0, x, chroma),
+        h if h < 5.0 => (x, 0.0, chroma),
+        _ => (chroma, 0.0, x),
+    };
+    let m = value - chroma;
     Rgba {
-        r: stretch(red),
-        g: stretch(green),
-        b: stretch(blue),
+        r: to_byte(r + m),
+        g: to_byte(g + m),
+        b: to_byte(b + m),
         a: color.a,
-    }
-}
-
-/// A strongly dimmed shade of the highlight, used for dimming overlays. In
-/// a dark ambience Sailfish uses the highlight's hue fully saturated at a
-/// fifth of full value: highlight #80d9ff gives #002333 on a Silica phone
-/// (measured by Onyx, codeberg.org/decon/onyx src/onyxsettings.cpp), not
-/// the highlight mixed towards black (#1a2b33).
-pub fn highlight_dimmer_from_color(color: Rgba, scheme: ColorScheme) -> Rgba {
-    let h = highlight_from_color(color, scheme);
-    match scheme {
-        ColorScheme::LightOnDark => saturated(h, 0.2),
-        ColorScheme::DarkOnLight => h.mix(WHITE, 0.8),
     }
 }
 
@@ -319,10 +335,20 @@ mod tests {
     fn highlight_background_is_the_saturated_hue() {
         let water =
             highlight_background_from_color(Rgba::rgb(0x7f, 0xf0, 0xfe), ColorScheme::LightOnDark);
-        assert_eq!((water.r, water.g, water.b), (0, 203, 229));
+        assert_eq!((water.r, water.g, water.b), (0, 204, 230));
+        // Silica's: a grey has no hue, so the grey of value 0.9.
         let grey =
             highlight_background_from_color(Rgba::rgb(200, 200, 200), ColorScheme::LightOnDark);
-        assert_eq!((grey.r, grey.g, grey.b), (180, 180, 180));
+        assert_eq!((grey.r, grey.g, grey.b), (230, 230, 230));
+        // Light ambiences: full value; the dimmer at saturation 0.6, value 0.9.
+        let red = Rgba::rgb(0xff, 0, 0);
+        let bg = highlight_background_from_color(red, ColorScheme::DarkOnLight);
+        assert_eq!((bg.r, bg.g, bg.b), (255, 0, 0));
+        let dim = highlight_dimmer_from_color(red, ColorScheme::DarkOnLight);
+        assert_eq!((dim.r, dim.g, dim.b), (230, 92, 92));
+        // A dark highlight keeps the same value: no lightening first.
+        let dark = highlight_background_from_color(Rgba::rgb(0x33, 0x66, 0x99), ColorScheme::LightOnDark);
+        assert_eq!((dark.r, dark.g, dark.b), (0, 115, 230));
     }
 
     #[test]
