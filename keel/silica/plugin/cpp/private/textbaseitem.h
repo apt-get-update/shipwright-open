@@ -5,9 +5,8 @@
 // BSD private/TextBase.qml (TextField, TextArea). Clean-room, from Keel's
 // Silica specification (text input).
 //
-// A Silica control: `palette` and `highlighted` come from the control base
-// (SilicaItemBase, silicaitems.h; `highlighted` follows the Silica
-// ancestor's until set, and again after a reset).
+// A Silica control: `palette`, `highlighted` and the focus scope come from
+// the control base (SilicaControlBase, silicaitems.h).
 //
 //   _editor                      the wrapped TextInput / TextEdit
 //   _keyboardPalette             string; a change schedules a polish, and the
@@ -35,7 +34,7 @@
 #include <QPointer>
 #include <QString>
 
-class KeelTextBaseItem : public KeelSilicaItemBase
+class KeelTextBaseItem : public KeelSilicaControl
 {
     Q_OBJECT
     QML_NAMED_ELEMENT(TextBaseItem)

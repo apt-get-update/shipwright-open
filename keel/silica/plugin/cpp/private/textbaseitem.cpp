@@ -11,9 +11,8 @@
 static const char inputMethodExtensions[] = "__inputMethodExtensions";
 
 KeelTextBaseItem::KeelTextBaseItem(QQuickItem *parent)
-    : KeelSilicaItemBase(parent)
+    : KeelSilicaControl(parent)
 {
-    setFlag(ItemIsFocusScope);
 }
 
 void KeelTextBaseItem::setEditor(QQuickItem *editor)
@@ -68,7 +67,7 @@ void KeelTextBaseItem::setImplicitHorizontalAlignment(int alignment)
 
 void KeelTextBaseItem::updatePolish()
 {
-    KeelSilicaItemBase::updatePolish();
+    KeelSilicaControl::updatePolish();
     if (!m_editor)
         return;
     QVariant current = m_editor->property(inputMethodExtensions);

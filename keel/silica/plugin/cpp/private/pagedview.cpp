@@ -30,7 +30,7 @@ constexpr qreal flickVelocity = 600;
 // ---------------------------------------------------------------------------
 
 KeelPagedView::KeelPagedView(QQuickItem *parent)
-    : KeelSilicaItemBase(parent)
+    : KeelSilicaControl(parent)
 {
     setClip(true);
     // The view's size, bound: a view may lay its contentItem out itself
@@ -94,13 +94,13 @@ KeelPagedViewAttached *KeelPagedView::qmlAttachedProperties(QObject *object)
 
 void KeelPagedView::classBegin()
 {
-    KeelSilicaItemBase::classBegin();
+    KeelSilicaControl::classBegin();
     readTheme();
 }
 
 void KeelPagedView::componentComplete()
 {
-    KeelSilicaItemBase::componentComplete();
+    KeelSilicaControl::componentComplete();
     readTheme();
     if (m_ownModel)
         m_ownModel->componentComplete();

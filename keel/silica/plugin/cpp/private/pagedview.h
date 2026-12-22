@@ -52,7 +52,7 @@ class QQmlDelegateModel;
 class QQuickDragHandler;
 class QVariantAnimation;
 
-class KeelPagedView : public KeelSilicaItemBase
+class KeelPagedView : public KeelSilicaControl
 {
     Q_OBJECT
     QML_NAMED_ELEMENT(PagedViewBase)
