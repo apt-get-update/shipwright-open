@@ -3,15 +3,16 @@
 //
 // TouchBlocker (Sailfish.Silica): stops input from reaching items.
 // As Silica's C++ has it, the type is an item with a `target`
-// (QQuickItem*, notify targetChanged): setting it takes the item's event
-// filter off the old target and installs it on the new one. While the
-// TouchBlocker is enabled, the filter consumes the target's pointer input
-// (mouse press, move, release and double click, touch begin, update and
-// end, wheel, hover enter and move); ungrabs, touch cancels and hover
-// leaves still pass, so the target never keeps a stale press or hover.
-// The item itself, as Silica's ApplicationWindow uses it (anchors.fill and
-// `enabled`, no target), accepts every press, hover and wheel over its
-// area and keeps its press from being stolen.
+// (QQuickItem*, held weakly, notify targetChanged): setting it takes the
+// item's event filter off the old target and installs it on the new one.
+// The filter consumes the target's mouse press, move and release and its
+// touch begin, update and end, and leaves the events' accepted flag as it
+// is; everything else (double click, wheel, hover, touch cancel, ungrab,
+// keys) reaches the target. The filter does not look at `enabled`.
+// The item itself (as Silica's ApplicationWindow uses it: anchors.fill and
+// `enabled`, no target) takes presses of every button, moves, releases,
+// double clicks and touches on its own area by accepting them, nothing
+// more: no hover, no wheel, no grab kept, so a parent may still steal.
 #ifndef KEEL_TOUCHBLOCKER_H
 #define KEEL_TOUCHBLOCKER_H
 
@@ -41,10 +42,7 @@ protected:
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
     void mouseDoubleClickEvent(QMouseEvent *event) override;
-    void wheelEvent(QWheelEvent *event) override;
-    void hoverEnterEvent(QHoverEvent *event) override;
-    void hoverMoveEvent(QHoverEvent *event) override;
-    void hoverLeaveEvent(QHoverEvent *event) override;
+    void touchEvent(QTouchEvent *event) override;
 
 private:
     QPointer<QQuickItem> m_target;
