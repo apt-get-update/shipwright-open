@@ -165,11 +165,9 @@ void KeelPulleyMenuLogic::inhibit()
 void KeelPulleyMenuLogic::inactivePositionChanged()
 {
     const qreal now = menuReal("_inactivePosition");
-    // A push-up menu never pulls a view away from its top. While the content
-    // is still shorter than the view, the menu rests at the top too; following
-    // it as the content grew opened every new page at the end of its list.
-    const bool keepTop = !m_pullDown && m_flickable && m_flickable->property("atYBeginning").toBool();
-    if (m_flickable && menu() && !keepTop && !m_flickable->property("moving").toBool()
+    // As in Silica, a push-up menu's rest never moves the view: the view
+    // stays where it is as the content grows, at its top or at the old end.
+    if (m_flickable && menu() && m_pullDown && !m_flickable->property("moving").toBool()
         && !menu()->property("active").toBool() && qAbs(contentY() - m_rest) < 1)
         m_flickable->setProperty("contentY", now);
     m_rest = now;
