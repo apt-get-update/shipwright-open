@@ -18,7 +18,9 @@
 // * The app window's _APP_COVER_ACTION is one string, its fields joined
 //   by '\n': for each action <service>, "trigger", <index>, <icon source>,
 //   then "1" or "0" for CoverActionList.iconBackground.
-// * Silica refuses trigger() from anyone but the owner of com.jolla.lipstick.
+// * Silica runs trigger() for the owner of com.jolla.lipstick and for a
+//   privileged or root caller (Silica's rule: the caller's /proc entry in
+//   group privileged or owned by root); everyone else gets an access error.
 //
 // Thin C++ like the rest of the shell client: D-Bus plumbing only.
 #ifndef KEEL_COVERACTIONS_H
@@ -54,6 +56,12 @@ public:
     static QString objectPath(const QString &service);
     // The _APP_COVER_ACTION value; empty for no actions.
     static QString propertyValue(const QString &service, const QStringList &icons, bool iconBackground);
+    // Whether a process whose /proc/<pid>/status is `status` runs as root
+    // or in group `privilegedGid` (its effective uid and gid: what owns its
+    // /proc entry, but not root for a process that is only non-dumpable).
+    static bool privilegedStatus(const QByteArray &status, qint64 privilegedGid);
+    // Where the callers' /proc entries are read (tests).
+    void setProcRoot(const QString &root) { m_procRoot = root; }
 
 public slots:
     // Called by Lipstick when the action at `index` is tapped.
@@ -66,7 +74,10 @@ private:
     QDBusConnection m_bus;
     QString m_service;
     QString m_path;
+    QString m_procRoot = QStringLiteral("/proc");
     bool m_registered = false;
+
+    bool privilegedCaller(uint pid) const;
 };
 
 } // namespace keel

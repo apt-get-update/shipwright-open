@@ -7,9 +7,14 @@
 #include <QDBusError>
 #include <QDBusMessage>
 #include <QDBusReply>
+#include <QFile>
 #include <QLoggingCategory>
 
+#include <grp.h>
+#include <unistd.h>
+
 #include <utility>
+#include <vector>
 
 Q_DECLARE_LOGGING_CATEGORY(lcKeelShell)
 
@@ -90,15 +95,69 @@ QString CoverActions::propertyValue(const QString &service, const QStringList &i
     return fields.join(QLatin1Char('\n'));
 }
 
+// The second field of the status line `key` ("Uid:\t<real>\t<effective>\t
+// <saved>\t<fs>"), or -1.
+static qint64 effectiveId(const QByteArray &status, const QByteArray &key)
+{
+    for (const QByteArray &line : status.split('\n')) {
+        if (!line.startsWith(key))
+            continue;
+        const QList<QByteArray> fields = line.mid(key.size()).simplified().split(' ');
+        bool ok = false;
+        const qint64 id = fields.size() >= 2 ? fields.at(1).toLongLong(&ok) : -1;
+        return ok && id >= 0 ? id : -1;
+    }
+    return -1;
+}
+
+bool CoverActions::privilegedStatus(const QByteArray &status, qint64 privilegedGid)
+{
+    if (effectiveId(status, QByteArrayLiteral("Uid:")) == 0)
+        return true;
+    return privilegedGid >= 0 && effectiveId(status, QByteArrayLiteral("Gid:")) == privilegedGid;
+}
+
+static qint64 privilegedGroup()
+{
+    struct group grp;
+    struct group *found = nullptr;
+    long size = sysconf(_SC_GETGR_R_SIZE_MAX);
+    std::vector<char> buffer(size > 0 ? size_t(size) : 4096);
+    if (getgrnam_r("privileged", &grp, buffer.data(), buffer.size(), &found) != 0 || !found)
+        return -1;
+    return found->gr_gid;
+}
+
+bool CoverActions::privilegedCaller(uint pid) const
+{
+    if (pid == 0)
+        return false;
+    QFile status(m_procRoot + QStringLiteral("/%1/status").arg(pid));
+    if (!status.open(QIODevice::ReadOnly))
+        return false;
+    return privilegedStatus(status.readAll(), privilegedGroup());
+}
+
 void CoverActions::trigger(int index)
 {
-    // Only Lipstick taps covers.
+    // Lipstick taps covers; privileged and root callers may too (Silica).
     const QString sender = calledFromDBus() ? message().service() : QString();
-    const QDBusReply<QString> owner = m_bus.interface()->serviceOwner(QString::fromLatin1(kLipstick));
-    if (sender.isEmpty() || !owner.isValid() || owner.value() != sender) {
-        qCWarning(lcKeelShell) << "cover actions: trigger from" << sender << "refused (not" << kLipstick << ")";
+    QDBusConnectionInterface *bus = m_bus.interface();
+    const QDBusReply<QString> owner = bus->serviceOwner(QString::fromLatin1(kLipstick));
+    bool allowed = !sender.isEmpty() && owner.isValid() && owner.value() == sender;
+    uint pid = 0;
+    if (!allowed && !sender.isEmpty()) {
+        const QDBusReply<uint> callerPid = bus->servicePid(sender);
+        pid = callerPid.isValid() ? callerPid.value() : 0;
+        allowed = privilegedCaller(pid);
+    }
+    if (!allowed) {
+        qCWarning(lcKeelShell) << "cover actions: trigger from" << sender << "pid" << pid
+                               << "refused (not" << kLipstick << "nor privileged)";
         if (calledFromDBus())
-            sendErrorReply(QDBusError::AccessDenied, QStringLiteral("only Lipstick triggers cover actions"));
+            sendErrorReply(QDBusError::AccessDenied,
+                           QStringLiteral("PID %1 is not the owner of '%2' or in privileged group")
+                                   .arg(pid).arg(QString::fromLatin1(kLipstick)));
         return;
     }
     emit triggered(index);
