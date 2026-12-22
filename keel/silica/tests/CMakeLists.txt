@@ -171,6 +171,14 @@ if(KEEL_XVFB_RUN)
     set_tests_properties(keel_silica_background_gl PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=xcb;QT_QUICK_BACKEND=rhi;QSG_RHI_BACKEND=opengl;QML_IMPORT_PATH=${KEEL_QML_OUTPUT_DIR};XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime"
         TIMEOUT 120)
+    # OverlayGradientBase's GPU program (plugin/cpp/private/overlaygradient.cpp):
+    # keel_silica_qml runs its software image, here the shader on OpenGL.
+    add_test(NAME keel_silica_overlaygradient_gl
+        COMMAND ${KEEL_XVFB_RUN} -a ${KEEL_QMLTESTRUNNER} -import "${KEEL_QML_OUTPUT_DIR}"
+                -input "${CMAKE_CURRENT_SOURCE_DIR}/qml/tst_overlaygradient.qml")
+    set_tests_properties(keel_silica_overlaygradient_gl PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=xcb;QT_QUICK_BACKEND=rhi;QSG_RHI_BACKEND=opengl;QML_IMPORT_PATH=${KEEL_QML_OUTPUT_DIR};XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime"
+        TIMEOUT 120)
 endif()
 
 # Label text format: markup in a PlainText Label (or under a window's

@@ -7,10 +7,11 @@
 // Clean-room, from the background spec (design/silica-spec/6-background-gpu.adoc,
 // section 5): one quad whose corners take startColor or endColor by
 // `direction` (the start edge gets startColor), the colour mixed bilinearly
-// across it and multiplied by the item's opacity; the noise texture's red
+// across it and multiplied by the item's opacity o; the noise texture's red
 // channel x noiseWeight is taken off the alpha (never below 0, never added),
-// so the dither only breaks banding; output premultiplied (rgb x alpha,
-// alpha). The noise is sampled nearest, repeated, one texel per window pixel
+// so the dither only breaks banding; output (rgb x o x alpha, alpha): like
+// Silica, the opacity counts twice in the colour. startColor and endColor
+// start as opaque black. The noise is sampled nearest, repeated, one texel per window pixel
 // from the window's centre, y down: it stays fixed to the screen while the
 // item moves. Drawn by a scene-graph material (qml/shaders/overlaygradient.*);
 // the software scene graph gets the same computation painted into an image
@@ -25,6 +26,7 @@
 
 #include <QColor>
 #include <QImage>
+#include <QList>
 #include <QQuickItem>
 #include <QUrl>
 #include <QtQml/qqmlregistration.h>
@@ -95,15 +97,19 @@ private:
     }
     void loadNoise();
     qreal devicePixelRatio() const;
+    void watchOpacity();
+    qreal inheritedOpacity() const;
 
     KeelPalette *m_palette;
-    QColor m_startColor;
-    QColor m_endColor;
+    QColor m_startColor { 0, 0, 0 };  // opaque black, as Silica's
+    QColor m_endColor { 0, 0, 0 };
     QUrl m_noise;
     QImage m_noiseImage;
     bool m_noiseDirty = true;
     qreal m_noiseWeight = 0.1;
     Direction m_direction = TopToBottom;
+    QList<QMetaObject::Connection> m_opacityConnections;
+    bool m_softwareImage = false;  // the last node was the software image
 };
 
 #endif // KEEL_OVERLAYGRADIENT_H
