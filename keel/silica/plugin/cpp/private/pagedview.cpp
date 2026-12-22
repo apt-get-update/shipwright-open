@@ -4,19 +4,24 @@
 // Clean-room; see pagedview.h.
 
 #include "pagedview.h"
-#include "keeltheme.h"
 
 #include <QtQmlModels/private/qqmldelegatemodel_p.h>
 #include <QtQmlModels/private/qqmlobjectmodel_p.h>
 #include <QtQuick/private/qquickdraghandler_p.h>
+#include <QtQuick/private/qquickpointerhandler_p.h>
+#include <QEventPoint>
+#include <QPointingDevice>
 
 #include <QEasingCurve>
+#include <QGuiApplication>
 #include <QJSValue>
 #include <QMetaMethod>
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QQmlInfo>
 #include <QQmlListReference>
+#include <QScreen>
+#include <QStyleHints>
 #include <QVariantAnimation>
 #include <QtQml/qqml.h>
 
@@ -33,6 +38,14 @@ KeelPagedView::KeelPagedView(QQuickItem *parent)
     : KeelSilicaItemBase(parent)
 {
     setClip(true);
+    // Both thresholds read once, here: they follow no later style-hint or
+    // screen change. moveDragThreshold is Screen.width / 6, Silica's Screen
+    // width being the primary screen's shorter side (screen.cpp).
+    m_dragThreshold = QGuiApplication::styleHints()->startDragDistance();
+    if (const QScreen *screen = QGuiApplication::primaryScreen())
+        m_moveDragThreshold = qMin(screen->size().width(), screen->size().height()) / 6;
+    else
+        m_moveDragThreshold = 540 / 6;
     // The view's size, bound: a view may lay its contentItem out itself
     // (Silica's TabView binds contentItem.y and .height).
     m_content = new QQuickItem(this);
@@ -47,6 +60,13 @@ KeelPagedView::KeelPagedView(QQuickItem *parent)
     QQmlListReference(this, "data").append(m_handler);
     connect(m_handler, &QQuickPointerHandler::activeChanged, this, &KeelPagedView::dragActiveChanged);
     connect(m_handler, &QQuickDragHandler::translationChanged, this, &KeelPagedView::dragTranslationChanged);
+    // Each drag starts along the current page's direction, read at the press
+    // (the handler's first, passive grab), before the axis decides the drag.
+    connect(m_handler, &QQuickPointerHandler::grabChanged, this,
+            [this](QPointingDevice::GrabTransition transition, QEventPoint) {
+                if (transition == QPointingDevice::GrabPassive && !m_handler->active())
+                    readEffectiveDirection();
+            });
     updateHandler();
 
     m_animation = new QVariantAnimation(this);
@@ -95,13 +115,11 @@ KeelPagedViewAttached *KeelPagedView::qmlAttachedProperties(QObject *object)
 void KeelPagedView::classBegin()
 {
     KeelSilicaItemBase::classBegin();
-    readTheme();
 }
 
 void KeelPagedView::componentComplete()
 {
     KeelSilicaItemBase::componentComplete();
-    readTheme();
     if (m_ownModel)
         m_ownModel->componentComplete();
     updateCount();
@@ -111,24 +129,21 @@ void KeelPagedView::componentComplete()
     layout();
 }
 
-// Theme.startDragDistance and Theme.itemSizeSmall, until set.
-void KeelPagedView::readTheme()
+// The effective direction: the current page's attached PagedView.direction,
+// the view's own without a current page.
+void KeelPagedView::readEffectiveDirection()
 {
-    if (!m_dragThresholdSet) {
-        const int value = qRound(keel::themeValue(this, "startDragDistance", m_dragThreshold));
-        if (value != m_dragThreshold) {
-            m_dragThreshold = value;
-            updateHandler();
-            emit dragThresholdChanged();
-        }
+    Direction effective = m_direction;
+    if (m_currentItem) {
+        if (auto *attached = qobject_cast<KeelPagedViewAttached *>(
+                    qmlAttachedPropertiesObject<KeelPagedView>(m_currentItem, false)))
+            effective = attached->direction();
     }
-    if (!m_moveDragThresholdSet) {
-        const int value = qRound(keel::themeValue(this, "itemSizeSmall", m_moveDragThreshold));
-        if (value != m_moveDragThreshold) {
-            m_moveDragThreshold = value;
-            emit moveDragThresholdChanged();
-        }
-    }
+    if (effective == m_effective)
+        return;
+    m_effective = effective;
+    updateHandler();
+    layout(); // the axis or the sides of the pages around the current one
 }
 
 void KeelPagedView::contentResized()
@@ -260,8 +275,10 @@ void KeelPagedView::setDirection(Direction direction)
     if (direction == m_direction)
         return;
     m_direction = direction;
-    updateHandler();
     emit directionChanged();
+    // Non-explicit attached directions follow the view's (pagedview.h): the
+    // current page's, the effective one, may have changed with it.
+    readEffectiveDirection();
     layout();
 }
 
@@ -339,7 +356,6 @@ void KeelPagedView::setInteractive(bool interactive)
 
 void KeelPagedView::setDragThreshold(int threshold)
 {
-    m_dragThresholdSet = true;
     if (threshold == m_dragThreshold)
         return;
     m_dragThreshold = threshold;
@@ -349,7 +365,6 @@ void KeelPagedView::setDragThreshold(int threshold)
 
 void KeelPagedView::setMoveDragThreshold(int threshold)
 {
-    m_moveDragThresholdSet = true;
     if (threshold == m_moveDragThreshold)
         return;
     m_moveDragThreshold = threshold;
@@ -720,6 +735,7 @@ void KeelPagedView::setCurrentItem(QQuickItem *item)
     if (item == m_currentItem)
         return;
     m_currentItem = item;
+    readEffectiveDirection();
     emit currentItemChanged();
 }
 
@@ -744,10 +760,19 @@ void KeelPagedView::animateTo(int index, int dir)
     m_alternateIndex = from;
     setCurrent(index);
     // The new page continues from where it was; the old one leaves.
+    const qreal start = m_offset;
+    const int before = sign();
     m_offset += dir * sign() * extent();
     m_transitionFrom = from;
     m_transitionR = -dir;
     layout();
+    // The new current page brought another direction: the old page stays
+    // where it is, the new one comes from that direction's side.
+    if (sign() != before) {
+        m_offset = start + dir * sign() * extent();
+        position();
+        updateAttached();
+    }
     emit distanceChanged();
     startSpring();
 }
@@ -792,6 +817,7 @@ void KeelPagedView::dragActiveChanged()
 {
     if (m_handler->active()) {
         m_animation->stop();
+        readEffectiveDirection();
         m_dragBase = m_offset;
         updateMoving();
         return;

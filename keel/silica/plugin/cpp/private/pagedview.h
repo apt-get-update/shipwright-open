@@ -16,10 +16,13 @@
 // gives the current or the alternate page (the one a drag or a move slides in
 // or out), else null, and makes nothing; wrapMode wraps a drag past the
 // begin, the end, both or neither, and only with more than one page;
-// exposedItems lists the pages shown even in part. The defaults the spec
-// leaves open (constructor values, not extracted) are Keel's: dragThreshold
-// Theme.startDragDistance, moveDragThreshold Theme.itemSizeSmall,
-// moveDuration 300, cacheSize 5, wrapMode Wrap, AlignHCenter, AlignVCenter.
+// exposedItems lists the pages shown even in part. Defaults: LeftToRight,
+// AlignHCenter, AlignVCenter, Wrap, cacheSize 5, moveDuration 300,
+// dragThreshold Qt's start drag distance and moveDragThreshold Screen.width / 6,
+// both read once when the view is made. The view lays out and drags along the
+// current page's attached PagedView.direction (the view's direction until the
+// page writes its own), read when the current page changes, at each press and
+// when the view's direction changes.
 //
 // Pages come from a QQmlInstanceModel, as Qt Quick's own views take them: a
 // DelegateModel the view makes for `model` and `delegate`, or the model
@@ -170,9 +173,10 @@ private:
         int r; // the position, in pages from the current one
     };
 
-    bool horizontal() const { return m_direction == LeftToRight || m_direction == RightToLeft; }
+    // The effective direction: the current page's attached one.
+    bool horizontal() const { return m_effective == LeftToRight || m_effective == RightToLeft; }
     // +1 where greater indexes lie to the right or below.
-    int sign() const { return m_direction == LeftToRight || m_direction == TopToBottom ? 1 : -1; }
+    int sign() const { return m_effective == LeftToRight || m_effective == TopToBottom ? 1 : -1; }
     qreal extent() const;
     qreal axis(int r) const { return r * sign() * extent() + m_offset; }
     int prev(int index) const;
@@ -180,7 +184,7 @@ private:
     int revealing(qreal offset) const;
     QMap<int, int> wanted() const;
 
-    void readTheme();
+    void readEffectiveDirection();
     void contentResized();
     void attachModel(QQmlInstanceModel *model);
     void detachModel();
@@ -221,6 +225,7 @@ private:
     QQmlDelegateModel *m_ownModel = nullptr;
     bool m_objectModel = false;
     Direction m_direction = LeftToRight;
+    Direction m_effective = LeftToRight;
     HorizontalAlignment m_hAlign = AlignHCenter;
     VerticalAlignment m_vAlign = AlignVCenter;
     WrapMode m_wrapMode = Wrap;
@@ -235,8 +240,6 @@ private:
     bool m_interactive = true;
     int m_dragThreshold = 0;
     int m_moveDragThreshold = 0;
-    bool m_dragThresholdSet = false;
-    bool m_moveDragThresholdSet = false;
     bool m_dragging = false;
     bool m_moving = false;
     int m_moveDuration = 300;
@@ -275,8 +278,12 @@ class KeelPagedViewAttached : public QObject
 public:
     explicit KeelPagedViewAttached(QObject *attachee);
 
-    // The view's direction until written (the spec gives the property as
-    // read/write but not what a write does: the written value stays).
+    // The view's direction until written; a write (even of the same value)
+    // makes it explicit, and the view's direction no longer reaches it.
+    // The view lays out and drags along its current page's direction.
+    // Keel: a page made after the view's last direction write follows the
+    // view's direction too (Silica's would keep LeftToRight; not seen on
+    // the phone yet, 1-page-stack.adoc "Attached direction").
     KeelPagedView::Direction direction() const;
     void setDirection(KeelPagedView::Direction direction);
     KeelPagedView *view() const { return m_view; }

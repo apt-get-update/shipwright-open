@@ -218,6 +218,75 @@ Item {
             compare(page.PagedView.direction, PagedView.BottomToTop)
         }
 
+        // Writing the attached direction makes it explicit even when it
+        // writes the value it has: the view's direction no longer reaches it.
+        function test_attached_direction_write_of_the_same_value() {
+            var v = create()
+            var page = v.currentItem
+            var changes = 0
+            page.PagedView.directionChanged.connect(function() { ++changes })
+            page.PagedView.direction = PagedView.LeftToRight
+            compare(changes, 0, "same value: no change signal")
+            v.direction = PagedView.RightToLeft
+            compare(page.PagedView.direction, PagedView.LeftToRight)
+            compare(changes, 0)
+        }
+
+        // The view lays out and drags along the current page's attached
+        // direction (read at the press), not its own.
+        function test_current_page_direction_drives_the_drag() {
+            var v = create()
+            v.currentItem.PagedView.direction = PagedView.RightToLeft
+            // Right to left: a drag to the right pulls the next page in.
+            mouseDrag(v, 100, 300, 250, 0)
+            tryCompare(v, "moving", false)
+            compare(v.currentIndex, 1)
+            // Page 1 follows the view's (left to right): back to page 0.
+            compare(v.currentItem.PagedView.direction, PagedView.LeftToRight)
+            mouseDrag(v, 100, 300, 250, 0)
+            tryCompare(v, "moving", false)
+            compare(v.currentIndex, 0)
+        }
+
+        function test_current_page_direction_drives_the_axis() {
+            var v = create({ "verticalAlignment": PagedView.AlignTop })
+            v.currentItem.PagedView.direction = PagedView.TopToBottom
+            // A horizontal drag does nothing now; a vertical one moves.
+            mouseDrag(v, 300, 300, -250, 0)
+            tryCompare(v, "moving", false)
+            compare(v.currentIndex, 0)
+            mousePress(v, 200, 500)
+            mouseMove(v, 200, 450, -1, Qt.LeftButton)
+            mouseMove(v, 200, 400, -1, Qt.LeftButton)
+            mouseMove(v, 200, 300, -1, Qt.LeftButton)
+            verify(v.dragging)
+            var next = v.itemAt(1)
+            verify(next !== null, "page 1 is pulled in")
+            compare(next.x, 0)
+            verify(next.y > v.currentItem.y, "below: " + next.y)
+            mouseRelease(v, 200, 300)
+            tryCompare(v, "moving", false)
+            compare(v.currentIndex, 1)
+            compare(v.currentItem.y, 0)
+        }
+
+        // Native defaults (1-page-stack.adoc "Defaults"): the thresholds are
+        // Qt's start drag distance and Screen.width / 6 (an int).
+        function test_native_defaults() {
+            var v = create()
+            compare(v.direction, PagedView.LeftToRight)
+            compare(v.horizontalAlignment, PagedView.AlignHCenter)
+            compare(v.verticalAlignment, PagedView.AlignVCenter)
+            compare(v.wrapMode, PagedView.Wrap)
+            compare(v.cacheSize, 5)
+            compare(v.moveDuration, 300)
+            compare(v.horizontalSpacing, 0)
+            compare(v.verticalSpacing, 0)
+            verify(v.interactive)
+            compare(v.dragThreshold, Qt.styleHints.startDragDistance)
+            compare(v.moveDragThreshold, Math.floor(Screen.width / 6))
+        }
+
         // Silica's itemAt() and exposedItems, which its TabButton reads.
         function test_item_at_and_exposed_items() {
             var v = create()
