@@ -27,6 +27,36 @@ KeelOverlayGradient::KeelOverlayGradient(QQuickItem *parent)
     , m_palette(new KeelPalette(this))
 {
     setFlag(ItemHasContents);
+    watchOpacity();
+}
+
+void KeelOverlayGradient::watchOpacity()
+{
+    // The software image carries the item's inherited opacity (render()):
+    // follow the opacity of the item and of every visual ancestor, and the
+    // chain itself when a parent changes.
+    for (const QMetaObject::Connection &c : std::as_const(m_opacityConnections))
+        disconnect(c);
+    m_opacityConnections.clear();
+    for (QQuickItem *item = this; item; item = item->parentItem()) {
+        m_opacityConnections.append(connect(item, &QQuickItem::opacityChanged, this, [this] {
+            if (m_softwareImage)
+                update();
+        }));
+        m_opacityConnections.append(connect(item, &QQuickItem::parentChanged, this, [this] {
+            watchOpacity();
+            if (m_softwareImage)
+                update();
+        }));
+    }
+}
+
+qreal KeelOverlayGradient::inheritedOpacity() const
+{
+    qreal opacity = 1;
+    for (const QQuickItem *item = this; item; item = item->parentItem())
+        opacity *= item->opacity();
+    return opacity;
 }
 
 void KeelOverlayGradient::setNoise(const QUrl &url)
@@ -110,10 +140,12 @@ void putColor(float *out, const QColor &c)
 
 // Maps the clip position to the noise's texture coordinates: window pixels
 // from the centre of the render target, y down, over the texture's size.
-QMatrix4x4 noiseMatrixFor(const QSize &noiseSize, const QSize &surface)
+// The texel's v grows downwards on screen on every backend: clip y points up
+// on OpenGL (scale -1), down on Vulkan, Metal and Direct3D (scale +1).
+QMatrix4x4 noiseMatrixFor(const QSize &noiseSize, const QSize &surface, bool yUpInClip)
 {
     QMatrix4x4 m;
-    m.scale(1.0f / noiseSize.width(), -1.0f / noiseSize.height());
+    m.scale(1.0f / noiseSize.width(), (yUpInClip ? -1.0f : 1.0f) / noiseSize.height());
     m.scale(surface.width() / 2.0f, surface.height() / 2.0f);
     return m;
 }
@@ -133,6 +165,8 @@ public:
         const auto *o = static_cast<const GradientMaterial *>(other);
         if (noise != o->noise)
             return noise < o->noise ? -1 : 1;
+        if (yUpInClip != o->yUpInClip)
+            return yUpInClip ? -1 : 1;
         const auto *a = reinterpret_cast<const float *>(&uniforms);
         const auto *b = reinterpret_cast<const float *>(&o->uniforms);
         for (std::size_t i = 0; i < sizeof(uniforms) / sizeof(float); ++i) {
@@ -147,6 +181,8 @@ public:
     GradientUniforms uniforms {};
     QSGTexture *noise = nullptr;
     QSize noiseSize { 1, 1 };
+    // Whether the backend's clip space has y pointing up (OpenGL).
+    bool yUpInClip = true;
 };
 
 class GradientShader : public QSGMaterialShader
@@ -163,7 +199,7 @@ public:
         GradientUniforms u = m->uniforms;
         const QMatrix4x4 matrix = state.combinedMatrix();
         std::memcpy(u.matrix, matrix.constData(), sizeof(u.matrix));
-        const QMatrix4x4 nm = noiseMatrixFor(m->noiseSize, state.viewportRect().size());
+        const QMatrix4x4 nm = noiseMatrixFor(m->noiseSize, state.viewportRect().size(), m->yUpInClip);
         std::memcpy(u.noiseMatrix, nm.constData(), sizeof(u.noiseMatrix));
         u.opacity = state.opacity();
         QByteArray *buf = state.uniformData();
@@ -210,6 +246,23 @@ bool shadersAvailable()
     return available;
 }
 
+// QRhi::isYUpInNDC() by graphics API: true on OpenGL (and the null
+// backend), false on Vulkan, Metal and Direct3D.
+bool clipYUp(QSGRendererInterface::GraphicsApi api)
+{
+    switch (api) {
+    case QSGRendererInterface::Vulkan:
+    case QSGRendererInterface::Metal:
+    case QSGRendererInterface::Direct3D11:
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+    case QSGRendererInterface::Direct3D12:
+#endif
+        return false;
+    default:
+        return true;
+    }
+}
+
 } // namespace
 
 QImage KeelOverlayGradient::render() const
@@ -226,6 +279,15 @@ QImage KeelOverlayGradient::render() const
     putColor(tr, c.topRight);
     putColor(bl, c.bottomLeft);
     putColor(br, c.bottomRight);
+    // The spec's opacity o: a = max(0, o·A − n·w), output (rgb·o·a, a). The
+    // software renderer multiplies the image by o once more, so the image
+    // holds (rgb·a, a / o): on screen (rgb·o·a, a), as the shader draws it.
+    const qreal opacity = inheritedOpacity();
+    if (opacity <= 0) {
+        QImage empty(w, h, QImage::Format_ARGB32_Premultiplied);
+        empty.fill(Qt::transparent);
+        return empty;
+    }
     const bool hasNoise = !m_noiseImage.isNull();
     const int texW = hasNoise ? m_noiseImage.width() : 1;
     const int texH = hasNoise ? m_noiseImage.height() : 1;
@@ -250,12 +312,12 @@ QImage KeelOverlayGradient::render() const
                 const int ty = ((qFloor(frag.y() - surface.height() / 2) % texH) + texH) % texH;
                 noise = qRed(m_noiseImage.pixel(tx, ty)) / 255.0;
             }
-            // The item's opacity is applied by the software renderer.
-            const qreal alpha = qBound<qreal>(0, colour[3] - noise * m_noiseWeight, 1);
-            line[x] = qRgba(qRound(qBound<qreal>(0, colour[0], 1) * alpha * 255),
-                            qRound(qBound<qreal>(0, colour[1], 1) * alpha * 255),
-                            qRound(qBound<qreal>(0, colour[2], 1) * alpha * 255),
-                            qRound(alpha * 255));
+            const qreal alpha = qBound<qreal>(0, opacity * colour[3] - noise * m_noiseWeight, 1);
+            const qreal stored = qMin<qreal>(1, alpha / opacity);
+            line[x] = qRgba(qRound(qMin(qBound<qreal>(0, colour[0], 1) * alpha, stored) * 255),
+                            qRound(qMin(qBound<qreal>(0, colour[1], 1) * alpha, stored) * 255),
+                            qRound(qMin(qBound<qreal>(0, colour[2], 1) * alpha, stored) * 255),
+                            qRound(stored * 255));
         }
     }
     return image;
@@ -277,6 +339,7 @@ QSGNode *KeelOverlayGradient::updatePaintNode(QSGNode *old, UpdatePaintNodeData 
     }
     const bool software = !shadersAvailable()
             || window()->rendererInterface()->graphicsApi() == QSGRendererInterface::Software;
+    m_softwareImage = software;
     if (software) {
         auto *node = static_cast<QSGImageNode *>(old);
         if (!node) {
@@ -318,6 +381,7 @@ QSGNode *KeelOverlayGradient::updatePaintNode(QSGNode *old, UpdatePaintNodeData 
     putColor(u.bottomLeft, c.bottomLeft);
     putColor(u.bottomRight, c.bottomRight);
     u.noiseWeight = float(m_noiseWeight);
+    node->m_material.yUpInClip = clipYUp(window()->rendererInterface()->graphicsApi());
     node->markDirty(QSGNode::DirtyMaterial);
     return node;
 }

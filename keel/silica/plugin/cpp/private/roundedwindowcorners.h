@@ -30,8 +30,9 @@
 // window's device pixel ratio). A radius of 0 or less draws nothing either.
 // The software scene graph gets the same coverage painted with
 // QPainter::CompositionMode_DestinationOut (a render node).
-// Defaults radius 0, corners None (the native constructor is not in the
-// spec: Keel's choice, drawing nothing until both are set).
+// Defaults radius 0, corners All, as Silica's constructor (the radius 0
+// draws nothing until it is set). The setters ignore an equal value, else
+// store, update() and then emit the change signal.
 #ifndef KEEL_ROUNDEDWINDOWCORNERS_H
 #define KEEL_ROUNDEDWINDOWCORNERS_H
 
@@ -91,7 +92,7 @@ private:
     qreal devicePixelRatio() const;
 
     qreal m_radius = 0;
-    Corners m_corners = None;
+    Corners m_corners = All;
     bool m_resetNode = false;
 };
 

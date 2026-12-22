@@ -105,8 +105,9 @@ Item {
             compare(Private.RoundedWindowCorners.BottomRight, 4)
             compare(Private.RoundedWindowCorners.BottomLeft, 8)
             compare(Private.RoundedWindowCorners.All, 15)
+            // Defaults radius 0, corners All (spec 7, ANSWERED Q3).
             compare(plain.radius, 0)
-            compare(Number(plain.corners), 0)
+            compare(Number(plain.corners), 15)
             var radiusSpy = Qt.createQmlObject("import QtTest; SignalSpy { signalName: 'radiusChanged' }", plain)
             var cornersSpy = Qt.createQmlObject("import QtTest; SignalSpy { signalName: 'cornersChanged' }", plain)
             radiusSpy.target = plain
@@ -119,7 +120,22 @@ Item {
             compare(cornersSpy.count, 1)
             compare(Number(plain.corners), 9)
             plain.radius = 0
-            plain.corners = Private.RoundedWindowCorners.None
+            plain.corners = Private.RoundedWindowCorners.All
+        }
+
+        function test_default_corners_cut_once_radius_set() {
+            // With only a radius set, the default All cuts all four corners.
+            var item = createTemporaryQmlObject(
+                        "import QtQuick 2.6; import Sailfish.Silica.private 1.0; "
+                        + "Rectangle { y: 150; x: 100; width: 80; height: 80; color: 'red'; "
+                        + "RoundedWindowCorners { anchors.fill: parent; radius: 10 } }", root)
+            waitForRendering(item)
+            var image = grabImage(item)
+            compare(keptAt(image, 0, 0), 0)
+            compare(keptAt(image, 79, 0), 0)
+            compare(keptAt(image, 79, 79), 0)
+            compare(keptAt(image, 0, 79), 0)
+            compare(keptAt(image, 40, 40), 1)
         }
 
         function test_all_corners_cut() {

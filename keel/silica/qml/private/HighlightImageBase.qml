@@ -24,6 +24,11 @@ Image {
     property var color
     property var highlightColor
     property real monochromeWeight: 1.0
+    // Silica's 9th property (API reference, Silica::HighlightImageBase). Its
+    // default and the native colorWeight/monochromeWeight tint blend are not
+    // in the spec yet (3-look.adoc, open questions): Keel's default 1.0
+    // keeps the full tint, and the weight does not change Keel's tint yet.
+    property real colorWeight: 1.0
 
     readonly property string _keelBase: source.toString()
     readonly property bool _keelThemed: _keelBase.indexOf("image://theme/") === 0 && _keelBase.indexOf("?") < 0

@@ -28,8 +28,8 @@ void KeelRoundedWindowCorners::setRadius(qreal radius)
     if (m_radius == radius)
         return;
     m_radius = radius;
+    update();  // before the signal, as Silica
     emit radiusChanged();
-    update();
 }
 
 void KeelRoundedWindowCorners::setCorners(Corners corners)
@@ -37,8 +37,8 @@ void KeelRoundedWindowCorners::setCorners(Corners corners)
     if (m_corners == corners)
         return;
     m_corners = corners;
+    update();  // before the signal, as Silica
     emit cornersChanged();
-    update();
 }
 
 qreal KeelRoundedWindowCorners::coverage(qreal radius, qreal squaredOffset)
@@ -225,10 +225,13 @@ public:
         if (!painter || image.isNull())
             return;
         painter->save();
-        painter->setTransform(matrix()->toTransform());
+        // The clip region is in the painter's entry coordinates: set it
+        // before the item's transform, or an item away from the window's
+        // origin clips its own corners away.
         const QRegion *clip = state->clipRegion();
         if (clip && !clip->isEmpty())
             painter->setClipRegion(*clip, Qt::ReplaceClip);
+        painter->setTransform(matrix()->toTransform());
         painter->setCompositionMode(QPainter::CompositionMode_DestinationOut);
         const QSizeF side = image.deviceIndependentSize();
         const QTransform base = painter->transform();

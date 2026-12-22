@@ -51,6 +51,27 @@ Item {
         }
     }
 
+    // Opacity < 1: the spec's a = max(0, o·A − n·w), output (rgb·o·a, a).
+    Rectangle {
+        id: fadeHolder
+        y: 180
+        width: 100
+        height: 40
+        color: "black"
+        Item {
+            id: fadeParent
+            anchors.fill: parent
+            Private.OverlayGradientBase {
+                id: fade
+                width: 60
+                height: 40
+                startColor: "white"
+                endColor: "white"
+                noiseWeight: 0
+            }
+        }
+    }
+
     TestCase {
         name: "OverlayGradient"
         when: windowShown
@@ -84,6 +105,40 @@ Item {
             compare(Private.OverlayGradientBase.TopToBottom, 2)
             compare(Private.OverlayGradientBase.BottomToTop, 3)
             verify(g.palette.overlayBackgroundColor !== undefined)
+            // Both colours start as opaque black, not invalid (spec 5, ANSWERED Q2).
+            verify(Qt.colorEqual(g.startColor, Qt.rgba(0, 0, 0, 1)), "startColor " + g.startColor)
+            verify(Qt.colorEqual(g.endColor, Qt.rgba(0, 0, 0, 1)), "endColor " + g.endColor)
+        }
+
+        // The item's (inherited) opacity counts twice in the colour: white at
+        // o = 0.5 is a = 0.5, rgb 1 x 0.5 x 0.5 = 0.25 over black (64), not
+        // the plainly premultiplied 0.5 (128). Spec 5, ANSWERED Q1.
+        function test_opacityTwiceInColour() {
+            fade.opacity = 1
+            fadeParent.opacity = 1
+            near(level(grabImage(fadeHolder), 30, 20), 255, 1, "opacity 1")
+            fade.opacity = 0.5
+            near(level(grabImage(fadeHolder), 30, 20), 64, 2, "own opacity 0.5")
+            fade.opacity = 1
+            fadeParent.opacity = 0.5
+            near(level(grabImage(fadeHolder), 30, 20), 64, 2, "inherited opacity 0.5")
+            fade.opacity = 0.5
+            // o = 0.25: a = 0.25, rgb 0.25 x 0.25 = 0.0625 (16).
+            near(level(grabImage(fadeHolder), 30, 20), 16, 2, "opacity 0.25")
+            fade.opacity = 1
+            fadeParent.opacity = 1
+            near(level(grabImage(fadeHolder), 30, 20), 255, 1, "back to opacity 1")
+        }
+
+        function test_opacityWithNoise() {
+            // a = max(0, o·A − n·w) = 0.5 - 0.2 = 0.3; rgb 1 x 0.5 x 0.3 = 0.15 (38).
+            fade.noise = root.fullNoise
+            fade.noiseWeight = 0.2
+            fade.opacity = 0.5
+            near(level(grabImage(fadeHolder), 30, 20), 38, 2, "opacity and noise")
+            fade.opacity = 1
+            fade.noiseWeight = 0
+            fade.noise = ""
         }
 
         function test_overlayGradientNoise() {
