@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: MIT
 //
 // AnimatedLoader's attached object (AnimatedLoader.status, .errorString,
-// .asynchronous on the loaded item): the loaded item reads the loader's
-// state without a reference to it; an item that reports Loading on it holds
-// the loader's readiness back until it reports Ready. errorString lives on
-// the attached object, not on the loader. load() takes JS values.
+// .asynchronous on an item) is the item's report to the loader, not a
+// mirror of it: status (default Ready) and errorString are written by the
+// item only; the loader writes only `asynchronous`, once, when it makes the
+// item. At Ready time Loading makes the loader wait (until Ready: the Ready
+// order; until Error: the load fails), Error or Null fails the load at
+// once. A waiting item is not drawn. errorString is not on the loader.
 import QtQuick
 import QtTest
 import Sailfish.Silica.private 1.0
@@ -14,6 +16,7 @@ Item {
     id: root
     width: 400
     height: 600
+    property int waitingDestroyed: 0
 
     Component {
         id: plain
@@ -28,11 +31,33 @@ Item {
     // Reports Loading while it makes itself ready.
     Component {
         id: deferring
-        Item {
-            width: 20; height: 20
+        Rectangle {
+            width: 100; height: 100
+            color: "red"
             Component.onCompleted: AnimatedLoader.status = AnimatedLoader.Loading
+            Component.onDestruction: root.waitingDestroyed++
             function ready() { AnimatedLoader.status = AnimatedLoader.Ready }
             function stillLoading() { AnimatedLoader.status = AnimatedLoader.Loading }
+            function setNull() { AnimatedLoader.status = AnimatedLoader.Null }
+            function fail(message) {
+                AnimatedLoader.errorString = message
+                AnimatedLoader.status = AnimatedLoader.Error
+            }
+        }
+    }
+
+    Component {
+        id: nullAtReady
+        Item { Component.onCompleted: AnimatedLoader.status = AnimatedLoader.Null }
+    }
+
+    Component {
+        id: errorAtReady
+        Item {
+            Component.onCompleted: {
+                AnimatedLoader.errorString = "boom"
+                AnimatedLoader.status = AnimatedLoader.Error
+            }
         }
     }
 
@@ -48,6 +73,7 @@ Item {
         AnimatedLoader {
             property var events: []
             property Item initialized
+            property var itemStatusAtError
             width: 100
             height: 100
             onInitializeItem: function(item) { initialized = item }
@@ -55,6 +81,10 @@ Item {
             onStatusChanged: events.push("statusChanged:" + status)
             onLoaded: events.push("loaded")
             onAnimate: events.push("animate")
+            onError: function(errorString) {
+                events.push("error:" + errorString)
+                itemStatusAtError = item ? item.AnimatedLoader.status : undefined
+            }
         }
     }
 
@@ -62,6 +92,13 @@ Item {
         id: outside
         readonly property var loaderStatus: AnimatedLoader.status
         readonly property var loaderAsynchronous: AnimatedLoader.asynchronous
+        readonly property var loaderError: AnimatedLoader.errorString
+    }
+
+    Canvas {
+        id: probe
+        width: 100; height: 100
+        visible: false
     }
 
     SignalSpy { id: spy }
@@ -76,8 +113,27 @@ Item {
             return l
         }
 
-        // The type: status, errorString, asynchronous on the loaded item.
-        function test_attached_api() {
+        // A loader with a plain first item, then a waiting one.
+        function waiting() {
+            var l = create()
+            l.load(plain)
+            verify(l.item)
+            l.events = []
+            l.load(deferring)
+            var deferred = l.initialized
+            verify(deferred && deferred !== l.item)
+            compare(l.status, AnimatedLoader.Loading)
+            return { "loader": l, "first": l.item, "deferred": deferred }
+        }
+
+        // Defaults: Ready, no error string, not asynchronous.
+        function test_defaults() {
+            verify(outside.loaderStatus === AnimatedLoader.Ready)
+            verify(outside.loaderAsynchronous === false)
+            verify(outside.loaderError === "")
+        }
+
+        function test_loaded_item_attached() {
             var l = create()
             l.load(plain)
             verify(l.item)
@@ -86,33 +142,43 @@ Item {
             compare(l.item.loaderError, "")
         }
 
-        // asynchronous follows the loader's.
-        function test_asynchronous_mirrored() {
+        // The loader never writes its status or error string into the
+        // attached object: not on a new load, not on an error.
+        function test_loader_never_writes_status() {
+            var l = create()
+            l.load(plain)
+            l.load(nullAtReady)
+            compare(l.status, AnimatedLoader.Error)
+            compare(l.itemStatusAtError, AnimatedLoader.Ready, "the current item's report, untouched")
+            l.load(plain)
+            var second = l.item
+            l.load(deferring)
+            compare(l.status, AnimatedLoader.Loading)
+            compare(second.loaderStatus, AnimatedLoader.Ready)
+            compare(second.loaderError, "")
+        }
+
+        // asynchronous is copied once, when the item is made.
+        function test_asynchronous_copied_once() {
             var l = create()
             l.load(plain)
             var item = l.item
             compare(item.loaderAsynchronous, false)
             l.asynchronous = true
-            compare(item.loaderAsynchronous, true)
-            l.asynchronous = false
             compare(item.loaderAsynchronous, false)
         }
 
-        function test_asynchronous_load_mirrored() {
+        function test_asynchronous_load_copied() {
             var l = create({ "asynchronous": true })
             l.load(plain)
             tryVerify(function() { return l.item !== null })
             compare(l.item.loaderAsynchronous, true)
-            compare(l.item.loaderStatus, AnimatedLoader.Ready)
+            l.asynchronous = false
+            compare(l.item.loaderAsynchronous, true)
         }
 
-        // An item outside any loader: Null, not asynchronous.
-        function test_outside_loader_defaults() {
-            verify(outside.loaderStatus === AnimatedLoader.Null)
-            verify(outside.loaderAsynchronous === false)
-        }
-
-        // status and errorString are writable and notify.
+        // status and errorString are writable and notify; a current item's
+        // write does not reach the loader.
         function test_writable_and_notify() {
             var l = create()
             l.load(withCallback)
@@ -128,35 +194,111 @@ Item {
             att.status = AnimatedLoader.Error
             compare(att.status, AnimatedLoader.Error)
             compare(spy.count, 1)
+            compare(l.status, AnimatedLoader.Ready)
+            compare(l.item.AnimatedLoader, att)
         }
 
-        // An item that reports Loading holds the loader's readiness back
-        // until it reports Ready; then the usual Ready order runs.
-        function test_item_defers_readiness() {
-            var l = create()
-            l.load(plain)
-            var first = l.item
-            l.events = []
-            l.load(deferring)
-            var deferred = l.initialized
-            verify(deferred)
-            verify(deferred !== first)
-            compare(l.status, AnimatedLoader.Loading)
-            compare(l.item, first, "not swapped in while it reports Loading")
+        // Loading at Ready time: the loader waits, nothing emitted, the
+        // current item kept; Ready later: the Ready order, then the
+        // attached statusChanged.
+        function test_wait_then_ready() {
+            var w = waiting()
+            var l = w.loader
+            compare(l.item, w.first)
             compare(l.events.indexOf("loaded"), -1)
             wait(50)
             compare(l.status, AnimatedLoader.Loading)
-            compare(l.item, first)
+            compare(l.item, w.first)
             l.events = []
-            deferred.ready()
-            compare(l.item, deferred)
+            w.deferred.AnimatedLoader.statusChanged.connect(function() { l.events.push("attached") })
+            w.deferred.ready()
+            compare(l.item, w.deferred)
             compare(l.status, AnimatedLoader.Ready)
-            compare(l.events, ["itemChanged", "animate", "statusChanged:1", "loaded"])
+            compare(l.events, ["itemChanged", "animate", "statusChanged:1", "loaded", "attached"])
         }
 
-        // A deferring item replaced by another load before it is ready
-        // never comes in.
-        function test_deferred_item_superseded() {
+        // Error while waiting: the load fails with the item's errorString,
+        // the waiting item goes, the current item is swapped out.
+        function test_wait_then_error() {
+            var w = waiting()
+            var l = w.loader
+            l.events = []
+            var destroyedBefore = root.waitingDestroyed
+            w.deferred.AnimatedLoader.statusChanged.connect(function() { l.events.push("attached") })
+            w.deferred.fail("boom")
+            compare(l.status, AnimatedLoader.Error)
+            compare(l.item, null)
+            compare(l.events, ["error:boom", "itemChanged", "animate", "statusChanged:3", "attached"])
+            tryVerify(function() { return root.waitingDestroyed === destroyedBefore + 1 }, 1000,
+                      "the waiting item is deleted")
+        }
+
+        // Null or Loading written while waiting: the loader keeps waiting.
+        function test_null_or_loading_later_keeps_waiting() {
+            var w = waiting()
+            var l = w.loader
+            l.events = []
+            w.deferred.setNull()
+            w.deferred.stillLoading()
+            compare(l.status, AnimatedLoader.Loading)
+            compare(l.item, w.first)
+            compare(l.events, [])
+            w.deferred.ready()
+            compare(l.item, w.deferred)
+            compare(l.status, AnimatedLoader.Ready)
+        }
+
+        // Null or Error at Ready time: the load fails at once.
+        function test_null_at_ready_fails() {
+            var l = create()
+            l.load(plain)
+            l.events = []
+            l.load(nullAtReady)
+            compare(l.status, AnimatedLoader.Error)
+            compare(l.item, null)
+            compare(l.events, ["statusChanged:2", "error:", "itemChanged", "animate", "statusChanged:3"])
+        }
+
+        function test_error_at_ready_fails() {
+            var l = create()
+            l.load(errorAtReady)
+            compare(l.status, AnimatedLoader.Error)
+            compare(l.item, null)
+            verify(l.events.indexOf("error:boom") >= 0)
+        }
+
+        // A waiting item is not drawn: no red in the loader's grab.
+        function test_waiting_item_not_drawn() {
+            var l = create()
+            l.load(deferring)
+            compare(l.status, AnimatedLoader.Loading)
+            var url = ""
+            verify(l.grabToImage(function(result) { url = result.url }))
+            tryVerify(function() { return url !== "" })
+            probe.loadImage(url)
+            tryVerify(function() { return probe.isImageLoaded(url) })
+            var ctx = probe.getContext("2d")
+            ctx.clearRect(0, 0, 100, 100)
+            ctx.drawImage(url, 0, 0)
+            var px = ctx.getImageData(50, 50, 1, 1).data
+            verify(!(px[0] > 200 && px[1] < 60 && px[3] > 200),
+                   "no red: " + px[0] + "," + px[1] + "," + px[2] + "," + px[3])
+            // The probe sees red when the item is drawn.
+            l.initialized.ready()
+            url = ""
+            verify(l.grabToImage(function(result) { url = result.url }))
+            tryVerify(function() { return url !== "" })
+            probe.loadImage(url)
+            tryVerify(function() { return probe.isImageLoaded(url) })
+            ctx.clearRect(0, 0, 100, 100)
+            ctx.drawImage(url, 0, 0)
+            px = ctx.getImageData(50, 50, 1, 1).data
+            verify(px[0] > 200 && px[1] < 60, "red once ready: " + px[0] + "," + px[1] + "," + px[2])
+        }
+
+        // A waiting item replaced by another load before it is ready never
+        // comes in.
+        function test_waiting_item_superseded() {
             var l = create()
             l.load(deferring)
             var deferred = l.initialized
@@ -172,8 +314,8 @@ Item {
             compare(l.events, [], "a superseded item's Ready is ignored")
         }
 
-        // Unloading while an item defers drops it.
-        function test_deferred_item_unloaded() {
+        // Unloading while an item waits drops it.
+        function test_waiting_item_unloaded() {
             var l = create()
             l.load(deferring)
             compare(l.status, AnimatedLoader.Loading)
@@ -188,7 +330,7 @@ Item {
             compare(l.errorString, undefined)
         }
 
-        // Initial properties keep a function (a guard: load() takes JS values).
+        // Initial properties keep a function (a guard).
         function test_load_properties_js_value() {
             var l = create()
             var called = false
