@@ -284,6 +284,7 @@ qt_add_qml_module(silicaprivateplugin
         plugin/cpp/private/dragfilter.cpp plugin/cpp/private/dragfilter.h
         plugin/cpp/private/inversemousearea.cpp plugin/cpp/private/inversemousearea.h
         plugin/cpp/private/glassitem.cpp plugin/cpp/private/glassitem.h
+        plugin/cpp/private/background.cpp plugin/cpp/private/background.h
         plugin/cpp/private/overlaygradient.cpp plugin/cpp/private/overlaygradient.h
         plugin/cpp/private/roundedwindowcorners.cpp plugin/cpp/private/roundedwindowcorners.h
         plugin/cpp/private/pulleymenulogic.cpp plugin/cpp/private/pulleymenulogic.h
@@ -378,16 +379,24 @@ target_include_directories(silicascreenplugin PRIVATE plugin/cpp)
 target_link_libraries(silicascreenplugin PRIVATE Qt6::Core Qt6::Gui Qt6::Qml)
 
 # ---------------------------------------------------------------------------
-# Sailfish.Silica.Background 1.0: Keel's stand-ins for the two names of
-# Silica's (proprietary) Background module that its BSD QML uses, and the
-# module's Fill enum (design/silica-spec/6-background-gpu.adoc).
+# Sailfish.Silica.Background 1.0: Keel's stand-ins for the names of Silica's
+# (proprietary) Background module that its BSD QML uses (ColorBackground,
+# Corners; Background, which names Sailfish.Silica.private's BackgroundBase,
+# plugin/cpp/private/background.h), the module's Fill enum
+# (design/silica-spec/6-background-gpu.adoc), and Silica's BSD QML of the
+# module (background/Keyboard*.qml, CommonKeyboardMaterials.qml, with Keel's
+# noise.png: background/make-noise.py).
 # ---------------------------------------------------------------------------
-set(_silica_background_qml background/ColorBackground.qml background/Corners.qml background/Fill.qml)
+set(_silica_background_qml background/ColorBackground.qml background/Corners.qml background/Fill.qml
+    background/Background.qml background/KeyboardBackground.qml background/KeyboardMaterials.qml
+    background/PlatformKeyboardMaterials.qml background/CommonKeyboardMaterials.qml)
 keel_qml_overrides(_silica_background_qml)
+set_source_files_properties(background/KeyboardMaterials.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 foreach(_f IN LISTS _silica_background_qml)
     get_filename_component(_name "${_f}" NAME)
     set_source_files_properties(${_f} PROPERTIES QT_RESOURCE_ALIAS "${_name}")
 endforeach()
+set_source_files_properties(background/noise.png PROPERTIES QT_RESOURCE_ALIAS noise.png)
 keel_qml_discard_sources(${_silica_background_qml})
 qt_add_qml_module(silicabackgroundplugin
     URI Sailfish.Silica.Background
@@ -395,9 +404,11 @@ qt_add_qml_module(silicabackgroundplugin
     PLUGIN_TARGET silicabackgroundplugin
     OUTPUT_DIRECTORY "${KEEL_QML_OUTPUT_DIR}/Sailfish/Silica/Background"
     RESOURCE_PREFIX /qt/qml
-    DEPENDENCIES QtQuick
+    DEPENDENCIES QtQuick Sailfish.Silica.private
     QML_FILES ${_silica_background_qml}
+    RESOURCES background/noise.png
 )
+add_dependencies(silicabackgroundplugin silicaprivateplugin)
 
 # ---------------------------------------------------------------------------
 # Sailfish.Share 1.0: ShareAction opens the system share dialog
