@@ -37,7 +37,9 @@
 //    position moves (a header that grows once loaded).
 // BounceEffect, clean-room: for a view that stops at its bounds, `difference`
 // is how far the pointer has been dragged on past the bound the view rests
-// at, less the start drag distance; `active` while it is positive.
+// at, less the start drag distance; `active` while it is positive. As in
+// Silica, only a view that flicks vertically and whose content is taller than
+// the view bounces (content that fits: only under a pulley menu).
 #ifndef KEEL_PULLEYMENULOGIC_H
 #define KEEL_PULLEYMENULOGIC_H
 
@@ -140,6 +142,7 @@ protected:
 private:
     void watchWindow();
     void setDifference(qreal difference);
+    bool bouncesVertically() const;
     void track(const QPointF &scenePos);
 
     QPointer<QQuickItem> m_flickable;

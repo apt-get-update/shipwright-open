@@ -300,6 +300,21 @@ void KeelBounceEffect::setDifference(qreal difference)
         emit activeChanged();
 }
 
+// As in Silica, the vertical axis bounces only when the view flicks along
+// it and its content is larger than the view; content that fits bounces
+// only under a pulley menu.
+bool KeelBounceEffect::bouncesVertically() const
+{
+    const int direction = m_flickable->property("flickableDirection").toInt();
+    const bool automatic = direction == 0 || (direction & 0xc); // Auto, AutoIfNeeded
+    if (!automatic && !(direction & Qt::Vertical))
+        return false;
+    if (m_flickable->property("contentHeight").toReal() > m_flickable->height())
+        return true;
+    return m_flickable->property("pullDownMenu").value<QObject *>()
+           || m_flickable->property("pushUpMenu").value<QObject *>();
+}
+
 // The flickable stops at its bounds; the effect measures how far the
 // pointer keeps going past the point where the bound was reached.
 void KeelBounceEffect::track(const QPointF &scenePos)
@@ -307,7 +322,7 @@ void KeelBounceEffect::track(const QPointF &scenePos)
     // Only views that stop at their bounds bounce; with DragOverBounds (a
     // pulley menu can open) the content itself follows the pointer.
     if (!m_flickable || !m_flickable->property("interactive").toBool()
-        || m_flickable->property("boundsBehavior").toInt() != 0)
+        || m_flickable->property("boundsBehavior").toInt() != 0 || !bouncesVertically())
         return;
     const QPointF local = m_flickable->mapFromScene(scenePos);
     const qreal y = m_flickable->property("contentY").toReal();
