@@ -13,56 +13,99 @@
 #include <QQmlEngine>
 #include <QQuickWindow>
 #include <QStyleHints>
+#include <QUrl>
 #include <QtMath>
 
-KeelPageStackGestureArea::KeelPageStackGestureArea(QQuickItem *parent)
-    : QQuickItem(parent)
+// A control: accepts every mouse button (the base), the gesture takes
+// touch too.
+KeelPageStackBase::KeelPageStackBase(QQuickItem *parent)
+    : KeelSilicaControl(parent)
 {
     setFiltersChildMouseEvents(true);
-    setAcceptedMouseButtons(Qt::LeftButton);
     setAcceptTouchEvents(true);
 }
 
-void KeelPageStackGestureArea::setBackNavigation(bool b)
+void KeelPageStackBase::setDepth(int depth)
+{
+    if (depth == m_depth)
+        return;
+    m_depth = depth;
+    emit depthChanged();
+}
+
+void KeelPageStackBase::setBackNavigation(bool b)
 {
     if (b == m_back)
         return;
     m_back = b;
     emit backNavigationChanged();
-    emit differencesChanged(); // the distances depend on it
+    updateDifferences(); // the distances depend on it
 }
 
-void KeelPageStackGestureArea::setForwardNavigation(bool f)
+void KeelPageStackBase::setForwardNavigation(bool f)
 {
     if (f == m_forward)
         return;
     m_forward = f;
     emit forwardNavigationChanged();
-    emit differencesChanged();
+    updateDifferences();
 }
 
-void KeelPageStackGestureArea::setNavigationStyle(int style)
+void KeelPageStackBase::setNavigationStyle(int style)
 {
     if (style == m_style)
         return;
+    const bool wasHorizontal = horizontalNavigationStyle();
     m_style = style;
     emit navigationStyleChanged();
+    if (horizontalNavigationStyle() != wasHorizontal)
+        emit horizontalNavigationStyleChanged();
 }
 
-QUrl KeelPageStackGestureArea::resolveImportPage(const QString &source) const
+void KeelPageStackBase::setOngoingTransitionCount(int count)
+{
+    if (count == m_transitionCount)
+        return;
+    const bool wasBusy = isBusy();
+    m_transitionCount = count;
+    emit ongoingTransitionCountChanged();
+    if (isBusy() != wasBusy)
+        emit busyChanged();
+}
+
+void KeelPageStackBase::setCurrentContainer(QQuickItem *container)
+{
+    if (container == m_container.data())
+        return;
+    m_container = container;
+    emit currentContainerChanged();
+}
+
+void KeelPageStackBase::setCurrentPage(QQuickItem *page)
+{
+    if (page == m_page.data())
+        return;
+    m_page = page;
+    emit currentPageChanged();
+}
+
+// Split at the last dot, the dots before it become directories, ".qml" is
+// appended; the local file URL of the first import path that has the file,
+// else the name as it came.
+QString KeelPageStackBase::resolveImportPage(const QString &source) const
 {
     QQmlEngine *engine = qmlEngine(this);
     const int dot = source.lastIndexOf(QLatin1Char('.'));
     if (!engine || dot <= 0)
-        return QUrl(source);
+        return source;
     const QString relative = source.left(dot).replace(QLatin1Char('.'), QLatin1Char('/'))
                              + QLatin1Char('/') + source.mid(dot + 1) + QStringLiteral(".qml");
     for (const QString &path : engine->importPathList()) {
         const QString file = path + QLatin1Char('/') + relative;
         if (QFileInfo::exists(file))
-            return QUrl::fromLocalFile(file);
+            return QUrl::fromLocalFile(file).toString();
     }
-    return QUrl(source);
+    return source;
 }
 
 // The pointer's way from the press, in the current page's frame: pages turn
@@ -70,9 +113,9 @@ QUrl KeelPageStackGestureArea::resolveImportPage(const QString &source) const
 // in landscape the stack's own axes are the page's turned by 90 degrees (a
 // swipe along the page was a swipe across it, and scrolling a list could
 // navigate back).
-QPointF KeelPageStackGestureArea::deltaTo(const QPointF &scenePos) const
+QPointF KeelPageStackBase::deltaTo(const QPointF &scenePos) const
 {
-    const QQuickItem *frame = qobject_cast<QQuickItem *>(property("currentPage").value<QObject *>());
+    const QQuickItem *frame = currentPage();
     if (!frame)
         frame = this;
     return frame->mapFromScene(scenePos) - frame->mapFromScene(m_pressScenePos);
@@ -81,7 +124,7 @@ QPointF KeelPageStackGestureArea::deltaTo(const QPointF &scenePos) const
 // As in Silica: the swipe takes the pointer after 1.5 times the start drag
 // distance along the navigation axis; one that went that far across the axis
 // first leaves the whole press to the view below (a list scrolls).
-bool KeelPageStackGestureArea::wantsDrag(const QPointF &delta)
+bool KeelPageStackBase::wantsDrag(const QPointF &delta)
 {
     const qreal threshold = qFloor(1.5 * keel::themeValue(this, "startDragDistance",
                                                           QGuiApplication::styleHints()->startDragDistance()));
@@ -100,15 +143,44 @@ bool KeelPageStackGestureArea::wantsDrag(const QPointF &delta)
     return m_back;
 }
 
-void KeelPageStackGestureArea::setDelta(const QPointF &delta)
+void KeelPageStackBase::setDelta(const QPointF &delta)
 {
     if (delta == m_delta)
         return;
     m_delta = delta;
-    emit differencesChanged();
+    updateDifferences();
 }
 
-bool KeelPageStackGestureArea::childMouseEventFilter(QQuickItem *item, QEvent *event)
+// Only the directions the page can go: a drag that turns round past its
+// start, towards a direction the page cannot navigate (the last page has no
+// forward), does not move the page that way (it stays at 0). Ungated, the
+// last page slid off, nothing navigated on release and the page below
+// stayed drawn beside it. Vertical style: up and down both go back.
+void KeelPageStackBase::updateDifferences()
+{
+    const qreal left = m_back ? qMax<qreal>(0, backDelta().x()) : 0;
+    const qreal right = m_forward ? qMax<qreal>(0, -forwardDelta().x()) : 0;
+    const qreal up = m_back ? qMax<qreal>(0, backDelta().y()) : 0;
+    const qreal down = m_back ? qMax<qreal>(0, -backDelta().y()) : 0;
+    if (left != m_left) {
+        m_left = left;
+        emit backFlickDifferenceChanged();
+    }
+    if (right != m_right) {
+        m_right = right;
+        emit forwardFlickDifferenceChanged();
+    }
+    if (up != m_up) {
+        m_up = up;
+        emit upFlickDifferenceChanged();
+    }
+    if (down != m_down) {
+        m_down = down;
+        emit downFlickDifferenceChanged();
+    }
+}
+
+bool KeelPageStackBase::childMouseEventFilter(QQuickItem *item, QEvent *event)
 {
     Q_UNUSED(item)
     if (!isEnabled() || !isVisible())
@@ -171,7 +243,7 @@ bool KeelPageStackGestureArea::childMouseEventFilter(QQuickItem *item, QEvent *e
     }
 }
 
-void KeelPageStackGestureArea::mouseMoveEvent(QMouseEvent *event)
+void KeelPageStackBase::mouseMoveEvent(QMouseEvent *event)
 {
     if (!m_pressed) {
         event->ignore();
@@ -183,7 +255,7 @@ void KeelPageStackGestureArea::mouseMoveEvent(QMouseEvent *event)
 // A move after the capture: as in Silica, a direction the page can go
 // takes the pointer's place on the navigation axis as its origin on the
 // first such move (its way is 0 there), then counts from it.
-void KeelPageStackGestureArea::moveTo(const QPointF &scenePos)
+void KeelPageStackBase::moveTo(const QPointF &scenePos)
 {
     const QPointF delta = deltaTo(scenePos);
     bool latched = false;
@@ -196,11 +268,11 @@ void KeelPageStackGestureArea::moveTo(const QPointF &scenePos)
         m_forwardLatched = latched = true;
     }
     if (latched && delta == m_delta)
-        emit differencesChanged();
+        updateDifferences();
     setDelta(delta);
 }
 
-void KeelPageStackGestureArea::finish(bool release)
+void KeelPageStackBase::finish(bool release)
 {
     if (!m_pressed)
         return;
@@ -216,10 +288,10 @@ void KeelPageStackGestureArea::finish(bool release)
         emit canceled();
     m_backLatched = m_forwardLatched = false;
     m_delta = QPointF();
-    emit differencesChanged();
+    updateDifferences();
 }
 
-void KeelPageStackGestureArea::mouseReleaseEvent(QMouseEvent *event)
+void KeelPageStackBase::mouseReleaseEvent(QMouseEvent *event)
 {
     if (!m_pressed) {
         event->ignore();
@@ -230,12 +302,12 @@ void KeelPageStackGestureArea::mouseReleaseEvent(QMouseEvent *event)
     ungrabMouse();
 }
 
-void KeelPageStackGestureArea::mouseUngrabEvent()
+void KeelPageStackBase::mouseUngrabEvent()
 {
     finish(false);
 }
 
-void KeelPageStackGestureArea::touchEvent(QTouchEvent *event)
+void KeelPageStackBase::touchEvent(QTouchEvent *event)
 {
     if (!m_pressed) {
         event->ignore();
@@ -257,7 +329,7 @@ void KeelPageStackGestureArea::touchEvent(QTouchEvent *event)
     event->accept();
 }
 
-void KeelPageStackGestureArea::touchUngrabEvent()
+void KeelPageStackBase::touchUngrabEvent()
 {
     finish(false);
 }

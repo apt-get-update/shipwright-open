@@ -1,0 +1,177 @@
+// SPDX-FileCopyrightText: 2026 apt-get-update <spam@neptune.one>
+// SPDX-License-Identifier: MIT
+//
+// PageStackBase's API as in Silica: a Silica control, the state PageStack.qml
+// keeps on it (busy, depth, transition count, container, page), one change
+// signal per flick difference, resolveImportPage() returning a string.
+import QtQuick 2.6
+import QtTest 1.0
+import Sailfish.Silica 1.0
+import Sailfish.Silica.private 1.0 as Private
+
+Item {
+    id: root
+    width: 540
+    height: 960
+    property alias pageStack: win.pageStack
+    property alias __silica_applicationwindow_instance: win
+
+    Component { id: pageComponent; Page { } }
+    Component { id: baseComponent; Private.PageStackBase { } }
+    Component { id: itemComponent; Item { } }
+
+    Component {
+        id: scopeComponent
+        FocusScope {
+            property alias stack: stack
+            property alias inner: inner
+            property alias outer: outer
+            Private.PageStackBase {
+                id: stack
+                Item { id: inner; focus: true }
+            }
+            Item { id: outer; focus: true }
+        }
+    }
+
+    Component {
+        id: highlightComponent
+        Private.SilicaMouseArea {
+            property alias stack: stack
+            highlighted: true
+            Private.PageStackBase { id: stack }
+        }
+    }
+
+    ApplicationWindow {
+        id: win
+        anchors.fill: parent
+        initialPage: Component { Page { } }
+    }
+
+    SignalSpy { id: spy }
+    SignalSpy { id: spy2 }
+
+    TestCase {
+        name: "PageStackBase"
+        when: windowShown
+
+        function init() {
+            Private.Config._keelImmediatePageTransitions = false
+            while (win.pageStack.depth > 1)
+                win.pageStack.pop(undefined, PageStackAction.Immediate)
+            win.pageStack.push(pageComponent, {}, PageStackAction.Immediate)
+            spy.clear()
+            spy2.clear()
+        }
+
+        function cleanup() {
+            mouseRelease(win, 0, 0)
+            tryCompare(win.pageStack, "busy", false)
+        }
+
+        function test_busy_follows_the_transition_count() {
+            var stack = createTemporaryObject(baseComponent, root)
+            verify(stack)
+            spy.target = stack
+            spy.signalName = "busyChanged"
+            spy2.target = stack
+            spy2.signalName = "ongoingTransitionCountChanged"
+            verify(spy.valid && spy2.valid)
+            compare(stack.busy, false)
+            stack._ongoingTransitionCount = 1
+            compare(stack.busy, true)
+            stack._ongoingTransitionCount = 2
+            compare(stack.busy, true)
+            stack._ongoingTransitionCount = 0
+            compare(stack.busy, false)
+            compare(spy2.count, 3, "every count change")
+            compare(spy.count, 2, "only when busy flips")
+        }
+
+        function test_state_properties_notify() {
+            var stack = createTemporaryObject(baseComponent, root)
+            var names = ["depthChanged", "currentContainerChanged", "currentPageChanged",
+                         "noGrabbingChanged", "horizontalNavigationStyleChanged"]
+            for (var i = 0; i < names.length; ++i) {
+                spy.target = stack
+                spy.signalName = names[i]
+                verify(spy.valid, names[i])
+            }
+            spy.signalName = "depthChanged"
+            spy.clear()
+            stack.depth = 3
+            stack.depth = 3
+            compare(spy.count, 1)
+            compare(stack._noGrabbing, false)
+            spy.signalName = "horizontalNavigationStyleChanged"
+            spy.clear()
+            stack.navigationStyle = PageNavigation.Vertical
+            compare(stack.horizontalNavigationStyle, false)
+            compare(spy.count, 1)
+        }
+
+        // A deleted page reads as null.
+        function test_current_page_is_a_weak_pointer() {
+            var stack = createTemporaryObject(baseComponent, root)
+            var page = itemComponent.createObject(root)
+            var container = itemComponent.createObject(root)
+            stack.currentPage = page
+            stack._currentContainer = container
+            compare(stack.currentPage, page)
+            compare(stack._currentContainer, container)
+            page.destroy()
+            container.destroy()
+            wait(0)
+            compare(stack.currentPage, null)
+            compare(stack._currentContainer, null)
+        }
+
+        // Each flick difference has its own change signal: a back swipe
+        // changes only the back one.
+        function test_per_direction_flick_signals() {
+            var stack = win.pageStack
+            spy.target = stack
+            spy.signalName = "backFlickDifferenceChanged"
+            spy2.target = stack
+            spy2.signalName = "forwardFlickDifferenceChanged"
+            verify(spy.valid, "backFlickDifferenceChanged")
+            verify(spy2.valid, "forwardFlickDifferenceChanged")
+            var d = Theme.startDragDistance
+            var capture = Math.floor(d * 1.5) + 2
+            mousePress(win, 100, 400)
+            mouseMove(win, 100 + capture, 400, 10)
+            mouseMove(win, 100 + capture + 10, 400, 10)
+            mouseMove(win, 100 + capture + 40, 400, 10)
+            compare(stack._leftFlickDifference, 30)
+            verify(spy.count >= 1)
+            compare(spy2.count, 0, "forward did not change")
+            mouseRelease(win, 100 + capture + 40, 400)
+        }
+
+        function test_resolve_import_page_returns_a_string() {
+            var url = win.pageStack.resolveImportPage("Sailfish.Silica.Page")
+            compare(typeof url, "string")
+            verify(url.indexOf("file://") === 0, url)
+            verify(url.indexOf("Sailfish/Silica/Page.qml") > 0, url)
+            var missing = win.pageStack.resolveImportPage("No.Such.Thing")
+            compare(typeof missing, "string")
+            compare(missing, "No.Such.Thing")
+        }
+
+        // As every Silica control: a focus scope, and `highlighted` does not
+        // follow an ancestor until reset.
+        function test_is_a_focus_scope() {
+            var o = createTemporaryObject(scopeComponent, root)
+            verify(o.inner.focus, "focus kept inside the stack's scope")
+            verify(o.outer.focus)
+        }
+
+        function test_highlighted_starts_explicit() {
+            var o = createTemporaryObject(highlightComponent, root)
+            compare(o.stack.highlighted, false)
+            o.stack.highlighted = undefined
+            compare(o.stack.highlighted, true, "follows once reset")
+        }
+    }
+}
