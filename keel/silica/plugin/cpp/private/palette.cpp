@@ -136,11 +136,6 @@ void KeelPalette::componentComplete()
         emit changed();
 }
 
-static bool isSilicaItem(QObject *object)
-{
-    return object && silicaClass(object->metaObject()).silica;
-}
-
 static bool isHighlightSource(QObject *object)
 {
     return object && silicaClass(object->metaObject()).source;
@@ -152,15 +147,12 @@ void KeelPalette::resolve()
         disconnect(c);
     m_chain.clear();
 
-    // The palette's parent: the nearest Silica item. The highlight's source:
-    // the nearest control or Silica mouse area (a plain SilicaItem is not one).
-    QQuickItem *silica = nullptr;
+    // The palette's parent and the highlight's source: the nearest control or
+    // Silica mouse area (a plain SilicaItem is not one).
     QQuickItem *found = nullptr;
     if (m_owner) {
         m_chain << connect(m_owner, &QQuickItem::parentChanged, this, &KeelPalette::resolve);
         for (QQuickItem *p = m_owner->parentItem(); p; p = p->parentItem()) {
-            if (!silica && isSilicaItem(p))
-                silica = p;
             if (isHighlightSource(p)) {
                 found = p;
                 break;
@@ -168,7 +160,7 @@ void KeelPalette::resolve()
             m_chain << connect(p, &QQuickItem::parentChanged, this, &KeelPalette::resolve);
         }
     }
-    setParentPalette(silica ? silica->property("palette").value<KeelPalette *>() : nullptr);
+    setParentPalette(found ? found->property("palette").value<KeelPalette *>() : nullptr);
     if (m_silicaParent != found) {
         disconnect(m_highlightConnection);
         m_silicaParent = found;
