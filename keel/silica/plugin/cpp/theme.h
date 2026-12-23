@@ -365,6 +365,7 @@ private:
     QColor fromColor(const char *method, const QColor &color, int scheme) const;
     // Finds Keel.Ambience and Keel.Shell.
     void attach();
+    QObject *singleton(const char *name) const;
     // Reads the ambience and the screen into the members; emits every
     // property's change signal when anything differs (an ambience or screen
     // change, both rare).
