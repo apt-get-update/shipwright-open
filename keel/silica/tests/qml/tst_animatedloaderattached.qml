@@ -17,6 +17,7 @@ Item {
     width: 400
     height: 600
     property int waitingDestroyed: 0
+    property int failedDestroyed: 0
 
     Component {
         id: plain
@@ -51,13 +52,17 @@ Item {
         Item { Component.onCompleted: AnimatedLoader.status = AnimatedLoader.Null }
     }
 
+    // Fails at Ready time; red so a grab shows whether it is drawn.
     Component {
         id: errorAtReady
-        Item {
+        Rectangle {
+            width: 100; height: 100
+            color: "red"
             Component.onCompleted: {
                 AnimatedLoader.errorString = "boom"
                 AnimatedLoader.status = AnimatedLoader.Error
             }
+            Component.onDestruction: root.failedDestroyed++
         }
     }
 
@@ -265,6 +270,49 @@ Item {
             compare(l.status, AnimatedLoader.Error)
             compare(l.item, null)
             verify(l.events.indexOf("error:boom") >= 0)
+        }
+
+        // The item that failed at Ready time is not deleted: it stays a
+        // culled (not drawn) child of the loader, past the next load and
+        // unload, and goes with the loader.
+        function test_failed_at_ready_kept_hidden() {
+            var l = create()
+            var before = root.failedDestroyed
+            l.load(errorAtReady)
+            var failedItem = l.initialized
+            verify(failedItem)
+            compare(l.status, AnimatedLoader.Error)
+            compare(l.item, null)
+            wait(50)
+            gc()
+            wait(50)
+            compare(root.failedDestroyed, before, "kept after the failure")
+            compare(failedItem.parent, l, "still the loader's visual child")
+            var url = ""
+            verify(l.grabToImage(function(result) { url = result.url }))
+            tryVerify(function() { return url !== "" })
+            probe.loadImage(url)
+            tryVerify(function() { return probe.isImageLoaded(url) })
+            var ctx = probe.getContext("2d")
+            ctx.clearRect(0, 0, 100, 100)
+            ctx.drawImage(url, 0, 0)
+            var px = ctx.getImageData(50, 50, 1, 1).data
+            verify(!(px[0] > 200 && px[1] < 60 && px[3] > 200),
+                   "not drawn: " + px[0] + "," + px[1] + "," + px[2] + "," + px[3])
+            // Its later writes reach nobody.
+            l.events = []
+            failedItem.AnimatedLoader.status = AnimatedLoader.Ready
+            compare(l.events, [])
+            compare(l.item, null)
+            l.load(plain)
+            verify(l.item && l.item !== failedItem)
+            l.load(undefined)
+            wait(50)
+            compare(root.failedDestroyed, before, "kept past the next load and unload")
+            compare(failedItem.parent, l)
+            l.destroy()
+            tryVerify(function() { return root.failedDestroyed === before + 1 }, 1000,
+                      "goes with the loader")
         }
 
         // A waiting item is not drawn: no red in the loader's grab.

@@ -501,7 +501,11 @@ void KeelAnimatedLoader::created(QObject *object)
     }
     // The item's report (read, never made here): none or Ready, ready at
     // once; Loading, wait for it (status Loading, nothing emitted, the item
-    // culled and not `item` yet); Error or Null, the load fails.
+    // culled and not `item` yet); Error or Null, the load fails with the
+    // item's errorString (even empty). That item is not deleted: it stays a
+    // culled, never-shown child of the loader (object and visual parent),
+    // past later loads and unloads, until the loader goes. Its later status
+    // writes reach nobody: the loader does not wait on it.
     auto *attached = attachedOf(item);
     const Status reported = attached ? attached->status() : Ready;
     if (reported == Loading) {
@@ -510,7 +514,7 @@ void KeelAnimatedLoader::created(QObject *object)
         return;
     }
     if (reported == Error || reported == Null) {
-        failWaiting(item);
+        failed(attached->errorString());
         return;
     }
     ready(item);
@@ -534,7 +538,8 @@ void KeelAnimatedLoader::waitingStatusChanged()
     }
 }
 
-// The item goes; the load fails with the item's error string.
+// Error written while waiting: the waiting item goes; the load fails with
+// the item's error string.
 void KeelAnimatedLoader::failWaiting(QQuickItem *item)
 {
     auto *attached = attachedOf(item);

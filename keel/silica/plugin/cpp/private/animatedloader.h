@@ -64,8 +64,10 @@
 //    Loading makes the loader wait (status Loading, the current item kept,
 //    nothing emitted) until it writes Ready (the Ready order) or Error (the
 //    load fails with its errorString: the item deleted, the Error order);
-//    Error or Null at Ready time fails the load at once. A new load or an
-//    unload drops a waiting item.
+//    Error or Null at Ready time fails the load at once (error() with the
+//    item's errorString; that item is kept, culled and never shown, a child
+//    of the loader until the loader goes). A new load or an unload drops a
+//    waiting item.
 // Not done (Keel loads at once, the native loader in updatePolish): the
 // polish-time load.
 #ifndef KEEL_ANIMATEDLOADER_H
