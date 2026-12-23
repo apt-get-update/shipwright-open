@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 apt-get-update <spam@neptune.one>
 // SPDX-License-Identifier: MIT
 //
-// A flick towards a closed pulley menu that would come to rest just short
-// of its inactive position is taken there by an animation that slows down
+// A flick towards a closed pulley menu that would carry a little way past
+// its inactive position, into the menu, is taken there by an animation that slows down
 // as the flickable would, as in Silica:
 // duration = sqrt(|2 * (contentY - inactive) / flickDeceleration|).
 // monitorFlick() (from onFlickStarted) only arms the watch: the snap comes
@@ -59,10 +59,10 @@ Item {
             logic.monitorFlick()
             compare(spy.count, 0, "monitorFlick only arms")
             view.verticalVelocity = -1500 // fast: tracking
-            view.contentY = 100
-            view.verticalVelocity = -500 // slow: rests at 100 - 83.3 + 7 = 23.7
+            view.contentY = 50
+            view.verticalVelocity = -500 // slow: rests at 50 - 83.3 + 7 = -26.3
             compare(spy.count, 1)
-            fuzzyCompare(spy.signalArguments[0][0], Math.sqrt(2 * 100 / 1500), 0.001)
+            fuzzyCompare(spy.signalArguments[0][0], Math.sqrt(2 * 50 / 1500), 0.001)
             compare(spy.signalArguments[0][1], 0)
         }
     }

@@ -5,8 +5,14 @@
 //  - monitorFlick() arms; a velocity above the menu's
 //    _snapCalculationVelocity starts tracking; the first velocity below it
 //    projects the rest position contentY + v|v/d|/2 - 7 sign(v); if that is
-//    short of _inactivePosition by less than _snapThreshold, animateFlick(
-//    sqrt(|2 (contentY - inactive) / d|), inactive); then idle again;
+//    above _inactivePosition by less than _snapThreshold (native reads the
+//    menu type from a property no menu has, so both menus take this one
+//    test; measured on the phone for pull-down: a flick that would carry a
+//    little way into the closed menu is cut and eased to its rest; one that
+//    stops short is the QML's movementEnded snap. Push-up: a flick that
+//    would stop a little short of the rest is carried there),
+//    animateFlick(sqrt(|2 (contentY - inactive) / d|), inactive); then idle
+//    again;
 //    flickEnded disarms;
 //  - outOfBounds(): the release point, carried on at the flickable's
 //    velocity for the time since the last move, against the window edge on
@@ -39,9 +45,10 @@ Item {
         property real _finalPosition: -200
         property real _snapThreshold: 80
         property real _snapCalculationVelocity: 1000
-        property bool active: true // keeps the content handler out of the way
+        property bool active: false
         property bool _activationPermitted: true
         property bool _activationInhibited: false
+        property Item _contentColumn: Item { height: 100 }
         Private.PulleyMenuLogic {
             id: logic
             pullDownType: true
@@ -76,23 +83,31 @@ Item {
             compare(spy.count, 0)
         }
 
-        function test_restingShortOfTheMenuSnaps() {
-            // rest = 100 - 0.5 * 500 * 500 / 1500 + 7 = 23.7, 0 < 23.7 < 80
+        function test_overshootSnaps() {
+            // rest = 50 - 0.5 * 500 * 500 / 1500 + 7 = -26.3: 26.3 past the menu's rest
+            view.contentY = 50
             flick(-1200, -500)
             compare(spy.count, 1)
-            fuzzyCompare(spy.signalArguments[0][0], Math.sqrt(2 * 100 / 1500), 0.0001)
+            fuzzyCompare(spy.signalArguments[0][0], Math.sqrt(2 * 50 / 1500), 0.0001)
             compare(spy.signalArguments[0][1], 0)
         }
 
         function test_onlyOnce() {
+            view.contentY = 50
             flick(-1200, -500)
             view.verticalVelocity = -1200
             view.verticalVelocity = -400
             compare(spy.count, 1)
         }
 
-        function test_overshootDoesNotSnap() {
-            view.contentY = 50 // rest -26.3: past the menu, the flickable's bound stops it
+        function test_restingShortOfTheMenuDoesNotSnap() {
+            // rest 23.7: the flick stops on its own, movementEnded's snap takes over
+            flick(-1200, -500)
+            compare(spy.count, 0)
+        }
+
+        function test_farPastTheMenuDoesNotSnap() {
+            view.contentY = -10 // rest -86.3: 86.3 past, more than _snapThreshold
             flick(-1200, -500)
             compare(spy.count, 0)
         }
@@ -104,6 +119,7 @@ Item {
         }
 
         function test_slowFlickIsNotTracked() {
+            view.contentY = 50
             logic.monitorFlick()
             view.verticalVelocity = -900
             view.verticalVelocity = -500
@@ -111,6 +127,7 @@ Item {
         }
 
         function test_flickEndedDisarms() {
+            view.contentY = 50
             logic.monitorFlick()
             view.verticalVelocity = -1200
             view.flickEnded()
@@ -118,18 +135,42 @@ Item {
             compare(spy.count, 0)
         }
 
-        function test_pushUp() {
+        // As in Silica, the push-up menu takes the same comparison: a flick
+        // that would stop a little short of its rest is carried there.
+        function test_pushUpShortSnaps() {
             logic.pullDownType = false
             menu._inactivePosition = 2000
-            view.contentY = 1900 // rest = 1900 + 83.3 - 7 = 1976.3
+            view.contentY = 1900 // rest = 1900 + 83.3 - 7 = 1976.3, 23.7 short
             flick(1200, 500)
             compare(spy.count, 1)
             fuzzyCompare(spy.signalArguments[0][0], Math.sqrt(2 * 100 / 1500), 0.0001)
             compare(spy.signalArguments[0][1], 2000)
         }
 
+        function test_pushUpPastDoesNotSnap() {
+            logic.pullDownType = false
+            menu._inactivePosition = 2000
+            view.contentY = 1950 // rest 2026.3, past the rest
+            flick(1200, 500)
+            compare(spy.count, 0)
+        }
+
+        function test_pushUpFarShortDoesNotSnap() {
+            logic.pullDownType = false
+            menu._inactivePosition = 2000
+            view.contentY = 1800 // rest 1876.3, 123.7 short: more than _snapThreshold
+            flick(1200, 500)
+            compare(spy.count, 0)
+        }
+
         // --- outOfBounds ------------------------------------------------
+        // As in Silica, the release point is recorded only while the logic
+        // has the menu active: a drag into the menu opens it first.
         function releaseAt(y) {
+            view.dragging = true
+            view.contentY = logic.pullDownType ? -10 : 10
+            view.dragging = false
+            verify(menu.active)
             mousePress(root, 270, 480)
             mouseMove(root, 270, y)
             mouseRelease(root, 270, y)

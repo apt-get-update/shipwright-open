@@ -9,12 +9,19 @@
 // Clean-room behaviour. The logic is a child of its menu (PulleyMenuBase)
 // and reads the menu's _inactivePosition, _finalPosition and
 // _activationPermitted:
-//  - dragDistance: how far the flickable is past the menu's inactive
-//    position towards the menu (0 when not);
-//  - the menu becomes `active` when the user drags past the inactive
-//    position with activation permitted at the start of the drag, and
-//    inactive again when the flickable is back at the inactive position and
-//    no longer moving;
+//  - dragDistance, as in Silica: while the menu is active, how far the
+//    flickable is from the menu's inactive position (either way); 0 while
+//    the menu is not active;
+//  - `active`, as in Silica, is the logic's alone to change, on contentY
+//    changes only (no reaction to moving or movementEnded): the menu is
+//    wanted while it is enabled and visible and contentY is past the
+//    inactive position on the menu side (a push-up menu also needs a
+//    content column with some height). It turns active when wanted while
+//    the view is dragged (a flick or an animation never opens it), and
+//    inactive as soon as it is not wanted. The window filter below is there
+//    only while the logic has the menu active. dragDistanceChanged comes
+//    with each change while active, and with the one that ends it; a page
+//    clamp (below) ends the change where it moves contentY;
 //  - finalPositionReached() when a drag reaches the menu's final position;
 //  - outOfBounds(), as in Silica: whether the pointer, carried on from where
 //    it was let go at the flickable's velocity for the time since its last
@@ -24,9 +31,14 @@
 //    Once the flick is faster than the menu's _snapCalculationVelocity, the
 //    first velocity change below it projects where the flick will come to
 //    rest (contentY + v|v/deceleration|/2 - 7 px towards the motion); when
-//    that is short of the inactive position by less than the menu's
+//    that is above the inactive position by less than the menu's
 //    _snapThreshold, animateFlick() takes the flickable there, in
-//    sqrt(2 * distance / deceleration) seconds. flickEnded disarms it;
+//    sqrt(2 * distance / deceleration) seconds. flickEnded disarms it. As in
+//    Silica (and measured on the phone), that one comparison serves both
+//    menus: a pull-down flick is cut when it would carry a little way into
+//    the menu, a push-up flick when it would stop a little short of it;
+//  - the properties it reads are looked up once, when the flickable is set
+//    (the content handler runs on every frame of a flick);
 //  - a drag that may not open the menu (it began away from the inactive
 //    position, or went from it into the content) sets the menu's
 //    _activationInhibited until it is released: the menu's bounds behaviour
@@ -40,10 +52,18 @@
 //  - a flickable resting at a pull-down menu's inactive position stays
 //    there when the position moves (a header that grows once loaded). As in
 //    Silica, a push-up menu's rest never moves the view;
-// BounceEffect, clean-room: `difference` is how far the pointer has been
-// dragged on past the bound the view is at (atYBeginning/End,
-// atXBeginning/End), less the start drag distance; `active` while it is
-// positive. As in Silica, whatever the bounds behaviour: an axis bounces
+// BounceEffect, clean-room, as in Silica: from mouse and touch alike, and
+// only while the view is at a bound (atYBeginning/End, atXBeginning/End):
+// a press away from every bound is not recorded (a drag that starts
+// mid-list never bounces), and leaving the bound cancels the effect. A
+// recorded press inside the view sets the baseline to the press point and
+// arms the effect until the release; the overscroll is the pointer's travel
+// from the baseline beyond the bound. Once that reaches the start
+// drag distance D the effect is `active`, `difference` is the excess, and
+// the baseline moves to the pointer shifted on along the drag by that
+// excess; from then on `difference` is the plain travel from the new
+// baseline (0 back from it: with a large first step it jumps, as native
+// does). `active` holds until the release (or a cancel), even at 0. An axis bounces
 // when the view flicks along it, or its content size is not the view's; on
 // a view whose content fits, only towards a pulley menu that is there
 // (pullDownMenu at the top, pushUpMenu at the bottom); sideways only when
@@ -54,6 +74,7 @@
 #define KEEL_PULLEYMENULOGIC_H
 
 #include <QElapsedTimer>
+#include <QMetaProperty>
 #include <QObject>
 #include <QPointer>
 #include <QQuickItem>
@@ -77,7 +98,7 @@ public:
     void setFlickable(QQuickItem *flickable);
     bool pullDownType() const { return m_pullDown; }
     void setPullDownType(bool pullDown);
-    qreal dragDistance() const { return m_dragDistance; }
+    qreal dragDistance() const;
 
     Q_INVOKABLE void monitorFlick();
     Q_INVOKABLE bool outOfBounds() const;
@@ -100,9 +121,25 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
+    // What the logic reads of its flickable and of its menu, looked up once.
+    enum ViewProperty {
+        ContentY, Dragging, Moving, FlickingVertically, ContentHeight, OriginY,
+        PullDownMenu, PushUpMenu, VerticalVelocity, FlickDeceleration, ViewPropertyCount
+    };
+    enum MenuProperty {
+        Active, InactivePosition, FinalPosition, MaxDragPosition, ActivationPermitted,
+        ActivationInhibited, SnapThreshold, SnapCalculationVelocity,
+        Enabled, Visible, ContentColumn, ChangingListView, MenuPropertyCount
+    };
+
     QObject *menu() const { return parent(); }
-    qreal menuReal(const char *name) const;
+    void lookUpProperties() const;
+    QVariant view(ViewProperty p) const;
+    QVariant menuValue(MenuProperty p) const;
+    void setMenuValue(MenuProperty p, const QVariant &value);
+    qreal menuReal(MenuProperty p) const { return menuValue(p).toReal(); }
     qreal contentY() const;
+    bool wanted(qreal y, qreal inactive) const;
     void setActive(bool active);
     void inhibit();
     QQuickItem *windowItem() const;
@@ -111,13 +148,19 @@ private:
     QPointer<QQuickItem> m_flickable;
     QPointer<QQuickWindow> m_window;
     QList<QMetaObject::Connection> m_connections;
+    // Looked up again only if the object's type changes (a cheap pointer test).
+    mutable QMetaProperty m_view[ViewPropertyCount];
+    mutable QMetaProperty m_menu[MenuPropertyCount];
+    mutable const QMetaObject *m_viewMeta = nullptr;
+    mutable const QMetaObject *m_menuMeta = nullptr;
     QElapsedTimer m_sinceMove;
     QPointF m_releasePos;
     int m_monitor = 0; // 0 idle, 1 armed, 2 tracking
     bool m_pullDown = true;
     bool m_permitted = false;
     bool m_atFinal = false;
-    qreal m_dragDistance = 0;
+    bool m_registered = false; // the window filter, while the logic has the menu active
+    bool m_updating = false;   // re-entrancy guard of the content handler
     qreal m_rest = 0; // the last inactive position
 };
 
@@ -137,7 +180,7 @@ public:
 
     QQuickItem *flickable() const { return m_flickable; }
     void setFlickable(QQuickItem *flickable);
-    bool active() const { return m_difference > 0; }
+    bool active() const { return m_active; }
     qreal difference() const { return m_difference; }
     QQmlListProperty<QObject> data() { return QQmlListProperty<QObject>(this, &m_data); }
 
@@ -155,16 +198,17 @@ private slots:
 private:
     void cancel();
     void setDifference(qreal difference);
-    qreal overscroll(bool vertical, qreal pos);
+    qreal overscroll(bool vertical, qreal pos, int *direction) const;
+    bool atBound() const;
+    void press(const QPointF &scenePos);
     void track(const QPointF &scenePos);
 
     QPointer<QQuickItem> m_flickable;
     QPointer<QQuickWindow> m_window;
     bool m_pressed = false;
-    bool m_hasEdgeX = false; // at a bound, with the pointer's baseline below
-    bool m_hasEdgeY = false;
-    qreal m_edgeX = 0;
-    qreal m_edgeY = 0;
+    bool m_active = false;
+    QPointF m_pressPos;  // flickable coordinates, at the last press
+    QPointF m_baseline;  // where the overscroll counts from
     qreal m_difference = 0;
     QList<QObject *> m_data;
 };

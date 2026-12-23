@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: MIT
 //
 // A view fades its content as the finger keeps going past its bound, as in
-// Silica: the first start drag distance past it is the threshold,
-// BounceEffect.difference counts from there. Whatever the bounds behaviour,
+// Silica: from the press point, the first start drag distance past the
+// bound is the threshold; at it the effect turns active (until the
+// release), BounceEffect.difference is the excess and then counts from a
+// baseline moved on by that excess. Mouse and touch alike. Whatever the bounds behaviour,
 // an axis bounces when the view flicks along it or its content size differs
 // from the view's; content that fits bounces only towards a pulley menu that
 // is there (pull-down at the top, push-up at the bottom); a view wider than
@@ -61,23 +63,137 @@ Item {
             mouseMove(root, 100, 301 + d - 2, 10)
             compare(bounce.difference, 0, "within the drag distance")
             verify(!bounce.active)
+            // As in Silica, the overscroll counts from the press point:
+            // d + 21 past it, 21 over the threshold.
             mouseMove(root, 100, 301 + d + 20, 10)
             compare(flick.contentY, 0)
-            fuzzyCompare(bounce.difference, 20, 0.5)
+            fuzzyCompare(bounce.difference, 21, 0.5)
             verify(bounce.active)
             mouseRelease(root, 100, 301 + d + 20)
             compare(bounce.difference, 0)
+            verify(!bounce.active)
         }
 
+        // As in Silica: at activation the baseline moves on along the drag by
+        // the excess, so after a large first step the difference jumps back
+        // and reads 0 until the finger has gone that far again.
+        function test_large_first_step_jumps() {
+            var d = Qt.styleHints.startDragDistance
+            mousePress(root, 100, 300)
+            mouseMove(root, 100, 301, 10)
+            mouseMove(root, 100, 300 + d + 30, 10)
+            fuzzyCompare(bounce.difference, 30, 0.5)
+            mouseMove(root, 100, 300 + d + 40, 10)
+            compare(bounce.difference, 0, "10 on, 30 back from the moved baseline")
+            verify(bounce.active)
+            mouseMove(root, 100, 300 + d + 90, 10)
+            fuzzyCompare(bounce.difference, 30, 0.5)
+            mouseRelease(root, 100, 300 + d + 90)
+            compare(bounce.difference, 0)
+        }
+
+        // As in Silica: active holds from activation to the release, also
+        // when the finger goes back and the difference is 0.
+        function test_active_holds_until_release() {
+            var d = Qt.styleHints.startDragDistance
+            mousePress(root, 100, 300)
+            mouseMove(root, 100, 301, 10)
+            mouseMove(root, 100, 300 + d, 10)
+            verify(bounce.active, "the threshold reached")
+            compare(bounce.difference, 0)
+            mouseMove(root, 100, 300 + d + 30, 10)
+            fuzzyCompare(bounce.difference, 30, 0.5)
+            mouseMove(root, 100, 300 + d + 10, 10)
+            fuzzyCompare(bounce.difference, 10, 0.5)
+            mouseMove(root, 100, 300 + d - 5, 10)
+            compare(bounce.difference, 0)
+            verify(bounce.active, "still active at 0")
+            mouseRelease(root, 100, 300 + d - 5)
+            verify(!bounce.active)
+        }
+
+        // As in Silica: a press is recorded only while the view is at a
+        // bound, so a drag that starts mid-list never bounces, even once it
+        // has carried the view to the top.
+        function test_drag_from_mid_list_never_bounces() {
+            var v = createTemporaryObject(viewComponent, root, { "flick.contentHeight": 3000 })
+            v.flick.contentY = 300
+            var seen = false
+            v.bounce.activeChanged.connect(function() { seen = true })
+            mousePress(root, 270, 150)
+            for (var y = 170; y <= 750; y += 20)
+                mouseMove(root, 270, y, 10)
+            compare(v.flick.contentY, 0, "the drag reached the top")
+            mouseMove(root, 270, 850, 10)
+            mouseRelease(root, 270, 850)
+            verify(!seen, "never active")
+            compare(v.bounce.difference, 0)
+        }
+
+        // As in Silica: a move that takes the view off its bound cancels an
+        // active effect (it does not just read 0).
+        function test_leaving_the_bound_cancels() {
+            var d = Qt.styleHints.startDragDistance
+            mousePress(root, 100, 300)
+            mouseMove(root, 100, 301, 10)
+            mouseMove(root, 100, 300 + d + 30, 10)
+            verify(bounce.active)
+            for (var y = 300 + d + 10; y >= 60; y -= 20)
+                mouseMove(root, 100, y, 10)
+            verify(flick.contentY > 0, "the drag went into the content")
+            verify(!bounce.active, "off the bound: cancelled")
+            compare(bounce.difference, 0)
+            mouseRelease(root, 100, 60)
+            // As in Silica, that release away from the bound left the press
+            // flag set; a release at the bound clears it for the next tests.
+            flick.contentY = 0
+            mousePress(root, 100, 300)
+            mouseRelease(root, 100, 300)
+        }
+
+        // As in Silica: only a press inside the view arms the effect.
+        function test_press_outside_the_view_does_not_arm() {
+            var v = createTemporaryObject(viewComponent, root)
+            v.anchors.fill = undefined
+            v.width = 540
+            v.height = 400
+            v.flick.contentHeight = 3000
+            var d = Qt.styleHints.startDragDistance
+            mousePress(root, 100, 600) // below the view
+            mouseMove(root, 100, 601, 10)
+            mouseMove(root, 100, 600 + d + 30, 10)
+            mouseRelease(root, 100, 600 + d + 30)
+            verify(!v.bounce.active)
+            compare(v.bounce.difference, 0)
+        }
+
+        // The phone sends touch events: the effect follows them as it does
+        // the mouse.
+        function test_touch_bounces() {
+            var d = Qt.styleHints.startDragDistance
+            var t = touchEvent(root)
+            t.press(0, root, 100, 300).commit()
+            t.move(0, root, 100, 301).commit()
+            t.move(0, root, 100, 300 + d).commit()
+            verify(bounce.active, "active from touch")
+            t.move(0, root, 100, 300 + d + 40).commit()
+            fuzzyCompare(bounce.difference, 40, 0.5)
+            t.release(0, root, 100, 300 + d + 40).commit()
+            compare(bounce.difference, 0)
+            verify(!bounce.active)
+        }
+
+        // Fine steps: the threshold is met exactly, so there is no jump.
         function drag(view, sx, sy) {
             var d = Qt.styleHints.startDragDistance
             var x = 270, y = 480
             mousePress(root, x, y)
             mouseMove(root, x + sx, y + sy, 10)
-            mouseMove(root, x + sx * (1 + d + 20), y + sy * (1 + d + 20), 10)
-            mouseMove(root, x + sx * (1 + d + 40), y + sy * (1 + d + 40), 10)
+            mouseMove(root, x + sx * d, y + sy * d, 10)
+            mouseMove(root, x + sx * (d + 20), y + sy * (d + 20), 10)
+            mouseMove(root, x + sx * (d + 40), y + sy * (d + 40), 10)
             var difference = view.bounce.difference
-            mouseRelease(root, x + sx * (1 + d + 40), y + sy * (1 + d + 40))
+            mouseRelease(root, x + sx * (d + 40), y + sy * (d + 40))
             return difference
         }
 

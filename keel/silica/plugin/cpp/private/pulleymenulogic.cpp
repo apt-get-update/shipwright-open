@@ -32,9 +32,11 @@ void KeelPulleyMenuLogic::setFlickable(QQuickItem *flickable)
         disconnect(c);
     m_connections.clear();
     m_flickable = flickable;
+    lookUpProperties();
     if (flickable) {
+        // As in Silica: contentY, dragging, verticalVelocity and flickEnded;
+        // not moving.
         m_connections << connect(flickable, SIGNAL(contentYChanged()), this, SLOT(update()));
-        m_connections << connect(flickable, SIGNAL(movingChanged()), this, SLOT(update()));
         m_connections << connect(flickable, SIGNAL(draggingChanged()), this, SLOT(draggingChanged()));
         if (flickable->metaObject()->indexOfSignal("verticalVelocityChanged()") >= 0)
             m_connections << connect(flickable, SIGNAL(verticalVelocityChanged()), this, SLOT(velocityChanged()));
@@ -45,10 +47,59 @@ void KeelPulleyMenuLogic::setFlickable(QQuickItem *flickable)
     watchWindow();
     if (menu() && menu()->metaObject()->indexOfSignal("_inactivePositionChanged()") >= 0) {
         m_connections << connect(menu(), SIGNAL(_inactivePositionChanged()), this, SLOT(inactivePositionChanged()));
-        m_rest = menuReal("_inactivePosition");
+        m_rest = menuReal(InactivePosition);
     }
     emit flickableChanged();
     update();
+}
+
+void KeelPulleyMenuLogic::lookUpProperties() const
+{
+    static const char *const viewNames[ViewPropertyCount] = {
+        "contentY", "dragging", "moving", "flickingVertically", "contentHeight", "originY",
+        "pullDownMenu", "pushUpMenu", "verticalVelocity", "flickDeceleration",
+    };
+    static const char *const menuNames[MenuPropertyCount] = {
+        "active", "_inactivePosition", "_finalPosition", "_maxDragPosition", "_activationPermitted",
+        "_activationInhibited", "_snapThreshold", "_snapCalculationVelocity",
+        "enabled", "visible", "_contentColumn", "_changingListView",
+    };
+    m_viewMeta = m_flickable ? m_flickable->metaObject() : nullptr;
+    for (int i = 0; i < ViewPropertyCount; ++i)
+        m_view[i] = m_viewMeta ? m_viewMeta->property(m_viewMeta->indexOfProperty(viewNames[i])) : QMetaProperty();
+    m_menuMeta = menu() ? menu()->metaObject() : nullptr;
+    for (int i = 0; i < MenuPropertyCount; ++i)
+        m_menu[i] = m_menuMeta ? m_menuMeta->property(m_menuMeta->indexOfProperty(menuNames[i])) : QMetaProperty();
+}
+
+QVariant KeelPulleyMenuLogic::view(ViewProperty p) const
+{
+    if (!m_flickable)
+        return QVariant();
+    if (m_flickable->metaObject() != m_viewMeta)
+        lookUpProperties();
+    return m_view[p].isValid() ? m_view[p].read(m_flickable) : QVariant();
+}
+
+QVariant KeelPulleyMenuLogic::menuValue(MenuProperty p) const
+{
+    QObject *m = menu();
+    if (!m)
+        return QVariant();
+    if (m->metaObject() != m_menuMeta)
+        lookUpProperties();
+    return m_menu[p].isValid() ? m_menu[p].read(m) : QVariant();
+}
+
+void KeelPulleyMenuLogic::setMenuValue(MenuProperty p, const QVariant &value)
+{
+    QObject *m = menu();
+    if (!m)
+        return;
+    if (m->metaObject() != m_menuMeta)
+        lookUpProperties();
+    if (m_menu[p].isValid())
+        m_menu[p].write(m, value);
 }
 
 void KeelPulleyMenuLogic::setPullDownType(bool pullDown)
@@ -60,20 +111,41 @@ void KeelPulleyMenuLogic::setPullDownType(bool pullDown)
     update();
 }
 
-qreal KeelPulleyMenuLogic::menuReal(const char *name) const
-{
-    return menu() ? menu()->property(name).toReal() : 0;
-}
-
 qreal KeelPulleyMenuLogic::contentY() const
 {
-    return m_flickable ? m_flickable->property("contentY").toReal() : 0;
+    return view(ContentY).toReal();
 }
 
 void KeelPulleyMenuLogic::setActive(bool active)
 {
-    if (menu() && menu()->property("active").toBool() != active)
-        menu()->setProperty("active", active);
+    if (!menu())
+        return;
+    if (menuValue(Active).toBool() != active)
+        setMenuValue(Active, active);
+    // As in Silica, the window filter (release point, time since the last
+    // move) is there only while the logic has the menu active.
+    m_registered = active;
+    watchWindow();
+}
+
+// As in Silica: the menu is wanted open while it is enabled and visible and
+// the view is past its inactive position on the menu side (a push-up menu
+// also needs a content column with some height). Unreadable counts as no.
+bool KeelPulleyMenuLogic::wanted(qreal y, qreal inactive) const
+{
+    if (!menuValue(Enabled).toBool() || !menuValue(Visible).toBool())
+        return false;
+    if (m_pullDown)
+        return y < inactive;
+    const auto *column = qobject_cast<QQuickItem *>(menuValue(ContentColumn).value<QObject *>());
+    return column && column->height() > 0 && inactive < y;
+}
+
+qreal KeelPulleyMenuLogic::dragDistance() const
+{
+    if (!m_flickable || !menu() || !menuValue(Active).toBool())
+        return 0;
+    return qAbs(contentY() - menuReal(InactivePosition));
 }
 
 // The full-screen window item: the enclosing ApplicationWindow, else the
@@ -89,7 +161,7 @@ QQuickItem *KeelPulleyMenuLogic::windowItem() const
 
 void KeelPulleyMenuLogic::watchWindow()
 {
-    QQuickWindow *w = m_flickable ? m_flickable->window() : nullptr;
+    QQuickWindow *w = m_registered && m_flickable ? m_flickable->window() : nullptr;
     if (w == m_window)
         return;
     if (m_window)
@@ -126,7 +198,7 @@ bool KeelPulleyMenuLogic::outOfBounds() const
     QQuickItem *w = windowItem();
     if (!m_flickable || !w)
         return false;
-    qreal v = m_flickable->property("verticalVelocity").toReal();
+    qreal v = view(VerticalVelocity).toReal();
     const qreal t = m_sinceMove.isValid() ? m_sinceMove.elapsed() : 0;
     const QPointF s = w->mapFromScene(m_releasePos);
     const qreal p = keel::themeValue(this, "paddingMedium", 12);
@@ -147,8 +219,8 @@ bool KeelPulleyMenuLogic::outOfBounds() const
 
 void KeelPulleyMenuLogic::draggingChanged()
 {
-    if (m_flickable && m_flickable->property("dragging").toBool()) {
-        m_permitted = menu() && menu()->property("_activationPermitted").toBool();
+    if (m_flickable && view(Dragging).toBool()) {
+        m_permitted = menu() && menuValue(ActivationPermitted).toBool();
         if (!m_permitted)
             inhibit(); // PulleyMenuBase.qml lets go on release
     }
@@ -158,61 +230,79 @@ void KeelPulleyMenuLogic::draggingChanged()
 void KeelPulleyMenuLogic::inhibit()
 {
     m_permitted = false;
-    if (menu() && !menu()->property("_activationInhibited").toBool())
-        menu()->setProperty("_activationInhibited", true);
+    if (menu() && !menuValue(ActivationInhibited).toBool())
+        setMenuValue(ActivationInhibited, true);
 }
 
 void KeelPulleyMenuLogic::inactivePositionChanged()
 {
-    const qreal now = menuReal("_inactivePosition");
+    const qreal now = menuReal(InactivePosition);
     // As in Silica, a push-up menu's rest never moves the view: the view
     // stays where it is as the content grows, at its top or at the old end.
-    if (m_flickable && menu() && m_pullDown && !m_flickable->property("moving").toBool()
-        && !menu()->property("active").toBool() && qAbs(contentY() - m_rest) < 1)
+    if (m_flickable && menu() && m_pullDown && !view(Moving).toBool()
+        && !menuValue(Active).toBool() && qAbs(contentY() - m_rest) < 1)
         m_flickable->setProperty("contentY", now);
     m_rest = now;
 }
 
 void KeelPulleyMenuLogic::update()
 {
-    if (!m_flickable || !menu())
+    if (!m_flickable || !menu() || m_updating)
         return;
+    if (menuValue(ChangingListView).toBool())
+        return; // as in Silica: not while the list view lays itself out
+    QPointer<KeelPulleyMenuLogic> self(this);
+    m_updating = true;
     const qreal y = contentY();
-    const qreal inactive = menuReal("_inactivePosition");
-    const qreal d = qMax<qreal>(0.0, m_pullDown ? inactive - y : y - inactive);
-    if (!qFuzzyCompare(d + 1, m_dragDistance + 1)) {
-        m_dragDistance = d;
-        emit dragDistanceChanged();
-    }
+    const qreal inactive = menuReal(InactivePosition);
+    const bool dragging = view(Dragging).toBool();
 
-    const bool dragging = m_flickable->property("dragging").toBool();
-    const bool moving = m_flickable->property("moving").toBool();
-    const bool active = menu()->property("active").toBool();
-    if (!active && dragging && (m_pullDown ? y - inactive : inactive - y) > 1)
-        inhibit(); // dragged from the inactive position into the content
+    // As in Silica, the one place `active` changes: on to wanted only while
+    // the view is dragged (a flick or an animation never opens the menu),
+    // off as soon as it is not wanted, dragged or not.
+    const bool wasActive = menuValue(Active).toBool();
+    bool active = wasActive;
+    const bool want = wanted(y, inactive);
+    if (!wasActive && want && dragging)
+        active = true;
+    else if (wasActive && !want)
+        active = false;
+    if (active != wasActive)
+        setActive(active);
+    if (self && (active || wasActive))
+        emit dragDistanceChanged();
+    if (!self)
+        return;
+
     // As in Silica, a page that fits is held at its bound while it moves
-    // with the menu shut, unless the other end has a usable menu.
-    if (!active && (moving || m_flickable->property("flickingVertically").toBool())
-        && m_flickable->property("contentHeight").toReal() <= m_flickable->height()) {
-        const QObject *other = m_flickable->property(m_pullDown ? "pushUpMenu" : "pullDownMenu").value<QObject *>();
-        const QVariant bound = m_pullDown ? menu()->property("_maxDragPosition") : m_flickable->property("originY");
+    // with the menu shut, unless the other end has a usable menu; the
+    // change stops there (the write re-enters and is ignored).
+    if (!active && (view(Moving).toBool() || view(FlickingVertically).toBool())
+        && view(ContentHeight).toReal() <= m_flickable->height()) {
+        const QObject *other = view(m_pullDown ? PushUpMenu : PullDownMenu).value<QObject *>();
+        const QVariant bound = m_pullDown ? menuValue(MaxDragPosition) : view(OriginY);
         if (!(other && other->property("enabled").toBool() && other->property("visible").toBool())
             && bound.isValid() && (m_pullDown ? y > bound.toReal() : y < bound.toReal())) {
             m_flickable->setProperty("contentY", bound.toReal()); // back before it is drawn
+            if (self)
+                m_updating = false;
             return;
         }
     }
-    if (!active && dragging && m_permitted && d > 0.5)
-        setActive(true);
-    else if (active && d < 0.5 && !dragging && !moving)
-        setActive(false);
+
+    if (!active && dragging && (m_pullDown ? y - inactive : inactive - y) > 1)
+        inhibit(); // dragged from the inactive position into the content
 
     // As in Silica: once each time contentY lands exactly on the final
     // position, whatever brought it there (a drag, a flick, an animation).
-    const bool atFinal = y == menuReal("_finalPosition");
-    if (atFinal && !m_atFinal)
+    const bool atFinal = y == menuReal(FinalPosition);
+    m_updating = false;
+    if (atFinal && !m_atFinal) {
+        m_atFinal = true;
         emit finalPositionReached();
-    m_atFinal = atFinal;
+    } else if (!atFinal) {
+        m_atFinal = false;
+    }
 }
 
 void KeelPulleyMenuLogic::monitorFlick()
@@ -229,8 +319,8 @@ void KeelPulleyMenuLogic::velocityChanged()
 {
     if (m_monitor == 0 || !m_flickable || !menu())
         return;
-    const qreal v = m_flickable->property("verticalVelocity").toReal();
-    const qreal gate = menuReal("_snapCalculationVelocity");
+    const qreal v = view(VerticalVelocity).toReal();
+    const qreal gate = menuReal(SnapCalculationVelocity);
     if (m_monitor == 1) {
         if (qAbs(v) > gate)
             m_monitor = 2;
@@ -239,14 +329,21 @@ void KeelPulleyMenuLogic::velocityChanged()
     if (qAbs(v) >= gate)
         return;
     QPointer<KeelPulleyMenuLogic> self(this);
-    const qreal decel = m_flickable->property("flickDeceleration").toReal();
+    const qreal decel = view(FlickDeceleration).toReal();
     const qreal y = contentY();
-    const qreal inactive = menuReal("_inactivePosition");
+    const qreal inactive = menuReal(InactivePosition);
     if (decel > 0) {
-        // Where the flick comes to rest at this deceleration.
+        // Where the flick comes to rest at this deceleration. As in Silica
+        // (whose menu-type read fails, so every menu takes this one test)
+        // and as measured on the phone: snap when the rest lies above the
+        // inactive position by less than _snapThreshold. A pull-down flick
+        // that would carry a little way into the closed menu is cut and
+        // eased to the rest (one that stops short is the menu's own snap at
+        // movementEnded); a push-up flick that would stop a little short of
+        // its menu is carried to it.
         const qreal rest = y + 0.5 * v * qAbs(v / decel) - 7 * (v < 0 ? -1 : 1);
-        const qreal past = m_pullDown ? rest - inactive : inactive - rest;
-        if (past > 0 && past < menuReal("_snapThreshold"))
+        const qreal past = inactive - rest;
+        if (past > 0 && past < menuReal(SnapThreshold))
             emit animateFlick(qSqrt(qAbs(2 * (y - inactive) / decel)), inactive);
     }
     if (self)
@@ -305,35 +402,39 @@ void KeelBounceEffect::watchWindow()
 
 void KeelBounceEffect::cancel()
 {
-    m_hasEdgeX = false;
-    m_hasEdgeY = false;
+    // As in Silica: active off, the baseline back at the press point, then
+    // the difference to 0.
+    if (m_active) {
+        m_active = false;
+        emit activeChanged();
+    }
+    m_baseline = m_pressPos;
     setDifference(0);
 }
 
 void KeelBounceEffect::setDifference(qreal difference)
 {
-    const bool wasActive = active();
     if (qFuzzyCompare(difference + 1, m_difference + 1))
         return;
     m_difference = difference;
     emit differenceChanged();
-    if (wasActive != active())
-        emit activeChanged();
 }
 
-// How far the pointer, at `pos` on one axis, has gone on past the bound the
-// view is at, from where it was when the view reached it. As in Silica,
-// whatever the bounds behaviour: the axis takes part when the view flicks
-// along it or its content size is not the view's; content larger than the
-// view bounces at either end; vertically, content that fits bounces only
-// towards a pulley menu that is there (existence only), sideways not at all.
-qreal KeelBounceEffect::overscroll(bool vertical, qreal pos)
+// How far the pointer, at `pos` on one axis, has gone from the baseline
+// beyond the bound the view is at; `direction` is +1 at the beginning, -1
+// at the end, 0 when it does not count. As in Silica, whatever the bounds
+// behaviour: the axis takes part when the view flicks along it or its
+// content size is not the view's; content larger than the view bounces at
+// either end; vertically, content that fits bounces only towards a pulley
+// menu that is there (existence only), sideways not at all.
+qreal KeelBounceEffect::overscroll(bool vertical, qreal pos, int *direction) const
 {
+    *direction = 0;
     QQuickItem *f = m_flickable;
     const qreal content = f->property(vertical ? "contentHeight" : "contentWidth").toReal();
     const qreal size = vertical ? f->height() : f->width();
-    const int direction = f->property("flickableDirection").toInt();
-    const bool axis = (direction & (vertical ? Qt::Vertical : Qt::Horizontal))
+    const int flickDirection = f->property("flickableDirection").toInt();
+    const bool axis = (flickDirection & (vertical ? Qt::Vertical : Qt::Horizontal))
                       || (content > 0 && content != size);
     const bool larger = content > size;
     bool atBeginning = false;
@@ -347,64 +448,159 @@ qreal KeelBounceEffect::overscroll(bool vertical, qreal pos)
         atBeginning = f->property("atXBeginning").toBool();
         atEnd = f->property("atXEnd").toBool();
     }
-    bool &hasEdge = vertical ? m_hasEdgeY : m_hasEdgeX;
-    qreal &edge = vertical ? m_edgeY : m_edgeX;
-    if (!atBeginning && !atEnd) {
-        hasEdge = false;
-        return 0;
-    }
-    if (!hasEdge) {
-        hasEdge = true;
-        edge = pos;
-    }
-    const qreal past = pos - edge;
-    if (atBeginning && past > 0)
+    const qreal past = pos - (vertical ? m_baseline.y() : m_baseline.x());
+    if (atBeginning && past > 0) {
+        *direction = 1;
         return past;
-    if (atEnd && past < 0)
+    }
+    if (atEnd && past < 0) {
+        *direction = -1;
         return -past;
-    edge = pos; // back towards the content: the baseline follows
+    }
     return 0;
 }
 
-// The effect measures how far the pointer keeps going past the point where
-// the bound was reached; sideways counts when it went further that way.
+// As in Silica: a recorded press sets the baseline to the press point; it
+// arms the effect (P) when it lands in the view.
+void KeelBounceEffect::press(const QPointF &scenePos)
+{
+    m_pressPos = m_flickable->mapFromScene(scenePos);
+    m_baseline = m_pressPos;
+    m_pressed = m_flickable->contains(m_pressPos);
+}
+
+// As in Silica: the overscroll counts from the baseline (the press point
+// until activation). It activates once the overscroll reaches the start drag
+// distance D: difference = the excess, and the baseline moves to the pointer
+// shifted on along the drag by that excess (the other axis to the pointer).
+// Active, the difference is the plain overscroll from there, D no longer
+// subtracted. Sideways counts when it went further that way.
 void KeelBounceEffect::track(const QPointF &scenePos)
 {
     if (!m_flickable)
         return;
     const QPointF local = m_flickable->mapFromScene(scenePos);
-    const qreal past = qMax(overscroll(true, local.y()), overscroll(false, local.x()));
-    // As in Silica, the first start drag distance past the bound does not count.
-    setDifference(qMax<qreal>(0.0, past - QGuiApplication::styleHints()->startDragDistance()));
+    int dy = 0;
+    int dx = 0;
+    const qreal oy = overscroll(true, local.y(), &dy);
+    const qreal ox = overscroll(false, local.x(), &dx);
+    const bool sideways = ox > oy;
+    const qreal o = sideways ? ox : oy;
+    if (m_active) {
+        setDifference(o);
+        return;
+    }
+    const qreal threshold = QGuiApplication::styleHints()->startDragDistance();
+    if (o <= 0 || o < threshold)
+        return;
+    const qreal excess = o - threshold;
+    m_baseline = local;
+    if (sideways)
+        m_baseline.rx() += dx * excess;
+    else
+        m_baseline.ry() += dy * excess;
+    m_active = true;
+    emit activeChanged();
+    setDifference(excess);
 }
 
+// A mouse event made from a touch: the touch event itself is handled.
+static bool fromTouch(const QEvent *event)
+{
+    const QInputDevice *device = static_cast<const QPointerEvent *>(event)->device();
+    return device && device->type() == QInputDevice::DeviceType::TouchScreen;
+}
+
+// As in Silica: whether the view is at a bound on an axis that may bounce
+// (the axis flicks, or its content size is not the view's).
+bool KeelBounceEffect::atBound() const
+{
+    QQuickItem *f = m_flickable;
+    if (!f)
+        return false;
+    const int flickDirection = f->property("flickableDirection").toInt();
+    const qreal height = f->property("contentHeight").toReal();
+    const qreal width = f->property("contentWidth").toReal();
+    const bool vertical = (flickDirection & Qt::Vertical) || (height > 0 && height != f->height());
+    const bool horizontal = (flickDirection & Qt::Horizontal) || (width > 0 && width != f->width());
+    return (vertical && (f->property("atYBeginning").toBool() || f->property("atYEnd").toBool()))
+           || (horizontal && (f->property("atXBeginning").toBool() || f->property("atXEnd").toBool()));
+}
+
+// As in Silica: another item that holds the pointer and keeps its grab.
+static bool foreignKeptGrab(const QPointerEvent *event, const QQuickItem *flickable)
+{
+    if (event->points().isEmpty())
+        return false;
+    const auto *grabber = qobject_cast<const QQuickItem *>(event->exclusiveGrabber(event->points().first()));
+    return grabber && grabber != flickable && (grabber->keepMouseGrab() || grabber->keepTouchGrab());
+}
+
+// As in Silica, mouse or touch (the first touch point), every event the
+// window gets, never consumed:
+//  - with the view at no bound (on an axis that may bounce) an active effect
+//    is cancelled and the event goes no further: a press there is not
+//    recorded, so a drag that starts mid-list never bounces;
+//  - with the press flag P clear only a press counts, with P set a press
+//    does not (the first recorded press holds until P is cleared);
+//  - another item keeping its grab of the pointer cancels and clears P;
+//  - a press records the baseline and sets P when it lands in the view; a
+//    move follows the move rule; a release or cancel clears P and cancels.
+// The pressed-inside test and the points are in the view's coordinates
+// (native mixes item-local and window points: a phone probe decides).
 bool KeelBounceEffect::eventFilter(QObject *watched, QEvent *event)
 {
     Q_UNUSED(watched)
-    if (!m_flickable)
-        return false;
-    QPointF pos;
+    enum { None, Press, Move, Release } kind = None;
     switch (event->type()) {
-    case QEvent::MouseButtonPress: {
-        pos = static_cast<QMouseEvent *>(event)->scenePosition();
-        const QPointF local = m_flickable->mapFromScene(pos);
-        m_pressed = m_flickable->isVisible() && m_flickable->contains(local);
-        m_hasEdgeX = false;
-        m_hasEdgeY = false;
-        return false;
-    }
+    case QEvent::MouseButtonPress:
+        kind = fromTouch(event) ? None : Press;
+        break;
+    case QEvent::TouchBegin:
+        kind = Press;
+        break;
     case QEvent::MouseMove:
-        if (m_pressed)
-            track(static_cast<QMouseEvent *>(event)->scenePosition());
-        return false;
+        kind = fromTouch(event) ? None : Move;
+        break;
+    case QEvent::TouchUpdate:
+        kind = Move;
+        break;
     case QEvent::MouseButtonRelease:
+        kind = fromTouch(event) ? None : Release;
+        break;
     case QEvent::TouchEnd:
     case QEvent::TouchCancel:
-    case QEvent::UngrabMouse:
-        m_pressed = false;
+        kind = Release;
+        break;
+    default:
+        break;
+    }
+    if (kind == None)
+        return false;
+    const auto *pe = static_cast<QPointerEvent *>(event);
+    if (!m_flickable || !m_window || pe->points().isEmpty() || !atBound()) {
         cancel();
         return false;
-    default:
+    }
+    if (kind == Press ? m_pressed : !m_pressed)
+        return false;
+    if (foreignKeptGrab(pe, m_flickable)) {
+        cancel();
+        m_pressed = false;
         return false;
     }
+    const QPointF scenePos = pe->points().first().scenePosition();
+    switch (kind) {
+    case Press:
+        press(scenePos);
+        break;
+    case Move:
+        track(scenePos);
+        break;
+    default:
+        m_pressed = false;
+        cancel();
+        break;
+    }
+    return false;
 }
