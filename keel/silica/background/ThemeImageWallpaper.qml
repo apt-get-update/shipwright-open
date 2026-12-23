@@ -20,6 +20,7 @@
 import QtQuick
 import QtQuick.Window
 import Sailfish.Silica 1.0
+import Sailfish.Silica 1.0 as KeelSilica
 
 Item {
     id: wallpaper
@@ -74,7 +75,10 @@ Item {
         anchors.fill: parent
         visible: !wallpaper.filtered
         source: visible ? wallpaper._source : ""
-        sourceSize.height: Screen.height
+        // Silica's Screen, qualified (an unqualified `Screen` depends on the
+        // import order and Qt version: tst_screen.qml); null while the
+        // engine tears down.
+        sourceSize.height: KeelSilica.Screen ? KeelSilica.Screen.height : 0
         cache: false
         asynchronous: true
         smooth: true

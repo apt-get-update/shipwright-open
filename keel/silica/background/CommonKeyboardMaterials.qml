@@ -51,11 +51,13 @@ QtObject {
     // singleton which can't import Sailfish.Silica.Background.
     property MaterialPrivate glass: MaterialPrivate {
         property url noiseTexture: "noise.png"
-        property var noiseMatrix: Qt.matrix4x4(
+        // Keel: `Screen` is null while the engine tears its singletons
+        // down (the binding re-runs then): identity then, not a TypeError.
+        property var noiseMatrix: Screen ? Qt.matrix4x4(
                         Screen.width / 64, 0, 0, 0,
                         0, Screen.height / 64, 0, 0,
                         0, 0, 1, 0,
-                        0, 0, 0, 1)
+                        0, 0, 0, 1) : Qt.matrix4x4()
 
         vertexShader: "
     attribute highp vec4 position;

@@ -12,6 +12,7 @@
 // Image status as the loader sees it: Loading, Ready, else Error.
 import QtQuick
 import QtQuick.Window
+import Sailfish.Silica 1.0 as KeelSilica
 
 Image {
     id: wallpaper
@@ -24,7 +25,9 @@ Image {
 
     objectName: "keelImageWallpaper"
     source: imageUrl.toString() !== "" ? "image://silica-square/" + encodeURIComponent(imageUrl.toString()) : ""
-    sourceSize.height: Screen.height
+    // Silica's Screen, qualified (tst_screen.qml); null while the engine
+    // tears down.
+    sourceSize.height: KeelSilica.Screen ? KeelSilica.Screen.height : 0
     cache: false
     asynchronous: true
     smooth: true

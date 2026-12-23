@@ -71,12 +71,19 @@ Item {
         // or scheme defaults once colorScheme / highlightColor is written)
         // give the default for the palette's scheme.
         function test_palette_written_and_inherited() {
-            var o = Qt.createQmlObject("import Sailfish.Silica 1.0; SilicaItem { "
+            // The parent is a SilicaControl: a plain SilicaItem is not a
+            // palette source (tst_palettesource.qml).
+            var o = Qt.createQmlObject("import Sailfish.Silica 1.0; SilicaControl { "
                                        + "palette.colorScheme: Theme.LightOnDark; "
                                        + "SilicaItem { objectName: \"child\" } }", root, "overlayprobe")
             // Written to the ambience's own scheme: still the default.
             compare(alpha(o.palette._wallpaperOverlayColor), 153)
-            var child = o.children[0]
+            var child = null
+            for (var i = 0; i < o.children.length; ++i) {
+                if (o.children[i].objectName === "child")
+                    child = o.children[i]
+            }
+            verify(child)
             compare(alpha(child.palette._wallpaperOverlayColor), 153)
             o.palette.colorScheme = Theme.DarkOnLight
             // The child inherits the scheme, so its value follows.
