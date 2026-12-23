@@ -97,7 +97,7 @@ private:
     static QSGMaterial *materialOf(QQuickItem *item)
     {
         QSGNode *node = QQuickItemPrivate::get(item)->paintNode;
-        if (!node || node->type() != QSGNode::GeometryNode)
+        if (!node || node->type() != QSGNode::GeometryNodeType)
             return nullptr;
         return static_cast<QSGGeometryNode *>(node)->material();
     }
