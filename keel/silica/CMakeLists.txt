@@ -292,8 +292,8 @@ qt_add_qml_module(silicaprivateplugin
         plugin/cpp/private/textsupport.cpp plugin/cpp/private/textsupport.h
         plugin/cpp/private/textbaseitem.cpp plugin/cpp/private/textbaseitem.h
         plugin/cpp/private/misc.cpp plugin/cpp/private/misc.h
-        plugin/cpp/private/windowbackground.cpp plugin/cpp/private/windowbackground.h
         plugin/cpp/private/animatedloader.cpp plugin/cpp/private/animatedloader.h
+        plugin/cpp/private/wallpaperwindow.cpp plugin/cpp/private/wallpaperwindow.h
         plugin/cpp/private/pagenavigation.h
         plugin/cpp/private/pagestackgesture.cpp plugin/cpp/private/pagestackgesture.h
         plugin/cpp/private/pagedview.cpp plugin/cpp/private/pagedview.h
@@ -358,6 +358,7 @@ qt_add_qml_module(silicaplugin
         plugin/cpp/pagenavigationtype.h plugin/cpp/private/pagenavigation.h
         plugin/cpp/private/translator.cpp plugin/cpp/private/translator.h
         plugin/cpp/private/touchblocker.cpp plugin/cpp/private/touchblocker.h
+        plugin/cpp/private/windowbackground.cpp plugin/cpp/private/windowbackground.h
 )
 target_include_directories(silicaplugin PRIVATE plugin/cpp plugin/cpp/private)
 target_link_libraries(silicaplugin PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
@@ -399,18 +400,45 @@ foreach(_f IN LISTS _silica_background_qml)
     get_filename_component(_name "${_f}" NAME)
     set_source_files_properties(${_f} PROPERTIES QT_RESOURCE_ALIAS "${_name}")
 endforeach()
+# The app's wallpaper (design/silica-spec/6-background-gpu.adoc, sections
+# 8-9): ImageWallpaper, ThemeImageWallpaper and WallpaperLoader, with the
+# module's "silica-square" image provider (plugin/cpp/backgroundplugin.cpp).
+# ThemeImageWallpaper's filtered picture (KeelFilteredWallpaper.qml) needs
+# FilteredImage and the Filters singleton (GlassBlur): built only when they
+# are in the tree; without them ThemeImageWallpaper shows its picture
+# unfiltered.
+set(_silica_wallpaper_qml background/ImageWallpaper.qml background/ThemeImageWallpaper.qml
+    background/WallpaperLoader.qml)
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/background/FilteredImage.qml"
+        AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/background/Filters.qml")
+    list(APPEND _silica_wallpaper_qml background/KeelFilteredWallpaper.qml)
+    # Loaded by URL from ThemeImageWallpaper.qml, not a module type.
+    set_source_files_properties(background/KeelFilteredWallpaper.qml PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
+endif()
+foreach(_f IN LISTS _silica_wallpaper_qml)
+    get_filename_component(_name "${_f}" NAME)
+    set_source_files_properties(${_f} PROPERTIES QT_RESOURCE_ALIAS "${_name}")
+endforeach()
+list(APPEND _silica_background_qml ${_silica_wallpaper_qml})
 set_source_files_properties(background/noise.png PROPERTIES QT_RESOURCE_ALIAS noise.png)
 keel_qml_discard_sources(${_silica_background_qml})
 qt_add_qml_module(silicabackgroundplugin
     URI Sailfish.Silica.Background
     VERSION 1.0
     PLUGIN_TARGET silicabackgroundplugin
+    NO_GENERATE_PLUGIN_SOURCE
+    CLASS_NAME SailfishSilicaBackgroundPlugin
     OUTPUT_DIRECTORY "${KEEL_QML_OUTPUT_DIR}/Sailfish/Silica/Background"
     RESOURCE_PREFIX /qt/qml
     DEPENDENCIES QtQuick Sailfish.Silica.private
     QML_FILES ${_silica_background_qml}
     RESOURCES background/noise.png
+    SOURCES
+        plugin/cpp/backgroundplugin.cpp
+        plugin/cpp/squareimageprovider.cpp plugin/cpp/squareimageprovider.h
 )
+target_include_directories(silicabackgroundplugin PRIVATE plugin/cpp)
+target_link_libraries(silicabackgroundplugin PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
 add_dependencies(silicabackgroundplugin silicaprivateplugin)
 
 # ---------------------------------------------------------------------------

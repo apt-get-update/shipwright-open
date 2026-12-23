@@ -4,6 +4,7 @@
 // Clean-room; see palette.h.
 
 #include "palette.h"
+#include "themerules.h"
 
 #include <QHash>
 #include <QMetaMethod>
@@ -99,6 +100,15 @@ const SilicaClass &silicaClass(const QMetaObject *mo)
 KeelPalette::KeelPalette(QObject *parent)
     : QObject(parent)
 {
+    connect(this, &KeelPalette::changed, this, &KeelPalette::wallpaperOverlayColorChanged);
+}
+
+QColor KeelPalette::wallpaperOverlayColor() const
+{
+    // No ambience key for this role: whether the palette copies its source
+    // or uses the scheme defaults, the value is the default for its scheme
+    // (3-look.adoc, ANSWERED B18).
+    return keel::theme::wallpaperOverlayColor(colorScheme());
 }
 
 // The engine of a palette QML created, or of the item that made one itself

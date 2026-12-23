@@ -3,7 +3,7 @@
 // Direct mode: BACKGROUND_ATTRIBUTES, the JSON of the background attributes
 // the app set explicitly (palette.colorScheme, background.color as
 // #AARRGGBB, background.material), rebuilt when one changes and sent with
-// the next polish (ApplicationWindow.qml, WindowBackground).
+// the next polish (ApplicationWindow.qml, ApplicationBackground).
 import QtQuick
 import QtQuick.Window
 import QtTest

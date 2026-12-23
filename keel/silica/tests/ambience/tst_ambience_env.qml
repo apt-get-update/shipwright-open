@@ -34,6 +34,20 @@ TestCase {
         verify(Qt.colorEqual(Theme.secondaryHighlightColor, "#3a7bbd"))
     }
 
+    // Theme._wallpaperOverlayColor by scheme (6-background-gpu.adoc, B17
+    // Q10): white at alpha 90 on this light ambience, black at alpha 153
+    // after a switch to dark, re-notified.
+    function test_wallpaper_overlay_color() {
+        verify(Qt.colorEqual(Theme._wallpaperOverlayColor, Qt.rgba(1, 1, 1, 90 / 255)))
+        var spy = Qt.createQmlObject("import QtTest 1.0; SignalSpy { signalName: 'wallpaperOverlayColorChanged' }", this)
+        spy.target = Theme
+        Ambience.applyForwarded("/desktop/jolla/theme/color_scheme=lightondark\n")
+        verify(spy.count > 0)
+        verify(Qt.colorEqual(Theme._wallpaperOverlayColor, Qt.rgba(0, 0, 0, 153 / 255)))
+        Ambience.applyForwarded("")
+        verify(Qt.colorEqual(Theme._wallpaperOverlayColor, Qt.rgba(1, 1, 1, 90 / 255)))
+    }
+
     function test_runtime_update() {
         var spy = Qt.createQmlObject("import QtTest 1.0; SignalSpy { signalName: 'ambienceChanged' }", this)
         spy.target = Ambience

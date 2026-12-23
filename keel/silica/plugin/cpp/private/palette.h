@@ -61,6 +61,10 @@ class KeelPalette : public QObject, public QQmlParserStatus
     Q_PROPERTY(QColor overlayBackgroundColor READ overlayBackgroundColor WRITE setOverlayBackgroundColor RESET resetOverlayBackgroundColor NOTIFY changed FINAL)
     Q_PROPERTY(QColor backgroundGlowColor READ backgroundGlowColor WRITE setBackgroundGlowColor RESET resetBackgroundGlowColor NOTIFY changed FINAL)
     Q_PROPERTY(QColor errorColor READ errorColor WRITE setErrorColor RESET resetErrorColor NOTIFY changed FINAL)
+    // The colour over the app's wallpaper for this palette's colour scheme
+    // (design/silica-spec/6-background-gpu.adoc, B17 Q10; themerules.h).
+    // Read-only.
+    Q_PROPERTY(QColor _wallpaperOverlayColor READ wallpaperOverlayColor NOTIFY wallpaperOverlayColorChanged FINAL)
 
 public:
     enum Role {
@@ -98,6 +102,7 @@ public:
     QColor color(Role role) const;
     void setColor(Role role, const QColor &color);
     void resetColor(Role role);
+    QColor wallpaperOverlayColor() const;
 
 #define KEEL_PALETTE_ACCESSORS(name, Name, role)                                                   \
     QColor name() const { return color(role); }                                                    \
@@ -117,6 +122,8 @@ public:
 signals:
     void changed();
     void parentHighlightedChanged();
+    // Emitted with every changed() (colour scheme or ambience).
+    void wallpaperOverlayColorChanged();
 
 private slots:
     void resolve();

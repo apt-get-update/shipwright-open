@@ -23,6 +23,7 @@ import QtQuick.Window 2.15 as QtWindow
 import Keel 1.0
 import Sailfish.Silica.private 1.0
 import Sailfish.Silica 1.0 as KeelSilica // Silica's Screen (its rounded corners)
+import Sailfish.Silica.Background 1.0 as Background
 
 Item {
     id: window
@@ -47,7 +48,16 @@ Item {
     readonly property int orientation: _effectiveOrientation
     readonly property real screenRotation: _degrees(_effectiveOrientation)
     property real bottomMargin: 0
-    readonly property WindowBackground background: WindowBackground { }
+    readonly property ApplicationBackground background: ApplicationBackground {
+        // Silica's BSD rule (design/silica-spec/6-background-gpu.adoc,
+        // section 9): no wallpaper of the app's own without an image, the
+        // plain ImageWallpaper without a filter, else ThemeImageWallpaper.
+        wallpaper: image.toString() === ""
+                   ? undefined
+                   : (filter === "" ? window._imageWallpaperComponent : window._themeWallpaperComponent)
+    }
+    readonly property Component _imageWallpaperComponent: Component { Background.ImageWallpaper { } }
+    readonly property Component _themeWallpaperComponent: Component { Background.ThemeImageWallpaper { } }
     // The window's palette: a colour scheme set on it goes to Lipstick
     // (BACKGROUND_ATTRIBUTES).
     /*override*/ readonly property Palette palette: Palette { }
@@ -74,9 +84,13 @@ Item {
     // when _opaque). Empty: none.
     property bool _opaque: false
     property rect _backgroundRect: Qt.rect(0, 0, 0, 0)
+    // A background colour the app set itself (background.color otherwise
+    // follows Theme._wallpaperOverlayColor, the compositor's tone over the
+    // wallpaper: Keel's own drawing below has its own tone).
+    readonly property bool _explicitBackgroundColor: window.background._colorExplicit && window.background.color.a > 0
     // As in Silica: transparent unless the app sets a background colour
     // (DialogHeader fills its band with it over the wallpaper).
-    readonly property color _backgroundColor: window.background.color.a > 0 ? window.background.color
+    readonly property color _backgroundColor: window._explicitBackgroundColor ? window.background.color
                                                                            : Theme.rgba(Theme.overlayBackgroundColor, 0)
     property color dimmedRegionColor: Theme.highlightDimmerColor
     // Faded out and in by Silica's page orientation transition. In direct
@@ -172,7 +186,7 @@ Item {
     // (keel/silica/tests/screenshots/reference/SOURCES.md).
     Rectangle {
         anchors.fill: parent
-        visible: Shell.phone && window.background.color.a > 0
+        visible: Shell.phone && window._explicitBackgroundColor
         color: window.background.color
     }
     Item {
@@ -180,10 +194,12 @@ Item {
         anchors.fill: parent
         visible: !Shell.phone
         readonly property bool light: Theme.colorScheme === Theme.DarkOnLight
-        readonly property color color: window.background.color.a > 0 ? window.background.color
+        readonly property color color: window._explicitBackgroundColor ? window.background.color
                                                                      : (light ? "#e9eff2" : "#060b12")
-        readonly property string wallpaper: window.background.image.toString() !== ""
-                                            ? window.background.image.toString()
+        // The app's own wallpaper (background.image) is drawn by
+        // background.wallpaper (appWallpaper below), the ambience's here.
+        readonly property string wallpaper: window.background.wallpaper
+                                            ? ""
                                             : (Theme._backgroundImage !== ""
                                                ? Theme._backgroundImage
                                                : "qrc:/qt/qml/Sailfish/Silica/ambience/harbour-"
@@ -197,7 +213,7 @@ Item {
             id: wallpaperImage
             objectName: "keelAmbienceWallpaper"
             anchors.fill: parent
-            visible: window.background.color.a === 0 && status === Image.Ready
+            visible: !window._explicitBackgroundColor && status === Image.Ready
             smooth: true
             cache: true
             // A new size re-crops and re-blurs: only whole pixels count.
@@ -221,7 +237,7 @@ Item {
         Image {
             id: previousWallpaper
             anchors.fill: parent
-            visible: opacity > 0 && status === Image.Ready && window.background.color.a === 0
+            visible: opacity > 0 && status === Image.Ready && !window._explicitBackgroundColor
             opacity: 0
             smooth: true
             cache: true
@@ -256,6 +272,19 @@ Item {
             fillMode: Image.Tile
             smooth: false
             opacity: defaultBackground.light ? 0.6 : 1.0
+        }
+        // The app's own wallpaper, as Silica's WallpaperLoader fills its
+        // WallpaperWindow: the component background.wallpaper names, given
+        // imageUrl and wallpaperFilter, centred, covering, cross-faded.
+        // Keel draws it in the app window (no separate WallpaperWindow, no
+        // raise / lower: phone only).
+        Background.WallpaperLoader {
+            id: appWallpaper
+            objectName: "keelAppWallpaper"
+            anchors.fill: parent
+            visible: !window._explicitBackgroundColor
+            wallpaper: !Shell.phone && window.background.wallpaper ? window.background.wallpaper : undefined
+            properties: ({ "imageUrl": window.background.image, "wallpaperFilter": window.background.filter })
         }
     }
 

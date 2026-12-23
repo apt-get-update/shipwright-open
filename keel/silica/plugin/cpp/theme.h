@@ -145,6 +145,15 @@ class KeelTheme : public QObject
     // provider has no graphic-shader-texture) and "" (the glass).
     Q_PROPERTY(QUrl _patternImage READ patternImage NOTIFY patternImageChanged FINAL)
     Q_PROPERTY(QString _backgroundMaterial READ backgroundMaterial NOTIFY backgroundMaterialChanged FINAL)
+    // Silica's ambience wallpaper filter name (Theme::wallpaperFilter;
+    // 6-background-gpu.adoc section 9): the ambience's `filter` when it has
+    // one, else "" (ApplicationWindow.background.filter then uses
+    // "glassBlur").
+    Q_PROPERTY(QString _wallpaperFilter READ wallpaperFilter NOTIFY wallpaperFilterChanged FINAL)
+    // The colour over the app's wallpaper (B17 Q10, CORRECTED B18): no
+    // ambience key, always the default for the colour scheme
+    // (themerules.h). Read-only.
+    Q_PROPERTY(QColor _wallpaperOverlayColor READ wallpaperOverlayColor NOTIFY wallpaperOverlayColorChanged FINAL)
 
 public:
     enum ColorScheme { LightOnDark, DarkOnLight };
@@ -270,6 +279,8 @@ public:
     QString backgroundImage() const { return m_backgroundImage; }
     QUrl patternImage() const;
     QString backgroundMaterial() const { return m_backgroundMaterial; }
+    QString wallpaperFilter() const { return m_wallpaperFilter; }
+    QColor wallpaperOverlayColor() const { return m_wallpaperOverlayColor; }
 
     // Methods
     Q_INVOKABLE qreal dp(qreal size) const { return size * m_pixelRatio; }
@@ -373,6 +384,8 @@ signals:
     void _backgroundImageChanged();
     void patternImageChanged();
     void backgroundMaterialChanged();
+    void wallpaperFilterChanged();
+    void wallpaperOverlayColorChanged();
 
 private:
     // JavaScript's Math.round for the values Theme.qml computed with it.
@@ -416,6 +429,8 @@ private:
     QString m_backgroundImage;
     QUrl m_patternImage;  // the ambience's; empty: Keel's glass pattern
     QString m_backgroundMaterial;
+    QString m_wallpaperFilter;
+    QColor m_wallpaperOverlayColor = QColor(0, 0, 0, 153);
     qreal m_pixelRatio = 1.0;
     int m_fontSizes[7] = {};
     bool m_phoneScreen = true;

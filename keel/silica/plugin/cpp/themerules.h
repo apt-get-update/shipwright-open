@@ -12,6 +12,7 @@
 #include <cmath>
 
 #include <QByteArray>
+#include <QColor>
 #include <QList>
 #include <QProcessEnvironment>
 #include <QScreen>
@@ -129,6 +130,15 @@ inline qreal forwardedPixelRatio()
         }
     }
     return ratio;
+}
+
+// Theme._wallpaperOverlayColor and Palette._wallpaperOverlayColor
+// (design/silica-spec/6-background-gpu.adoc, B17 Q10 CORRECTED B18): no
+// ambience key; always the scheme default, black at alpha 153 (LightOnDark,
+// 0) or white at alpha 90 (DarkOnLight, 1).
+inline QColor wallpaperOverlayColor(int colorScheme)
+{
+    return colorScheme == 1 ? QColor(255, 255, 255, 90) : QColor(0, 0, 0, 153);
 }
 
 } // namespace keel::theme

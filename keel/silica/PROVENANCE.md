@@ -988,9 +988,12 @@ BSD QML uses; Silica's own files are proprietary or native.
   `GridItemRemorseContainer`, `HighlightImageBase`, `OverlayGradientBase`,
   `QuickScrollButtonBase`, `TextEditorLabel`,
   `TimePickerGlassItem`, `Underline`, `VariantInterpolator`
-  (`qml/private/`); `PageStackBase`, `TextBaseItem`, `WindowBackground` (`plugin/cpp/private/`).
-- `Sailfish.Silica.Background`: `ColorBackground`, `Corners`
-  (`background/`; Silica's Background module QML is proprietary).
+  (`qml/private/`); `PageStackBase`, `TextBaseItem`, `ApplicationBackground` (`plugin/cpp/private/windowbackground.*`, in Sailfish.Silica).
+- `Sailfish.Silica.Background`: `ColorBackground`, `Corners`, `ImageWallpaper`,
+  `ThemeImageWallpaper`, `WallpaperLoader` and the
+  `silica-square` image provider (`background/`, `plugin/cpp/`; Silica's
+  Background module QML is proprietary: written from the behaviour spec,
+  design/silica-spec/6-background-gpu.adoc sections 8-9).
 - Look values measured from published Sailfish OS 4/5 screenshots and the
   colour values of Jolla's stock `.ambience` files (Theme font sizes and
   families, page margin, button widths, secondary and highlight background

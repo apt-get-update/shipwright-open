@@ -90,7 +90,9 @@ void KeelTheme::update()
         set(m_backgroundImage, a->property("backgroundImage").toString());
         set(m_patternImage, a->property("pattern").toUrl());
         set(m_backgroundMaterial, a->property("material").toString());
+        set(m_wallpaperFilter, a->property("filter").toString());
     }
+    set(m_wallpaperOverlayColor, keel::theme::wallpaperOverlayColor(m_colorScheme));
 
     set(m_screenWidth, static_cast<qreal>(screenWidth(m_screen)));
     set(m_phoneScreen, phoneSized(m_screen));
@@ -204,6 +206,8 @@ void KeelTheme::emitChanged()
     emit _backgroundImageChanged();
     emit patternImageChanged();
     emit backgroundMaterialChanged();
+    emit wallpaperFilterChanged();
+    emit wallpaperOverlayColorChanged();
 }
 
 QUrl KeelTheme::patternImage() const
