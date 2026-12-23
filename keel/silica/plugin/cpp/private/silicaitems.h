@@ -20,7 +20,9 @@
 // A control (SilicaControlBase) is a focus scope, accepts every mouse button
 // (it still ignores the events: alone it grabs nothing), and its
 // `highlighted` starts set (false): it follows its ancestor only once reset.
-// Only controls and Silica mouse areas pass their highlight down
+// A Silica mouse area is a focus scope too, and its `highlighted` also
+// starts set (false), following its ancestor only once reset. Only controls
+// and Silica mouse areas pass their highlight down
 // (__keel_highlight_source, palette.h): a plain SilicaItem is skipped.
 //
 // Native rather than QML (they were qml/SilicaItem.qml,

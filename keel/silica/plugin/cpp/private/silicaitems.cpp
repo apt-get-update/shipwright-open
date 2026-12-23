@@ -78,10 +78,17 @@ KeelSilicaControl::KeelSilicaControl(QQuickItem *parent)
     setHighlighted(false);
 }
 
+// A Silica mouse area's `highlighted` starts set (false), as a control's: it
+// follows its ancestor only once reset. So a ContextMenu, a mouse area opened
+// inside its ListItem, keeps its items white while the ListItem is
+// highlighted. It still passes its own highlight down, and it is a focus
+// scope.
 KeelSilicaMouseArea::KeelSilicaMouseArea(QQuickItem *parent)
     : QQuickMouseArea(parent)
 {
+    setFlag(ItemIsFocusScope);
     followParentHighlight(this, m_style.palette(), &m_style);
+    setHighlighted(false);
 }
 
 void KeelSilicaMouseArea::classBegin()
