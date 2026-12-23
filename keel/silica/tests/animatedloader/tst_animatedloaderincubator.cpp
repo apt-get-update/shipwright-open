@@ -7,6 +7,7 @@
 // Built with KEEL_ANIMATEDLOADER_TESTING, which counts live incubators.
 
 #include <QtTest>
+#include <QDir>
 #include <QQmlComponent>
 #include <QQmlEngine>
 
@@ -18,11 +19,18 @@ class tst_AnimatedLoaderIncubator : public QObject
 
     static QObject *createLoader(QQmlEngine &engine)
     {
+        // A local URL: a non-local one (memory:) loads its imports
+        // asynchronously, so the component is not ready at create().
         QQmlComponent component(&engine);
         component.setData("import QtQuick\n"
                           "import KeelTest\n"
                           "AnimatedLoader { source: Component { Item {} } }\n",
-                          QUrl(QStringLiteral("memory:/loader.qml")));
+                          QUrl::fromLocalFile(QDir::temp().absoluteFilePath(
+                              QStringLiteral("tst_animatedloaderincubator.qml"))));
+        if (!component.isReady()) {
+            qWarning() << "component not ready:" << component.status() << component.errorString();
+            return nullptr;
+        }
         QObject *object = component.create();
         if (!object)
             qWarning() << component.errorString();

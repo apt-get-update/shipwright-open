@@ -369,7 +369,9 @@ Item {
         }
 
         // ... and a later one: transitioning at the assignment, the load at
-        // the next polish (measured: ~10 ms later).
+        // the next polish (measured: ~10 ms later). This logger runs no
+        // animation, so the transition ends inside the swap, before
+        // statusChanged (as in test_ready_order).
         function test_sync_later_load_no_loading_status() {
             var l = createTemporaryObject(statusLogger, root, { "source": undefined })
             compare(l.status, AnimatedLoader.Null)
@@ -381,7 +383,8 @@ Item {
             settle(l)
             compare(l.status, AnimatedLoader.Ready)
             compare(l.statuses, [AnimatedLoader.Ready])
-            compare(l.events, ["transitioning:true", "initializeItem", "itemChanged", "status:1", "loaded"])
+            compare(l.events, ["transitioning:true", "initializeItem", "itemChanged",
+                               "transitioning:false", "status:1", "loaded"])
             // A second synchronous load: Ready again, still no Loading.
             l.statuses = []
             loadNow(l, content)

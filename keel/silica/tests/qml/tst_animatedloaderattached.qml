@@ -385,14 +385,23 @@ Item {
             var deferred = l.initialized
             compare(l.status, AnimatedLoader.Loading)
             compare(l.item, null)
+            verify(deferred)
+            // The superseded item is deleted after the polish that drops
+            // it: its Ready comes from loaded(), inside that polish.
+            var eventsAfterReady
+            l.loaded.connect(function() {
+                if (eventsAfterReady === undefined) {
+                    l.events = []
+                    deferred.ready()
+                    eventsAfterReady = l.events.slice()
+                }
+            })
             loadNow(l, plain)
+            verify(eventsAfterReady !== undefined, "loaded() came")
+            compare(eventsAfterReady, [], "a superseded item's Ready is ignored")
             verify(l.item)
             verify(l.item !== deferred)
             compare(l.status, AnimatedLoader.Ready)
-            l.events = []
-            if (deferred)
-                deferred.ready()
-            compare(l.events, [], "a superseded item's Ready is ignored")
         }
 
         // Unloading while an item waits drops it.
