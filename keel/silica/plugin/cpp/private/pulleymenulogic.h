@@ -36,11 +36,16 @@
 //  - a flickable resting at a pull-down menu's inactive position stays
 //    there when the position moves (a header that grows once loaded). As in
 //    Silica, a push-up menu's rest never moves the view;
-// BounceEffect, clean-room: for a view that stops at its bounds, `difference`
-// is how far the pointer has been dragged on past the bound the view rests
-// at, less the start drag distance; `active` while it is positive. As in
-// Silica, only a view that flicks vertically and whose content is taller than
-// the view bounces (content that fits: only under a pulley menu).
+// BounceEffect, clean-room: `difference` is how far the pointer has been
+// dragged on past the bound the view is at (atYBeginning/End,
+// atXBeginning/End), less the start drag distance; `active` while it is
+// positive. As in Silica, whatever the bounds behaviour: an axis bounces
+// when the view flicks along it, or its content size is not the view's; on
+// a view whose content fits, only towards a pulley menu that is there
+// (pullDownMenu at the top, pushUpMenu at the bottom); sideways only when
+// the content is wider than the view, and then the larger of the two
+// overscrolls counts. Only a visible, enabled, interactive view bounces:
+// one that stops being so cancels the bounce.
 #ifndef KEEL_PULLEYMENULOGIC_H
 #define KEEL_PULLEYMENULOGIC_H
 
@@ -140,18 +145,22 @@ signals:
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
-private:
+private slots:
     void watchWindow();
+
+private:
+    void cancel();
     void setDifference(qreal difference);
-    bool bouncesVertically() const;
+    qreal overscroll(bool vertical, qreal pos);
     void track(const QPointF &scenePos);
 
     QPointer<QQuickItem> m_flickable;
     QPointer<QQuickWindow> m_window;
     bool m_pressed = false;
-    bool m_hasEdge = false;
+    bool m_hasEdgeX = false; // at a bound, with the pointer's baseline below
+    bool m_hasEdgeY = false;
+    qreal m_edgeX = 0;
     qreal m_edgeY = 0;
-    int m_edge = 0; // -1 at the beginning, 1 at the end
     qreal m_difference = 0;
     QList<QObject *> m_data;
 };
