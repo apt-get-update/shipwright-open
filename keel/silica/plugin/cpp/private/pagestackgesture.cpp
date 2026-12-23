@@ -16,11 +16,12 @@
 #include <QUrl>
 #include <QtMath>
 
-// A control: accepts every mouse button (the base), the gesture takes
-// touch too.
+// As in Silica: the left mouse button only (the control base takes every
+// one); the gesture takes touch too.
 KeelPageStackBase::KeelPageStackBase(QQuickItem *parent)
     : KeelSilicaControl(parent)
 {
+    setAcceptedMouseButtons(Qt::LeftButton);
     setFiltersChildMouseEvents(true);
     setAcceptTouchEvents(true);
 }
@@ -328,6 +329,14 @@ void KeelPageStackBase::updateDifferences()
 bool KeelPageStackBase::dispatch(QPointerEvent *event, const QEventPoint &point, QEvent::Type type,
                                  bool *result)
 {
+    // As in Silica: a release ends the gesture at once, with no container
+    // or page needed, and its point does not move the page (the last move
+    // set the distances).
+    if (type == QEvent::MouseButtonRelease || type == QEvent::TouchEnd) {
+        handleRelease();
+        *result = false;
+        return true;
+    }
     QPointF pos;
     if (!mapPointer(point.scenePosition(), &pos))
         return false;
@@ -339,17 +348,8 @@ bool KeelPageStackBase::dispatch(QPointerEvent *event, const QEventPoint &point,
         m_pointId = point.id();
         *result = handlePress(pos);
         break;
-    case QEvent::MouseMove:
-    case QEvent::TouchUpdate:
-        *result = handleMove(pos);
-        break;
     default:
-        // Keel: the release point still moves the page (its last move may
-        // be short of it).
-        if (m_captured && m_grabbing)
-            handleMove(pos);
-        handleRelease();
-        *result = false;
+        *result = handleMove(pos);
         break;
     }
     m_event = nullptr;
@@ -434,28 +434,30 @@ bool KeelPageStackBase::childMouseEventFilter(QQuickItem *item, QEvent *event)
     }
 }
 
+// As in Silica: the item's own press, moves and release stay accepted,
+// whether the press latched or not (the item keeps the press no child
+// took).
 void KeelPageStackBase::mousePressEvent(QMouseEvent *event)
 {
-    // A press no child took (or one the filter already saw): the item
-    // keeps it while `pressed`.
-    bool result = m_pressed;
+    bool result = false;
+    // One the filter already saw is not run twice.
     if (!m_pressed && !m_grabbing)
         dispatch(event, event->point(0), QEvent::MouseButtonPress, &result);
-    event->setAccepted(result);
+    event->accept();
 }
 
 void KeelPageStackBase::mouseMoveEvent(QMouseEvent *event)
 {
     bool result = false;
-    if ((!m_pressed && !m_grabbing) || !dispatch(event, event->point(0), QEvent::MouseMove, &result))
-        event->ignore();
+    dispatch(event, event->point(0), QEvent::MouseMove, &result);
+    event->accept();
 }
 
 void KeelPageStackBase::mouseReleaseEvent(QMouseEvent *event)
 {
     bool result = false;
-    if ((!m_pressed && !m_grabbing) || !dispatch(event, event->point(0), QEvent::MouseButtonRelease, &result))
-        event->ignore();
+    dispatch(event, event->point(0), QEvent::MouseButtonRelease, &result);
+    event->accept();
 }
 
 void KeelPageStackBase::mouseUngrabEvent()

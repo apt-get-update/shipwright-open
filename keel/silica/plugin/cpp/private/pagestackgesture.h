@@ -174,8 +174,9 @@ protected:
     void touchUngrabEvent() override;
 
 private:
-    // Map the point and run handlePress / handleMove / handleRelease for
-    // it; false when there is no gesture (no container or page).
+    // Map the point and run handlePress / handleMove for it (handleRelease
+    // at once, unmapped); false when there is no gesture (no container or
+    // page).
     bool dispatch(QPointerEvent *event, const QEventPoint &point, QEvent::Type type, bool *result);
     bool mapPointer(const QPointF &scenePos, QPointF *pos) const;
     bool grabConflict() const;

@@ -36,11 +36,33 @@ Item {
         }
     }
 
+    // A stack over a MouseArea; its page takes no press.
+    Component {
+        id: overComponent
+        Item {
+            property alias under: under
+            property alias stack: stack
+            anchors.fill: parent
+            MouseArea { id: under; anchors.fill: parent; acceptedButtons: Qt.AllButtons }
+            Private.PageStackBase {
+                id: stack
+                anchors.fill: parent
+                backNavigation: false
+                _currentContainer: container
+                currentPage: page
+                Item { id: container; width: 10; height: 10 }
+                Item { id: page; anchors.fill: parent }
+            }
+        }
+    }
+
     SignalSpy { id: spy }
 
     property var order: []
+    property real leftAtRelease: -1
     Connections {
         target: win.pageStack
+        function onReleased() { leftAtRelease = win.pageStack._leftFlickDifference }
         function onPressed() { order.push("pressed") }
         function onPressedChanged() { order.push("pressedChanged " + win.pageStack.pressed) }
     }
@@ -321,6 +343,43 @@ Item {
             compare(stack._upFlickDifference, 0)
             compare(stack._downFlickDifference, 0)
             stack.handleRelease()
+        }
+
+        // As in Silica: the release point does not move the page; the
+        // distances at released() are those of the last move.
+        function test_release_point_does_not_move_the_page() {
+            var capture = Math.floor(Theme.startDragDistance * 1.5) + 2
+            leftAtRelease = -1
+            mousePress(win, 100, 400)
+            mouseMove(win, 100 + capture, 400, 10)
+            mouseMove(win, 100 + capture + 10, 400, 10)
+            mouseMove(win, 100 + capture + 40, 400, 10)
+            compare(win.pageStack._leftFlickDifference, 30)
+            mouseRelease(win, 100 + capture + 90, 400, Qt.LeftButton, Qt.NoModifier, 10)
+            compare(leftAtRelease, 30)
+        }
+
+        // As in Silica: a release needs no container or page.
+        function test_release_without_a_page() {
+            var stack = createTemporaryObject(bareComponent, win.contentItem)
+            mousePress(stack, 100, 100)
+            verify(stack.pressed)
+            stack.currentPage = null
+            mouseRelease(stack, 100, 100)
+            verify(!stack.pressed, "released")
+        }
+
+        // As in Silica: the item keeps a press no child took, even one
+        // that did not latch `pressed`; the left button only.
+        function test_own_press_stays_accepted() {
+            var o = createTemporaryObject(overComponent, win.contentItem)
+            mousePress(o.stack, 100, 100)
+            verify(!o.stack.pressed, "nowhere to go: not pressed")
+            verify(!o.under.pressed, "the press stayed the stack's")
+            mouseRelease(o.stack, 100, 100)
+            mousePress(o.stack, 100, 100, Qt.RightButton)
+            verify(o.under.pressed, "not the right button")
+            mouseRelease(o.stack, 100, 100, Qt.RightButton)
         }
     }
 }
