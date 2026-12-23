@@ -135,13 +135,14 @@ bool KeelPageStackBase::mapPointer(const QPointF &scenePos, QPointF *pos) const
 }
 
 // Another item holds the pointer and keeps it (a Flickable dragging, a
-// MouseArea with preventStealing).
+// MouseArea with preventStealing). As in Silica only keepMouseGrab counts:
+// an item that keeps just the touch grab is no conflict.
 bool KeelPageStackBase::grabConflict() const
 {
     if (!m_event || !m_point)
         return false;
     auto *grabItem = qobject_cast<const QQuickItem *>(m_event->exclusiveGrabber(*m_point));
-    return grabItem && grabItem != this && (grabItem->keepMouseGrab() || grabItem->keepTouchGrab());
+    return grabItem && grabItem != this && grabItem->keepMouseGrab();
 }
 
 // The swipe's take-over distance: 1.5 x Theme.startDragDistance, floored.

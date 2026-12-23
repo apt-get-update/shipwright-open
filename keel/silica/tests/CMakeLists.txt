@@ -342,6 +342,15 @@ add_dependencies(tst_keel_themeicons silicaplugin keelplugin)
 add_test(NAME keel_silica_themeicons COMMAND tst_keel_themeicons)
 set_tests_properties(keel_silica_themeicons PROPERTIES ENVIRONMENT "${_keel_test_env}" TIMEOUT 60)
 
+# PageStackBase's grab conflict (plugin/cpp/private/pagestackgesture.cpp): only
+# a grabber that keeps the mouse grab cancels the stack's press.
+qt_add_executable(tst_keel_pagestackgrab pagestackgrab/tst_pagestackgrab.cpp)
+target_compile_definitions(tst_keel_pagestackgrab PRIVATE KEEL_QML_DIR="${KEEL_QML_OUTPUT_DIR}")
+target_link_libraries(tst_keel_pagestackgrab PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Test)
+add_dependencies(tst_keel_pagestackgrab silicaplugin keelplugin)
+add_test(NAME keel_silica_pagestackgrab COMMAND tst_keel_pagestackgrab)
+set_tests_properties(keel_silica_pagestackgrab PROPERTIES ENVIRONMENT "${_keel_test_env}" TIMEOUT 60)
+
 # Reference screenshots (keel/README.md, "Look (tier C)"): keel-silica-shot renders each
 # scene offscreen with grabToImage(). The test renders every scene into the
 # build tree and fails if a scene does not load; the committed PNGs are made
