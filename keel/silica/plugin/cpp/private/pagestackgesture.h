@@ -207,7 +207,7 @@ private:
     bool m_captured = false;
     bool m_grabbing = false;
     bool m_blocked = false; // went across the axis first: until the next press
-    bool m_back = false;
+    bool m_back = true; // as in Silica: back on, forward off
     bool m_forward = false;
     bool m_noGrabbing = false;
     KeelPageNavigation::Style m_style = KeelPageNavigation::Horizontal;

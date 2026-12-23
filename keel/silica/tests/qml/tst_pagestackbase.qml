@@ -111,6 +111,15 @@ Item {
             compare(spy.count, 1)
         }
 
+        // As in Silica's constructor: back on, forward off, horizontal.
+        function test_navigation_defaults() {
+            var stack = createTemporaryObject(baseComponent, root)
+            compare(stack.backNavigation, true)
+            compare(stack.forwardNavigation, false)
+            compare(stack.navigationStyle, PageNavigation.Horizontal)
+            compare(stack.horizontalNavigationStyle, true)
+        }
+
         // A deleted page reads as null.
         function test_current_page_is_a_weak_pointer() {
             var stack = createTemporaryObject(baseComponent, root)
