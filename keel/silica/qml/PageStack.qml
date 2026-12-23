@@ -498,7 +498,9 @@ PageStackBase {
         flash.opacity = 0.0
         dragInvalidated = false
 
-        if (!peekContainer) {
+        if (!peekContainer && dragDirection !== PageNavigation.Right) {
+            // Modified by Keel: a forward flick with no attached or pending page has
+            // nothing to show; the page below would slide in from the wrong side.
             peekContainer = PageStack.containerBelow(_currentContainer)
             push = false
         }
@@ -554,6 +556,21 @@ PageStackBase {
     property Item _incompleteSnapbackAnimationTarget
     property alias _snapBackAnimation: snapBackAnimation
 
+    // Modified by Keel: slide the current page back, with or without a peek partner.
+    function _snapBackCurrent(): void {
+        if (!_currentContainer)
+            return
+        if (snapBackAnimation.target !== _currentContainer) {
+            snapBackAnimation.stop()
+            snapBackAnimation.target = _currentContainer
+        }
+        if (!snapBackAnimation.running) {
+            snapBackAnimation.duration = _calculateDuration(0, _currentContainer.dragOffset,
+                                                            _currentContainer.transitionLength)
+            snapBackAnimation.restart()
+        }
+    }
+
     onPressed: {
         if (!busy && _currentContainer && _currentContainer.page) {
             if (snapBackAnimation.running) {
@@ -576,7 +593,9 @@ PageStackBase {
         if (!pageChanged) {
             // activate navigation if the page has been dragged far enough
             if (_rightFlickDifference > _flickThreshold) {
-                navigateForward(PageStackAction.Animated)
+                // Modified by Keel: a forward flick that opens no page slides back.
+                if (!navigateForward(PageStackAction.Animated))
+                    _snapBackCurrent()
             } else if (_leftFlickDifference > _flickThreshold) {
                 navigateBack(PageStackAction.Animated, PageNavigation.Left)
             } else if (_upFlickDifference > _flickThreshold) {
