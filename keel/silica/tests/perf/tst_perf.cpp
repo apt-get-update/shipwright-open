@@ -141,8 +141,11 @@ private slots:
         if (software(window))
             QSKIP("the GPU material only");
         QVERIFY2(!QFile::exists(QString::fromLatin1(kGlassShader)), "no shaders yet");
-        QSGMaterial *before = materialOf(early);
-        QVERIFY(before);
+        // The type only: the software node (and its material) is deleted
+        // when the item switches to the GPU path, so no pointer is kept.
+        QSGMaterial *softwareMaterial = materialOf(early);
+        QVERIFY(softwareMaterial);
+        QSGMaterialType *before = softwareMaterial->type();
         // Now the Silica plugin loads, with the shaders.
         QQuickItem *later = create(engine, "import QtQuick\nimport Sailfish.Silica 1.0\n"
                                            "import Sailfish.Silica.private 1.0 as P\n"
@@ -153,7 +156,7 @@ private slots:
         early->update();
         QTRY_VERIFY(materialOf(later));
         QSGMaterialType *gpu = materialOf(later)->type();
-        QVERIFY2(gpu != before->type(), "the later item draws with the glass material");
+        QVERIFY2(gpu != before, "the later item draws with the glass material");
         // Before: the first answer (no shaders) was kept for good.
         QTRY_COMPARE(materialOf(early) ? materialOf(early)->type() : nullptr, gpu);
     }
