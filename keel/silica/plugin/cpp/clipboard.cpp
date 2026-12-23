@@ -32,15 +32,11 @@ void KeelClipboard::setText(const QString &text)
     if (!cb)
         return;
     // As in Silica, an empty text clears the clipboard: nothing is left to
-    // paste, whatever it held.
-    if (text.isEmpty()) {
+    // paste, whatever it held. The signals come from the clipboard's
+    // dataChanged only (once per change), as in Silica: emitting them here
+    // too would notify every change twice.
+    if (text.isEmpty())
         cb->clear();
-    } else {
-        if (cb->text() == text)
-            return;
+    else
         cb->setText(text);
-    }
-    // Some platforms (offscreen, minimal) do not emit dataChanged.
-    emit textChanged();
-    emit hasTextChanged();
 }
