@@ -61,17 +61,12 @@ KeelPagedView::KeelPagedView(QQuickItem *parent)
     QQmlListReference(this, "data").append(m_handler);
     connect(m_handler, &QQuickPointerHandler::activeChanged, this, &KeelPagedView::dragActiveChanged);
     connect(m_handler, &QQuickDragHandler::translationChanged, this, &KeelPagedView::dragTranslationChanged);
-    // Each drag starts along the current page's direction, read at the press
-    // (the handler's first, passive grab), before the axis decides the drag;
-    // only for a press the view takes (interactive, more than one page) and
-    // not while a move animation runs: a press that stops a move keeps the
-    // direction it had.
+    // Each drag starts along the direction read at the press (the handler's
+    // first, passive grab), before the axis decides the drag.
     connect(m_handler, &QQuickPointerHandler::grabChanged, this,
             [this](QPointingDevice::GrabTransition transition, QEventPoint) {
-                if (transition == QPointingDevice::GrabPassive && !m_handler->active()
-                    && m_interactive && m_count > 1
-                    && m_animation->state() != QAbstractAnimation::Running)
-                    readEffectiveDirection();
+                if (transition == QPointingDevice::GrabPassive && !m_handler->active())
+                    readPressDirection();
             });
     updateHandler();
 
@@ -145,12 +140,31 @@ void KeelPagedView::readEffectiveDirection()
                     qmlAttachedPropertiesObject<KeelPagedView>(m_currentItem, false)))
             effective = attached->direction();
     }
+    setEffectiveDirection(effective);
+}
+
+void KeelPagedView::setEffectiveDirection(Direction effective)
+{
     if (effective == m_effective)
         return;
     m_effective = effective;
     updateHandler();
     layout(); // the axis or the sides of the pages around the current one
 }
+
+// An accepted press (interactive, more than one page): the current page's
+// direction at rest; the view's own `direction` while a move animation runs
+// (1-page-stack.adoc, PagedView, CORRECTED B16 (b)).
+void KeelPagedView::readPressDirection()
+{
+    if (!m_interactive || m_count <= 1)
+        return;
+    if (m_animation->state() == QAbstractAnimation::Running)
+        setEffectiveDirection(m_direction);
+    else
+        readEffectiveDirection();
+}
+
 
 void KeelPagedView::contentResized()
 {

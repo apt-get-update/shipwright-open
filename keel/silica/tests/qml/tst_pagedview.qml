@@ -352,30 +352,34 @@ Item {
             compare(v.currentIndex, 5, "left to right still: the previous page (wrapped)")
         }
 
-        // A press while a move animation runs keeps the direction read
-        // before: the current page's new direction waits for a later press.
-        function test_press_during_a_move_keeps_the_direction() {
+        // A press while a move animation runs takes the view's own
+        // direction, not the current page's and not the one read before
+        // (1-page-stack.adoc, PagedView, CORRECTED B16 (b)); at rest a press
+        // takes the current page's again.
+        function test_press_during_a_move_takes_the_view_direction() {
             var v = create({ "moveDuration": 2000 })
             v.moveTo(1)
             verify(v.moving)
-            var next = cachedPage(v, 2)
-            verify(next)
-            v.currentItem.PagedView.direction = PagedView.RightToLeft
-            mousePress(v, 200, 300)
-            mouseRelease(v, 200, 300)
-            wait(20)
-            verify(next.x > v.currentItem.x, "page 2 still on the right: " + next.x)
+            // View: top to bottom (no re-read in the setter); the current
+            // page: left to right, its own; read before: left to right.
+            v.direction = PagedView.TopToBottom
+            v.currentItem.PagedView.direction = PagedView.LeftToRight
+            mousePress(v, 200, 420)
+            mouseMove(v, 200, 390, -1, Qt.LeftButton)
+            mouseMove(v, 200, 360, -1, Qt.LeftButton)
+            mouseMove(v, 200, 320, -1, Qt.LeftButton)
+            verify(v.dragging, "a vertical drag: the view's direction")
+            mouseRelease(v, 200, 320)
             tryCompare(v, "moving", false, 5000)
-            // A press at rest reads right to left: a drag to the right pulls
-            // page 2 in from the left.
-            mousePress(v, 100, 300)
-            mouseMove(v, 130, 300, -1, Qt.LeftButton)
-            mouseMove(v, 160, 300, -1, Qt.LeftButton)
-            mouseMove(v, 180, 300, -1, Qt.LeftButton)
-            verify(v.dragging)
-            verify(next.x < v.currentItem.x, "a press at rest reads right to left: " + next.x)
-            mouseRelease(v, 180, 300)
-            tryCompare(v, "moving", false)
+            // At rest: the current page's own direction, left to right, so a
+            // vertical drag does nothing.
+            v.currentItem.PagedView.direction = PagedView.LeftToRight
+            mousePress(v, 200, 420)
+            mouseMove(v, 200, 390, -1, Qt.LeftButton)
+            mouseMove(v, 200, 360, -1, Qt.LeftButton)
+            mouseMove(v, 200, 320, -1, Qt.LeftButton)
+            verify(!v.dragging, "at rest: the page's own direction")
+            mouseRelease(v, 200, 320)
         }
 
         function test_current_page_direction_drives_the_axis() {
