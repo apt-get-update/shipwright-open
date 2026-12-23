@@ -38,11 +38,33 @@ Item {
         }
     }
 
+    // A stack over a MouseArea; its page takes no press.
+    Component {
+        id: overComponent
+        Item {
+            property alias under: under
+            property alias stack: stack
+            anchors.fill: parent
+            MouseArea { id: under; anchors.fill: parent; acceptedButtons: Qt.AllButtons }
+            Private.PageStackBase {
+                id: stack
+                anchors.fill: parent
+                backNavigation: false
+                _currentContainer: container
+                currentPage: page
+                Item { id: container; width: 10; height: 10 }
+                Item { id: page; anchors.fill: parent }
+            }
+        }
+    }
+
     SignalSpy { id: spy }
 
     property var order: []
+    property real leftAtRelease: -1
     Connections {
         target: win.pageStack
+        function onReleased() { leftAtRelease = win.pageStack._leftFlickDifference }
         function onPressed() { order.push("pressed") }
         function onPressedChanged() { order.push("pressedChanged " + win.pageStack.pressed) }
     }
@@ -80,8 +102,25 @@ Item {
             mouseMove(win, 100 + Math.floor(d * 1.5), 400, 10)
             verify(page.pressed, "not yet at 1.5 x startDragDistance")
             mouseMove(win, 100 + Math.floor(d * 1.5) + 2, 400, 10)
-            verify(!page.pressed, "past 1.5 x startDragDistance: taken over")
+            verify(page.pressed, "the capture move stays the page's")
+            mouseMove(win, 100 + Math.floor(d * 1.5) + 4, 400, 10)
+            verify(!page.pressed, "past 1.5 x startDragDistance: taken over on the next move")
             verify(win.pageStack.pressed)
+        }
+
+        // As in Silica: the capture move does not take the pointer (the
+        // page still gets it and nothing moves); the move after takes it.
+        function test_capture_move_leaves_the_pointer_to_the_child() {
+            var capture = Math.floor(Theme.startDragDistance * 1.5) + 2
+            var page = win.pageStack.currentPage
+            mousePress(win, 100, 400)
+            mouseMove(win, 100 + capture, 400, 10)
+            verify(page.pressed, "capture move: the page keeps the pointer")
+            compare(page.mouseX, 100 + capture, "the page got the capture move")
+            compare(win.pageStack._leftFlickDifference, 0)
+            mouseMove(win, 100 + capture + 10, 400, 10)
+            verify(!page.pressed, "taken over on the move after")
+            compare(page.mouseX, 100 + capture, "the page did not get that move")
         }
 
         // As in Silica: `pressed` is latched at the press when the page can
@@ -125,8 +164,8 @@ Item {
             mouseMove(win, 300 - 2 * d, 400, 10) // past the threshold, forward: origin here
             verify(page.pressed)
             mouseMove(win, 300 - 2 * d + capture, 400, 10)
-            verify(!page.pressed, "taken over, counted from the turning point")
             mouseMove(win, 300 - 2 * d + capture + 10, 400, 10)
+            verify(!page.pressed, "taken over, counted from the turning point")
             mouseMove(win, 300 - 2 * d + capture + 30, 400, 10)
             compare(win.pageStack._leftFlickDifference, 20)
         }
@@ -139,10 +178,10 @@ Item {
             mousePress(stack, 100, 100)
             verify(stack.pressed)
             stack.container.x = 60
-            mouseMove(stack, 100, 100, 10) // 60 along: taken over
-            verify(!stack.page.pressed, "taken over")
+            mouseMove(stack, 100, 100, 10) // 60 along: captured
             stack.container.x = 70
-            mouseMove(stack, 100, 100, 10) // the origin
+            mouseMove(stack, 100, 100, 10) // taken over; the origin
+            verify(!stack.page.pressed, "taken over")
             stack.container.x = 100
             mouseMove(stack, 100, 100, 10)
             compare(stack._leftFlickDifference, 30)
@@ -289,7 +328,95 @@ Item {
             // The next press starts over.
             mousePress(win, 100, 300)
             mouseMove(win, 100 + 3 * d, 300, 10)
+            mouseMove(win, 100 + 3 * d + 10, 300, 10)
             verify(!page.pressed, "a new press is not blocked")
+        }
+
+        // As in Silica: before the take-over, every move towards a
+        // direction the page cannot go (here forward, the pointer moving
+        // left) moves the origin to the pointer, however short, on both
+        // axes. 1 px left with T down rebases, so the next move is not
+        // across the axis from there (it was from the press) and takes over.
+        function test_disabled_direction_reset_has_no_threshold() {
+            verify(win.pageStack.backNavigation && !win.pageStack.forwardNavigation)
+            var t = Math.floor(Theme.startDragDistance * 1.5)
+            var page = win.pageStack.currentPage
+            mousePress(win, 300, 400)
+            mouseMove(win, 299, 400 + t, 10)
+            mouseMove(win, 299 + t + 1, 400 + t + 5, 10)
+            mouseMove(win, 299 + t + 11, 400 + t + 5, 10)
+            verify(!page.pressed, "taken over, counted from the rebased origin")
+            mouseMove(win, 299 + t + 41, 400 + t + 5, 10)
+            compare(win.pageStack._leftFlickDifference, 30)
+        }
+
+        // Vertical style has no block across its axis: far sideways first,
+        // the swipe still takes over once it goes far enough down.
+        function test_vertical_style_has_no_cross_block() {
+            var stack = createTemporaryObject(bareComponent, win.contentItem,
+                                              { navigationStyle: PageNavigation.Vertical })
+            var t = Math.floor(Theme.startDragDistance * 1.5)
+            stack.handlePress(Qt.point(0, 0))
+            stack.handleMove(Qt.point(t + 5, 0))
+            stack.handleMove(Qt.point(t + 5, t + 6))
+            stack.handleMove(Qt.point(t + 5, t + 16))
+            stack.handleMove(Qt.point(t + 5, t + 46))
+            compare(stack._upFlickDifference, 30)
+            stack.handleRelease()
+        }
+
+        // Vertical style with forward navigation: a swipe left past the
+        // threshold takes over sideways (a forward flick).
+        function test_vertical_style_forward_captures_sideways() {
+            var stack = createTemporaryObject(bareComponent, win.contentItem,
+                                              { navigationStyle: PageNavigation.Vertical,
+                                                forwardNavigation: true })
+            var t = Math.floor(Theme.startDragDistance * 1.5)
+            stack.handlePress(Qt.point(0, 0))
+            stack.handleMove(Qt.point(-(t + 1), 0))
+            stack.handleMove(Qt.point(-(t + 11), 0))
+            stack.handleMove(Qt.point(-(t + 41), 0))
+            verify(stack._rightFlickDifference > 0, "forward flick")
+            compare(stack._upFlickDifference, 0)
+            compare(stack._downFlickDifference, 0)
+            stack.handleRelease()
+        }
+
+        // As in Silica: the release point does not move the page; the
+        // distances at released() are those of the last move.
+        function test_release_point_does_not_move_the_page() {
+            var capture = Math.floor(Theme.startDragDistance * 1.5) + 2
+            leftAtRelease = -1
+            mousePress(win, 100, 400)
+            mouseMove(win, 100 + capture, 400, 10)
+            mouseMove(win, 100 + capture + 10, 400, 10)
+            mouseMove(win, 100 + capture + 40, 400, 10)
+            compare(win.pageStack._leftFlickDifference, 30)
+            mouseRelease(win, 100 + capture + 90, 400, Qt.LeftButton, Qt.NoModifier, 10)
+            compare(leftAtRelease, 30)
+        }
+
+        // As in Silica: a release needs no container or page.
+        function test_release_without_a_page() {
+            var stack = createTemporaryObject(bareComponent, win.contentItem)
+            mousePress(stack, 100, 100)
+            verify(stack.pressed)
+            stack.currentPage = null
+            mouseRelease(stack, 100, 100)
+            verify(!stack.pressed, "released")
+        }
+
+        // As in Silica: the item keeps a press no child took, even one
+        // that did not latch `pressed`; the left button only.
+        function test_own_press_stays_accepted() {
+            var o = createTemporaryObject(overComponent, win.contentItem)
+            mousePress(o.stack, 100, 100)
+            verify(!o.stack.pressed, "nowhere to go: not pressed")
+            verify(!o.under.pressed, "the press stayed the stack's")
+            mouseRelease(o.stack, 100, 100)
+            mousePress(o.stack, 100, 100, Qt.RightButton)
+            verify(o.under.pressed, "not the right button")
+            mouseRelease(o.stack, 100, 100, Qt.RightButton)
         }
     }
 }

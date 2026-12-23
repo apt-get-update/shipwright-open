@@ -16,11 +16,12 @@
 #include <QUrl>
 #include <QtMath>
 
-// A control: accepts every mouse button (the base), the gesture takes
-// touch too.
+// As in Silica: the left mouse button only (the control base takes every
+// one); the gesture takes touch too.
 KeelPageStackBase::KeelPageStackBase(QQuickItem *parent)
     : KeelSilicaControl(parent)
 {
+    setAcceptedMouseButtons(Qt::LeftButton);
     setFiltersChildMouseEvents(true);
     setAcceptTouchEvents(true);
 }
@@ -60,6 +61,14 @@ void KeelPageStackBase::setNavigationStyle(KeelPageNavigation::Style style)
     emit navigationStyleChanged();
     if (horizontalNavigationStyle() != wasHorizontal)
         emit horizontalNavigationStyleChanged();
+}
+
+void KeelPageStackBase::setNoGrabbing(bool noGrabbing)
+{
+    if (noGrabbing == m_noGrabbing)
+        return;
+    m_noGrabbing = noGrabbing;
+    emit noGrabbingChanged();
 }
 
 void KeelPageStackBase::setOngoingTransitionCount(int count)
@@ -151,12 +160,12 @@ bool KeelPageStackBase::handlePress(const QPointF &pos)
 }
 
 // As in Silica: the swipe takes the pointer after 1.5 times the start drag
-// distance along the navigation axis; one that went that far across the axis
-// first leaves the whole press to the view below (a list scrolls), and one
-// that went that far towards a direction the page cannot go moves the
-// origin there (a turn back counts from the turning point). After the
-// take-over, a direction the page can go takes the pointer's place on the
-// navigation axis as its origin on its first move (its way is 0 there),
+// distance along the navigation axis; in the horizontal style one that went
+// that far across the axis first leaves the whole press to the view below
+// (a list scrolls), and every move towards a direction the page cannot go
+// moves the origin there (a turn back counts from the turning point). After
+// the take-over, a direction the page can go takes the pointer's place on
+// the navigation axis as its origin on its first move (its way is 0 there),
 // then counts from it.
 bool KeelPageStackBase::handleMove(const QPointF &pos)
 {
@@ -166,34 +175,45 @@ bool KeelPageStackBase::handleMove(const QPointF &pos)
         reset();
         return false;
     }
-    const QPointF delta = pos - m_origin;
+    QPointF delta = pos - m_origin;
     if (!m_captured) {
         if (m_blocked)
             return false;
         const qreal threshold = qFloor(1.5 * keel::themeValue(this, "startDragDistance",
                                                               QGuiApplication::styleHints()->startDragDistance()));
         const bool horizontal = horizontalNavigationStyle();
-        const qreal along = horizontal ? delta.x() : delta.y();
-        const qreal across = horizontal ? delta.y() : delta.x();
-        if (qAbs(across) > qAbs(along) && qAbs(across) > threshold) {
+        // Across the axis first: horizontal style only.
+        if (horizontal && qAbs(delta.y()) > qAbs(delta.x()) && qAbs(delta.y()) > threshold) {
             m_blocked = true;
             return false;
         }
-        if (qAbs(along) <= threshold)
-            return false;
-        // Vertical style: up and down are both back navigation.
-        const bool canGo = horizontal ? (along > 0 ? m_back : m_forward) : m_back;
-        if (!canGo) {
+        // Towards a direction the page cannot go, however short: the origin
+        // moves to the pointer on both axes. Forward is left in both
+        // styles; back is right in the horizontal style only.
+        if ((!m_forward && delta.x() < 0) || (!m_back && horizontal && delta.x() > 0)) {
             m_origin = pos;
             return false;
         }
+        // Vertical style: a forward swipe (left) takes over sideways before
+        // up and down, which are both back navigation.
+        if (horizontal || (m_forward && delta.x() < -threshold)) {
+            if (qAbs(delta.x()) <= threshold)
+                return false;
+            m_origin.setX(pos.x());
+        } else if (m_back && qAbs(delta.y()) > threshold) {
+            m_origin.setY(pos.y());
+        } else {
+            return false;
+        }
         m_captured = true;
+        // As in Silica: the capture move neither takes the pointer nor
+        // moves the page (the child still gets it); the next one does.
+        if (!m_noGrabbing)
+            return m_grabbing;
+    } else if (!m_grabbing && !m_noGrabbing) {
         _grabMouse();
-        // The capture move itself does not move the page (the origins are
-        // still unset): only the way after the next move does.
-        setDelta(delta);
-        return m_grabbing;
     }
+    delta = pos - m_origin;
     bool latched = false;
     if (m_back && !m_backLatched) {
         m_backOrigin = alongAxis(delta);
@@ -206,6 +226,13 @@ bool KeelPageStackBase::handleMove(const QPointF &pos)
     if (latched && delta == m_delta)
         updateDifferences();
     setDelta(delta);
+    // As in Silica: without the pointer, a press that did not latch (another
+    // item held it) latches on the first move that gets here.
+    if (m_noGrabbing && !m_pressed) {
+        m_pressed = true;
+        emit pressed();
+        emit pressedChanged();
+    }
     return m_grabbing;
 }
 
@@ -302,6 +329,14 @@ void KeelPageStackBase::updateDifferences()
 bool KeelPageStackBase::dispatch(QPointerEvent *event, const QEventPoint &point, QEvent::Type type,
                                  bool *result)
 {
+    // As in Silica: a release ends the gesture at once, with no container
+    // or page needed, and its point does not move the page (the last move
+    // set the distances).
+    if (type == QEvent::MouseButtonRelease || type == QEvent::TouchEnd) {
+        handleRelease();
+        *result = false;
+        return true;
+    }
     QPointF pos;
     if (!mapPointer(point.scenePosition(), &pos))
         return false;
@@ -313,17 +348,8 @@ bool KeelPageStackBase::dispatch(QPointerEvent *event, const QEventPoint &point,
         m_pointId = point.id();
         *result = handlePress(pos);
         break;
-    case QEvent::MouseMove:
-    case QEvent::TouchUpdate:
-        *result = handleMove(pos);
-        break;
     default:
-        // Keel: the release point still moves the page (its last move may
-        // be short of it).
-        if (m_captured)
-            handleMove(pos);
-        handleRelease();
-        *result = false;
+        *result = handleMove(pos);
         break;
     }
     m_event = nullptr;
@@ -380,8 +406,8 @@ bool KeelPageStackBase::childMouseEventFilter(QQuickItem *item, QEvent *event)
     case QEvent::TouchUpdate:
     case QEvent::MouseButtonRelease:
     case QEvent::TouchEnd: {
-        // After the take-over the item has the pointer itself.
-        if (m_captured)
+        // Once it took the pointer the item gets the events itself.
+        if (m_grabbing)
             return false;
         auto *pe = static_cast<QPointerEvent *>(event);
         const QEventPoint *point = followedPoint(pe, m_pointId, &type);
@@ -390,11 +416,12 @@ bool KeelPageStackBase::childMouseEventFilter(QQuickItem *item, QEvent *event)
         bool result = false;
         if (!dispatch(pe, *point, type, &result))
             return false;
-        // The move that took the pointer is the item's.
-        return m_captured && result;
+        // As in Silica: from the move that takes the pointer (the one after
+        // the capture move) the child no longer gets it.
+        return result;
     }
     case QEvent::TouchCancel:
-        if (!m_captured)
+        if (!m_grabbing)
             reset();
         return false;
     case QEvent::UngrabMouse:
@@ -407,28 +434,30 @@ bool KeelPageStackBase::childMouseEventFilter(QQuickItem *item, QEvent *event)
     }
 }
 
+// As in Silica: the item's own press, moves and release stay accepted,
+// whether the press latched or not (the item keeps the press no child
+// took).
 void KeelPageStackBase::mousePressEvent(QMouseEvent *event)
 {
-    // A press no child took (or one the filter already saw): the item
-    // keeps it while `pressed`.
-    bool result = m_pressed;
+    bool result = false;
+    // One the filter already saw is not run twice.
     if (!m_pressed && !m_grabbing)
         dispatch(event, event->point(0), QEvent::MouseButtonPress, &result);
-    event->setAccepted(result);
+    event->accept();
 }
 
 void KeelPageStackBase::mouseMoveEvent(QMouseEvent *event)
 {
     bool result = false;
-    if ((!m_pressed && !m_grabbing) || !dispatch(event, event->point(0), QEvent::MouseMove, &result))
-        event->ignore();
+    dispatch(event, event->point(0), QEvent::MouseMove, &result);
+    event->accept();
 }
 
 void KeelPageStackBase::mouseReleaseEvent(QMouseEvent *event)
 {
     bool result = false;
-    if ((!m_pressed && !m_grabbing) || !dispatch(event, event->point(0), QEvent::MouseButtonRelease, &result))
-        event->ignore();
+    dispatch(event, event->point(0), QEvent::MouseButtonRelease, &result);
+    event->accept();
 }
 
 void KeelPageStackBase::mouseUngrabEvent()

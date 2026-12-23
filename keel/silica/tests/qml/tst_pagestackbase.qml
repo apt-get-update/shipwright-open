@@ -20,6 +20,22 @@ Item {
     Component { id: baseComponent; Private.PageStackBase { } }
     Component { id: itemComponent; Item { } }
 
+    // A bare stack with a container and a page (a MouseArea).
+    Component {
+        id: bareComponent
+        Private.PageStackBase {
+            property alias page: page
+            property var order: []
+            anchors.fill: parent
+            _currentContainer: container
+            currentPage: page
+            onPressed: order.push("pressed")
+            onPressedChanged: order.push("pressedChanged " + pressed)
+            Item { id: container; width: 10; height: 10 }
+            MouseArea { id: page; anchors.fill: parent }
+        }
+    }
+
     Component {
         id: scopeComponent
         FocusScope {
@@ -109,6 +125,62 @@ Item {
             stack.navigationStyle = PageNavigation.Vertical
             compare(stack.horizontalNavigationStyle, false)
             compare(spy.count, 1)
+        }
+
+        // As in Silica's constructor: back on, forward off, horizontal.
+        function test_navigation_defaults() {
+            var stack = createTemporaryObject(baseComponent, root)
+            compare(stack.backNavigation, true)
+            compare(stack.forwardNavigation, false)
+            compare(stack.navigationStyle, PageNavigation.Horizontal)
+            compare(stack.horizontalNavigationStyle, true)
+        }
+
+        // As in Silica: _noGrabbing is writable (the private page stack QML
+        // sets it), notifying only on a change.
+        function test_no_grabbing_is_writable() {
+            var stack = createTemporaryObject(baseComponent, root)
+            spy.target = stack
+            spy.signalName = "noGrabbingChanged"
+            spy.clear()
+            stack._noGrabbing = true
+            stack._noGrabbing = true
+            compare(stack._noGrabbing, true)
+            compare(spy.count, 1)
+        }
+
+        // With _noGrabbing the capture move already counts (its way is 0)
+        // and the pointer is never taken: the page keeps its press.
+        function test_no_grabbing_counts_from_the_capture_move() {
+            var stack = createTemporaryObject(bareComponent, win.contentItem)
+            stack._noGrabbing = true
+            var t = Math.floor(Theme.startDragDistance * 1.5)
+            mousePress(stack, 100, 100)
+            mouseMove(stack, 100 + t + 1, 100, 10)
+            compare(stack._leftFlickDifference, 0)
+            mouseMove(stack, 100 + t + 31, 100, 10)
+            compare(stack._leftFlickDifference, 30)
+            mouseMove(stack, 100 + t + 61, 100, 10)
+            verify(stack.page.pressed, "never taken from the page")
+            mouseRelease(stack, 100 + t + 61, 100)
+            verify(!stack.pressed)
+        }
+
+        // As in Silica: with _noGrabbing, a press that did not latch latches
+        // on the first move past the capture: pressed(), then pressedChanged().
+        function test_no_grabbing_latches_pressed_late() {
+            var stack = createTemporaryObject(bareComponent, win.contentItem)
+            stack.backNavigation = false
+            var t = Math.floor(Theme.startDragDistance * 1.5)
+            compare(stack.handlePress(Qt.point(0, 0)), false, "nowhere to go: no press")
+            stack.backNavigation = true
+            stack._noGrabbing = true
+            stack.handleMove(Qt.point(10, 0))
+            verify(!stack.pressed, "not before the capture")
+            stack.handleMove(Qt.point(t + 1, 0))
+            verify(stack.pressed, "latched on the capture move")
+            compare(stack.order.join(","), "pressed,pressedChanged true")
+            stack.handleRelease()
         }
 
         // A deleted page reads as null.

@@ -15,7 +15,7 @@
 //   _ongoingTransitionCount    PageStack.qml counts its running transitions
 //   _currentContainer          the current page's container
 //   currentPage                the current page
-//   _noGrabbing                read-only
+//   _noGrabbing                the gesture runs without taking the pointer
 //   backNavigation, forwardNavigation
 //   navigationStyle            PageNavigation.Style: Horizontal 0 / Vertical 1
 //                              (pagenavigation.h)
@@ -44,10 +44,12 @@
 // - Moves: one and a half times the start drag distance along the
 //   navigation axis, in a direction the page can go (horizontal: right is
 //   back, left is forward; vertical: both ways are back), takes the pointer
-//   over (the child that had it is cancelled). A drag that far across the
-//   axis first leaves the rest of the press to the view below (a list
-//   scrolls). A drag that far towards a direction the page cannot go moves
-//   the origin to the pointer. Another item that takes the pointer and keeps
+//   over (the child that had it is cancelled). In the horizontal style a
+//   drag that far across the axis first leaves the rest of the press to the
+//   view below (a list scrolls). Every move towards a direction the page
+//   cannot go moves the origin to the pointer. In the vertical style a
+//   forward swipe (left) takes over sideways. Another item that takes the
+//   pointer and keeps
 //   it (a Flickable dragging, MouseArea.preventStealing) cancels the press.
 // - After the take-over the flick differences follow the pointer, each
 //   direction from where the pointer is on the first move after the
@@ -106,7 +108,7 @@ class KeelPageStackBase : public KeelSilicaControl
     Q_PROPERTY(QQuickItem *_currentContainer READ currentContainer WRITE setCurrentContainer
                        NOTIFY currentContainerChanged)
     Q_PROPERTY(QQuickItem *currentPage READ currentPage WRITE setCurrentPage NOTIFY currentPageChanged)
-    Q_PROPERTY(bool _noGrabbing READ noGrabbing NOTIFY noGrabbingChanged)
+    Q_PROPERTY(bool _noGrabbing READ noGrabbing WRITE setNoGrabbing NOTIFY noGrabbingChanged)
 
 public:
     explicit KeelPageStackBase(QQuickItem *parent = nullptr);
@@ -133,6 +135,7 @@ public:
     QQuickItem *currentPage() const { return m_page.data(); }
     void setCurrentPage(QQuickItem *page);
     bool noGrabbing() const { return m_noGrabbing; }
+    void setNoGrabbing(bool noGrabbing);
 
     // The pointer in the current page's coordinates.
     Q_INVOKABLE bool handlePress(const QPointF &pos);
@@ -171,8 +174,9 @@ protected:
     void touchUngrabEvent() override;
 
 private:
-    // Map the point and run handlePress / handleMove / handleRelease for
-    // it; false when there is no gesture (no container or page).
+    // Map the point and run handlePress / handleMove for it (handleRelease
+    // at once, unmapped); false when there is no gesture (no container or
+    // page).
     bool dispatch(QPointerEvent *event, const QEventPoint &point, QEvent::Type type, bool *result);
     bool mapPointer(const QPointF &scenePos, QPointF *pos) const;
     bool grabConflict() const;
@@ -207,7 +211,7 @@ private:
     bool m_captured = false;
     bool m_grabbing = false;
     bool m_blocked = false; // went across the axis first: until the next press
-    bool m_back = false;
+    bool m_back = true; // as in Silica: back on, forward off
     bool m_forward = false;
     bool m_noGrabbing = false;
     KeelPageNavigation::Style m_style = KeelPageNavigation::Horizontal;
