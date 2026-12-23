@@ -179,11 +179,30 @@ fn shorten_url(url: &str) -> String {
 
 #[must_use]
 pub fn linkify(text: &str, shorten: bool) -> String {
+    linkify_until(text, shorten, &|| false).unwrap_or_default()
+}
+
+/// How many characters `linkify_until` scans between two `cancelled` checks.
+const CANCEL_CHECK_EVERY: usize = 256;
+
+/// `linkify`, stopping early with `None` once `cancelled` returns true
+/// (checked first, then every `CANCEL_CHECK_EVERY` characters scanned).
+pub fn linkify_until(text: &str, shorten: bool, cancelled: &dyn Fn() -> bool) -> Option<String> {
+    if cancelled() {
+        return None;
+    }
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::new();
     let mut plain_start = 0;
     let mut pos = 0;
+    let mut next_check = CANCEL_CHECK_EVERY;
     while pos < chars.len() {
+        if pos >= next_check {
+            if cancelled() {
+                return None;
+            }
+            next_check = pos + CANCEL_CHECK_EVERY;
+        }
         if let Some(end) = dashed_date_at(&chars, pos) {
             pos = end;
             continue;
@@ -233,12 +252,39 @@ pub fn linkify(text: &str, shorten: bool) -> String {
         plain_start = end;
     }
     escape(&collect(&chars, plain_start, chars.len()), &mut out);
-    out
+    Some(out)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{escaped, linkify};
+    use super::{escaped, linkify, linkify_until};
+    use std::cell::Cell;
+
+    #[test]
+    fn cancelled_before_start_gives_none() {
+        assert_eq!(linkify_until("https://example.org", false, &|| true), None);
+    }
+
+    #[test]
+    fn cancelled_during_a_long_parse_stops_early() {
+        let text = "word https://example.org ".repeat(1000);
+        let checks = Cell::new(0_u32);
+        let cancel_after_two = || {
+            checks.set(checks.get() + 1);
+            checks.get() > 2
+        };
+        assert_eq!(linkify_until(&text, false, &cancel_after_two), None);
+        assert_eq!(checks.get(), 3, "stopped at the first check after cancel");
+    }
+
+    #[test]
+    fn not_cancelled_matches_linkify() {
+        let text = "mail a.b@example.com or https://example.org/x ".repeat(50);
+        assert_eq!(
+            linkify_until(&text, true, &|| false),
+            Some(linkify(&text, true))
+        );
+    }
 
     #[test]
     fn escaped_text_has_no_links() {

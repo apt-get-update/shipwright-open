@@ -12,6 +12,11 @@
 //! parse with the current `shortenUrl`; when it ends, `linkedText` takes the
 //! linked text (if different) and `parsing` clears. A `shortenUrl` change
 //! alone does not parse again: it applies from the next `text`.
+//!
+//! Every parser of the process shares one worker thread
+//! (`crate::parseworker`): a newer `text` replaces this parser's parse still
+//! waiting, an outdated parse stops early, and a destroyed parser's parse
+//! is dropped.
 
 #![allow(
     clippy::unnecessary_box_returns,
@@ -58,18 +63,62 @@ pub mod qobject {
 }
 
 use core::pin::Pin;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
+
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
 
-#[derive(Default)]
+use crate::parseworker::{run_current, Ticket, Worker};
+
+/// The one parse thread every `LinkParser` of the process shares; it starts
+/// with the first non-empty `text`.
+static WORKER: OnceLock<Worker> = OnceLock::new();
+
+fn worker() -> &'static Worker {
+    WORKER.get_or_init(|| Worker::new("keel-linkparser"))
+}
+
+/// Gives each parser its own key in the worker's queue.
+static NEXT_KEY: AtomicU64 = AtomicU64::new(1);
+
 pub struct LinkParserRust {
     text: QString,
     shorten_url: bool,
     linked_text: QString,
     parsing: bool,
-    /// Counts `text` changes: a parse whose count is not the latest was
-    /// dropped, and its result is ignored.
-    generation: u64,
+    /// This parser's key in the worker's queue: a newer text replaces the
+    /// parse still waiting for the older one.
+    key: u64,
+    /// Counts `text` changes (and the parser's end): a parse whose ticket is
+    /// not the latest is skipped before it starts, stops early, and its
+    /// result is ignored.
+    generation: Arc<AtomicU64>,
+}
+
+impl Default for LinkParserRust {
+    fn default() -> Self {
+        Self {
+            text: QString::default(),
+            shorten_url: false,
+            linked_text: QString::default(),
+            parsing: false,
+            key: NEXT_KEY.fetch_add(1, Ordering::Relaxed),
+            generation: Arc::new(AtomicU64::new(0)),
+        }
+    }
+}
+
+impl Drop for LinkParserRust {
+    /// The parser is gone: its waiting parse is dropped and a running one
+    /// stops early. Its result could not land anyway (`queue` fails once
+    /// the object is destroyed).
+    fn drop(&mut self) {
+        self.generation.fetch_add(1, Ordering::AcqRel);
+        if let Some(worker) = WORKER.get() {
+            worker.cancel(self.key);
+        }
+    }
 }
 
 impl qobject::LinkParser {
@@ -80,31 +129,42 @@ impl qobject::LinkParser {
         let plain = value.to_string();
         let escaped = QString::from(crate::linkify::escaped(&plain).as_str());
         let shorten = *self.shorten_url();
-        let generation = {
+        let (ticket, key) = {
             let mut rust = self.as_mut().rust_mut();
             rust.text = value;
             rust.linked_text = escaped;
-            rust.generation = rust.generation.wrapping_add(1);
             rust.parsing = !plain.is_empty();
-            rust.generation
+            (Ticket::next(&rust.generation), rust.key)
         };
         self.as_mut().text_changed();
         self.as_mut().linked_text_changed();
-        if !plain.is_empty() {
+        if plain.is_empty() {
+            if let Some(worker) = WORKER.get() {
+                worker.cancel(key);
+            }
+        } else {
             let thread = self.qt_thread();
-            std::thread::spawn(move || {
-                let linked = crate::linkify::linkify(&plain, shorten);
-                // An error means the object is gone: nothing to update.
-                thread
-                    .queue(move |parser| parser.encoding_finished(generation, &linked))
-                    .ok();
-            });
+            worker().submit(
+                key,
+                Box::new(move || {
+                    let Some(linked) = run_current(&ticket, |cancelled| {
+                        crate::linkify::linkify_until(&plain, shorten, cancelled)
+                    }) else {
+                        return;
+                    };
+                    let generation = ticket.generation();
+                    // An error means the object is gone: nothing to update.
+                    thread
+                        .queue(move |parser| parser.encoding_finished(generation, &linked))
+                        .ok();
+                }),
+            );
         }
         self.as_mut().parsing_changed();
     }
 
     fn encoding_finished(mut self: Pin<&mut Self>, generation: u64, linked: &str) {
-        if generation != self.rust().generation {
+        if generation != self.rust().generation.load(Ordering::Acquire) {
             return;
         }
         let linked = QString::from(linked);

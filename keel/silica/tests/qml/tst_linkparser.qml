@@ -101,6 +101,41 @@ Item {
             verify(p.linkedText.indexOf("one.example.org") < 0, p.linkedText)
         }
 
+        // A burst (list delegates in a flick) shares the parse thread: every
+        // parser still ends with the links of its own latest text.
+        function test_burst_of_parsers() {
+            var parsers = []
+            for (var i = 0; i < 40; ++i) {
+                var p = createTemporaryObject(parserComponent, root)
+                for (var n = 0; n < 5; ++n)
+                    p.text = "item " + i + " https://n" + n + ".example.org/" + i
+                parsers.push(p)
+            }
+            for (var j = 0; j < parsers.length; ++j) {
+                tryCompare(parsers[j], "parsing", false)
+                verify(parsers[j].linkedText.indexOf('<a href="https://n4.example.org/' + j + '">') >= 0,
+                       parsers[j].linkedText)
+                verify(parsers[j].linkedText.indexOf("n3.example.org") < 0, parsers[j].linkedText)
+            }
+        }
+
+        // A parser destroyed mid-parse gets no late result, and the shared
+        // worker keeps serving the others.
+        function test_destroyed_while_parsing() {
+            var long = ""
+            for (var i = 0; i < 2000; ++i)
+                long += "word https://example.org/" + i + " "
+            var gone = parserComponent.createObject(root)
+            gone.text = long
+            compare(gone.parsing, true)
+            gone.destroy()
+            wait(0)
+            var p = createTemporaryObject(parserComponent, root)
+            p.text = "after https://after.example.org"
+            tryCompare(p, "parsing", false)
+            verify(p.linkedText.indexOf('<a href="https://after.example.org">') >= 0, p.linkedText)
+        }
+
         function test_linked_label_shows_links() {
             tryVerify(function() { return label.text.indexOf('<a href="https://example.org/x">') >= 0 },
                       2000, label.text)
