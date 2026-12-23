@@ -194,14 +194,18 @@ private:
     }
     // The way for each direction: along the navigation axis it counts from
     // that direction's origin, and is 0 until the origin is set.
+    // As in Silica: forward is a sideways flick in both styles, its origin
+    // moves only along x (back's follows the style: x, or y for up/down).
+    static QPointF alongX(const QPointF &delta) { return QPointF(delta.x(), 0); }
     QPointF backDelta() const { return m_delta - (m_backLatched ? m_backOrigin : alongAxis(m_delta)); }
-    QPointF forwardDelta() const { return m_delta - (m_forwardLatched ? m_forwardOrigin : alongAxis(m_delta)); }
+    QPointF forwardDelta() const { return m_delta - (m_forwardLatched ? m_forwardOrigin : alongX(m_delta)); }
 
     QPointF m_origin; // the press point, or where a drag the page cannot go moved it
     QPointF m_delta;  // from the origin, after the take-over
     qreal m_threshold = -1; // captureThreshold(), read at the press (-1: not yet)
-    // As in Silica: the origin of each direction along the navigation axis
-    // is where the pointer is on the first move after the capture move.
+    // As in Silica: the origin of each direction along its axis (back: the
+    // navigation axis, forward: x) is where the pointer is on the first move
+    // after the capture move.
     QPointF m_backOrigin;
     QPointF m_forwardOrigin;
     bool m_backLatched = false;

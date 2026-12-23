@@ -183,6 +183,26 @@ Item {
             stack.handleRelease()
         }
 
+        // As in Silica (spec 1, B16 Q1): forward's origin latch moves only
+        // x, in the vertical style too. After a sideways capture the first
+        // move past it is forward's 0, and only travel after it counts.
+        function test_vertical_forward_latches_on_x() {
+            var stack = createTemporaryObject(bareComponent, win.contentItem)
+            stack.navigationStyle = PageNavigation.Vertical
+            stack.forwardNavigation = true
+            var t = Math.floor(Theme.startDragDistance * 1.5)
+            verify(stack.handlePress(Qt.point(300, 300)))
+            stack.handleMove(Qt.point(300 - t - 1, 300))
+            compare(stack._rightFlickDifference, 0, "the capture move")
+            stack.handleMove(Qt.point(300 - t - 11, 300))
+            compare(stack._rightFlickDifference, 0, "forward's latch move")
+            stack.handleMove(Qt.point(300 - t - 41, 300))
+            compare(stack._rightFlickDifference, 30, "counted from the latch move's x")
+            compare(stack._upFlickDifference, 0)
+            compare(stack._downFlickDifference, 0)
+            stack.handleRelease()
+        }
+
         // A deleted page reads as null.
         function test_current_page_is_a_weak_pointer() {
             var stack = createTemporaryObject(baseComponent, root)

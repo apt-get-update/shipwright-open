@@ -173,9 +173,9 @@ bool KeelPageStackBase::handlePress(const QPointF &pos)
 // that far across the axis first leaves the whole press to the view below
 // (a list scrolls), and every move towards a direction the page cannot go
 // moves the origin there (a turn back counts from the turning point). After
-// the take-over, a direction the page can go takes the pointer's place on
-// the navigation axis as its origin on its first move (its way is 0 there),
-// then counts from it.
+// the take-over, a direction the page can go takes the pointer's place as
+// its origin on its first move (its way is 0 there), then counts from it:
+// back along the navigation axis, forward along x in both styles.
 bool KeelPageStackBase::handleMove(const QPointF &pos)
 {
     if (!m_pressed && !m_noGrabbing)
@@ -230,7 +230,7 @@ bool KeelPageStackBase::handleMove(const QPointF &pos)
         m_backLatched = latched = true;
     }
     if (m_forward && !m_forwardLatched) {
-        m_forwardOrigin = alongAxis(delta);
+        m_forwardOrigin = alongX(delta);
         m_forwardLatched = latched = true;
     }
     if (latched && delta == m_delta)
