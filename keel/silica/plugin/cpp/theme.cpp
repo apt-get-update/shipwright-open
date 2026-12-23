@@ -37,19 +37,31 @@ void KeelTheme::attach()
     if (!m_engine)
         return;
     // A C++ singleton has no imports of its own (Theme.qml imported Keel):
-    // qmlTypeId() loads the Keel module when this process has not yet, once.
-    static const int ambienceId = qmlTypeId("Keel", 1, 0, "Ambience");
-    static const int shellId = qmlTypeId("Keel", 1, 0, "Shell");
-    QObject *ambience = ambienceId >= 0 ? m_engine->singletonInstance<QObject *>(ambienceId) : nullptr;
+    // the Keel module is loaded here when no document has imported it yet,
+    // through this engine's own import paths (qmlTypeId() loads it with a
+    // temporary engine's, which miss an -import or addImportPath() one). Not
+    // kept in a static: one failed lookup would hold for the whole process.
+    QObject *ambience = singleton("Ambience");
     if (!ambience) {
         qWarning("Sailfish.Silica Theme: Keel.Ambience not found");
         return;
     }
     m_ambience = ambience;
-    if (QObject *shell = shellId >= 0 ? m_engine->singletonInstance<QObject *>(shellId) : nullptr)
+    if (QObject *shell = singleton("Shell"))
         m_shellPhone = shell->property("phone").toBool();
     connect(ambience, SIGNAL(ambienceChanged()), this, SLOT(update()));
     update();
+}
+
+// Keel's singleton <name> on this engine, or null when Keel cannot be loaded.
+QObject *KeelTheme::singleton(const char *name) const
+{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+    return m_engine->singletonInstance<QObject *>("Keel", QLatin1StringView(name));
+#else
+    const int id = qmlTypeId("Keel", 1, 0, name);
+    return id >= 0 ? m_engine->singletonInstance<QObject *>(id) : nullptr;
+#endif
 }
 
 void KeelTheme::update()

@@ -11,9 +11,6 @@
 import QtQuick 2.6
 import QtTest 1.0
 import Sailfish.Silica 1.0
-// For Theme's ambience (its pixel ratio): Theme made before any document
-// imports Keel finds no Keel.Ambience (theme.cpp attach(); open).
-import Keel 1.0
 
 Item {
     id: root

@@ -44,6 +44,15 @@ add_test(NAME keel_silica_startdragdistance
 set_tests_properties(keel_silica_startdragdistance PROPERTIES
     ENVIRONMENT "${_keel_test_env};KEEL_THEME_PIXEL_RATIO=1.5" TIMEOUT 60)
 
+# Theme made before any document imports Keel, with Keel on the engine's
+# import path only (no QML_IMPORT_PATH): it still finds Keel.Ambience.
+add_test(NAME keel_silica_themeattach
+    COMMAND ${KEEL_QMLTESTRUNNER} -import "${KEEL_QML_OUTPUT_DIR}"
+            -input "${CMAKE_CURRENT_SOURCE_DIR}/themeattach")
+set_tests_properties(keel_silica_themeattach PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime;KEEL_THEME_PIXEL_RATIO=1.5;KEEL_THEME_HIGHLIGHT_COLOR=#00ff00"
+    TIMEOUT 60)
+
 # Theme's values without Keel.Ambience (an engine that cannot import Keel).
 qt_add_executable(tst_keel_themefallback themefallback/tst_themefallback.cpp
     ../plugin/cpp/theme.cpp ../plugin/cpp/theme.h ../plugin/cpp/themerules.h)
