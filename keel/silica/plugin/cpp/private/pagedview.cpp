@@ -558,16 +558,18 @@ QMap<int, int> KeelPagedView::wanted() const
     // Made ahead: only the page after the current one (phone-values.adoc,
     // probe pagedview: the current page and its neighbour, the next one
     // after a move). The other pages of the cache window are kept once
-    // made (by a drag or a move), not made ahead.
+    // made (by a drag or a move), not made ahead. An ObjectModel's items
+    // all exist already (the app's): the whole window lies beside the
+    // current one, as before.
     const int radius = qMax(0, (m_cacheSize - 1) / 2);
     int p = m_currentIndex;
     int n = m_currentIndex;
     for (int k = 1; k <= radius; ++k) {
         p = p >= 0 ? prev(p) : -1;
         n = n >= 0 ? next(n) : -1;
-        if (n >= 0 && !wanted.contains(n) && (k == 1 || m_held.contains(n)))
+        if (n >= 0 && !wanted.contains(n) && (k == 1 || m_objectModel || m_held.contains(n)))
             wanted.insert(n, k);
-        if (p >= 0 && !wanted.contains(p) && m_held.contains(p))
+        if (p >= 0 && !wanted.contains(p) && (m_objectModel || m_held.contains(p)))
             wanted.insert(p, -k);
     }
     // The neighbour a drag is pulling in.
@@ -787,9 +789,12 @@ void KeelPagedView::positionPage(const Page &page)
         return;
     }
     // A page out of sight rests where the current page does, visible but
-    // not exposed (phone-values.adoc, probe pagedview), and not drawn.
+    // not exposed (phone-values.adoc, probe pagedview), and not drawn. The
+    // current and the alternate page keep their offsets: at the start of a
+    // move the new current page lies one whole page away, out of sight, and
+    // slides in from there.
     const bool shown = qAbs(along) < extent();
-    if (!shown)
+    if (!shown && page.index != m_currentIndex && page.index != m_alternateIndex)
         along = 0;
     item->setPosition(horizontal() ? QPointF(along + ax, ay) : QPointF(ax, along + ay));
     item->setVisible(true);
