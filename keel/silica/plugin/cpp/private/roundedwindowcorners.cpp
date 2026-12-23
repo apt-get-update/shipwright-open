@@ -95,9 +95,15 @@ void KeelRoundedWindowCorners::geometryChange(const QRectF &newGeometry, const Q
 void KeelRoundedWindowCorners::itemChange(ItemChange change, const ItemChangeData &data)
 {
     QQuickItem::itemChange(change, data);
-    if (change == ItemSceneChange && data.window) {
-        connect(data.window, &QQuickWindow::sceneGraphInvalidated, this,
-                &KeelRoundedWindowCorners::invalidateSceneGraph, Qt::DirectConnection);
+    if (change == ItemSceneChange) {
+        // One connection, to the current window only: re-parenting used to
+        // add one more each time.
+        disconnect(m_invalidatedConnection);
+        m_invalidatedConnection = {};
+        if (data.window) {
+            m_invalidatedConnection = connect(data.window, &QQuickWindow::sceneGraphInvalidated, this,
+                                              &KeelRoundedWindowCorners::invalidateSceneGraph, Qt::DirectConnection);
+        }
     }
 }
 

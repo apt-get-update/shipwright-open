@@ -94,6 +94,7 @@ private:
     qreal m_radius = 0;
     Corners m_corners = All;
     bool m_resetNode = false;
+    QMetaObject::Connection m_invalidatedConnection;  // to the current window's sceneGraphInvalidated
 };
 
 Q_DECLARE_OPERATORS_FOR_FLAGS(KeelRoundedWindowCorners::Corners)
