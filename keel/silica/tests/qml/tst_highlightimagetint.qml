@@ -50,6 +50,8 @@ Item {
         }
     }
 
+    SignalSpy { id: spy }
+
     TestCase {
         name: "HighlightImageTint"
         when: windowShown
@@ -150,10 +152,37 @@ Item {
             verify(!image._keelTinted)
             near(levels(holder), [[255, 255, 255], [0, 0, 0], [128, 128, 128], [0, 128, 255], [128, 128, 128]],
                  "reset: untinted")
-            // Assigning transparent still sets it: the tint is drawn.
+            // Assigning transparent still sets it: the tint is drawn. As in
+            // Silica the equal value does not repaint (B16 Q3): the tint
+            // shows with the next repaint, here a weight change.
             image.color = "transparent"
             verify(image._keelTinted)
+            near(levels(holder), [[255, 255, 255], [0, 0, 0], [128, 128, 128], [0, 128, 255], [128, 128, 128]],
+                 "equal colour: no repaint yet")
+            image.colorWeight = 0.5
+            image.colorWeight = 0.4
             near(levels(holder), expected([0, 0, 0, 0], 0.4, 1.0, 1.0), "transparent tint")
+        }
+
+        // As in Silica: setting the colour it already has marks it set
+        // without a repaint; a new value repaints at once.
+        function test_equal_colour_does_not_repaint() {
+            image.color = "red"
+            near(levels(holder), expected([1, 0, 0, 1], 0.4, 1.0, 1.0), "red")
+            image.color = undefined
+            near(levels(holder), [[255, 255, 255], [0, 0, 0], [128, 128, 128], [0, 128, 255], [128, 128, 128]],
+                 "reset repaints (the value changed)")
+            spy.target = image
+            spy.signalName = "colorChanged"
+            spy.clear()
+            image.color = "transparent"
+            compare(spy.count, 0, "equal value: no colorChanged")
+            verify(image._keelTinted, "but set")
+            near(levels(holder), [[255, 255, 255], [0, 0, 0], [128, 128, 128], [0, 128, 255], [128, 128, 128]],
+                 "set to its own value: still the untinted frame")
+            image.color = "#00ff00"
+            compare(spy.count, 1)
+            near(levels(holder), expected([0, 1, 0, 1], 0.4, 1.0, 1.0), "a new value repaints")
         }
 
         function test_opacity() {

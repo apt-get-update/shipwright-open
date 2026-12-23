@@ -76,7 +76,9 @@ void KeelHighlightImage::resetHighlighted()
 
 void KeelHighlightImage::setColor(const QColor &color)
 {
-    // Assigning marks the colour set, even when it is the same value.
+    // Assigning marks the colour set, even when it is the same value. As in
+    // Silica an equal value neither repaints nor notifies: the tint shows
+    // with the next repaint something else causes.
     const bool wasTinted = isTinted();
     m_colorSet = true;
     if (m_color != color) {
@@ -85,11 +87,13 @@ void KeelHighlightImage::setColor(const QColor &color)
         emit colorChanged();
     }
     if (wasTinted != isTinted())
-        changeTint(wasTinted);
+        emit tintedChanged();
 }
 
 void KeelHighlightImage::resetColor()
 {
+    // As in Silica: already transparent, the reset only clears the mark
+    // (no repaint).
     const bool wasTinted = isTinted();
     m_colorSet = false;
     if (m_color != QColor(Qt::transparent)) {
@@ -98,7 +102,7 @@ void KeelHighlightImage::resetColor()
         emit colorChanged();
     }
     if (wasTinted != isTinted())
-        changeTint(wasTinted);
+        emit tintedChanged();
 }
 
 void KeelHighlightImage::setHighlightColor(const QColor &color)
