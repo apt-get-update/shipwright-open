@@ -31,8 +31,12 @@
 //    position, or went from it into the content) sets the menu's
 //    _activationInhibited until it is released: the menu's bounds behaviour
 //    then stays put instead of flipping each frame at the content's end
-//    (the page shook). On a page that fits and has no menu at the other
-//    end, such a drag leaves the content where it rests;
+//    (the page shook);
+//  - as in Silica, a page that fits (contentHeight <= height) is held at
+//    its bound while it moves or flicks and the menu is shut: under a
+//    pull-down menu contentY stays at most the menu's _maxDragPosition,
+//    under a push-up menu at least originY; not when the other end has a
+//    menu that is enabled and visible;
 //  - a flickable resting at a pull-down menu's inactive position stays
 //    there when the position moves (a header that grows once loaded). As in
 //    Silica, a push-up menu's rest never moves the view;

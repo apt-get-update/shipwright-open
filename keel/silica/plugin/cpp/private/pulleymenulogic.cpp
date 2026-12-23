@@ -188,13 +188,17 @@ void KeelPulleyMenuLogic::update()
     const bool dragging = m_flickable->property("dragging").toBool();
     const bool moving = m_flickable->property("moving").toBool();
     const bool active = menu()->property("active").toBool();
-    if (!active && dragging && (m_pullDown ? y - inactive : inactive - y) > 1) {
-        // Dragged from the inactive position into the content.
-        inhibit();
-        const char *other = m_pullDown ? "pushUpMenu" : "pullDownMenu";
-        if (m_flickable->property("contentHeight").toReal() <= m_flickable->height()
-            && !m_flickable->property(other).value<QObject *>()) {
-            m_flickable->setProperty("contentY", inactive); // back before it is drawn
+    if (!active && dragging && (m_pullDown ? y - inactive : inactive - y) > 1)
+        inhibit(); // dragged from the inactive position into the content
+    // As in Silica, a page that fits is held at its bound while it moves
+    // with the menu shut, unless the other end has a usable menu.
+    if (!active && (moving || m_flickable->property("flickingVertically").toBool())
+        && m_flickable->property("contentHeight").toReal() <= m_flickable->height()) {
+        const QObject *other = m_flickable->property(m_pullDown ? "pushUpMenu" : "pullDownMenu").value<QObject *>();
+        const QVariant bound = m_pullDown ? menu()->property("_maxDragPosition") : m_flickable->property("originY");
+        if (!(other && other->property("enabled").toBool() && other->property("visible").toBool())
+            && bound.isValid() && (m_pullDown ? y > bound.toReal() : y < bound.toReal())) {
+            m_flickable->setProperty("contentY", bound.toReal()); // back before it is drawn
             return;
         }
     }
