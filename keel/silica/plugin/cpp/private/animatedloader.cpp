@@ -9,6 +9,7 @@
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QQmlProperty>
+#include <QQuickWindow>
 #include <QTimer>
 #include <QtQuick/private/qquickitem_p.h>
 
@@ -104,9 +105,13 @@ KeelAnimatedLoader::KeelAnimatedLoader(QQuickItem *parent)
 {
 }
 
+// The finished incubators whose queued delete has not run yet go too (a
+// queued call to a destroyed loader is dropped).
 KeelAnimatedLoader::~KeelAnimatedLoader()
 {
     cancelIncubation();
+    qDeleteAll(m_finishedIncubators);
+    m_finishedIncubators.clear();
 }
 
 KeelAnimatedLoaderAttached *KeelAnimatedLoader::qmlAttachedProperties(QObject *object)
@@ -137,28 +142,39 @@ void KeelAnimatedLoader::setActive(bool active)
     if (active == m_active)
         return;
     m_active = active;
+    if (m_complete) {
+        m_loadPending = true;
+        requestLoad();
+    }
     emit activeChanged();
-    if (!m_complete)
-        return;
-    m_loadPending = true;
-    if (m_active)
-        process();
-    else
-        scheduleUnload();
 }
 
-// Keel's stand-in for the native loader's next polish when not active: the
-// unload runs at the next turn of the event loop.
-void KeelAnimatedLoader::scheduleUnload()
+// The load (or unload) runs in the next polish; once while one is
+// requested. With no visible window to polish the loader, a zero-delay
+// timer runs it instead. Before completion the completion loads.
+void KeelAnimatedLoader::requestLoad()
 {
-    if (m_unloadQueued)
+    if (!m_complete || m_polishRequested)
         return;
-    m_unloadQueued = true;
-    QTimer::singleShot(0, this, [this] {
-        m_unloadQueued = false;
-        if (!m_active)
-            unload();
-    });
+    m_polishRequested = true;
+    polish();
+    QQuickWindow *w = window();
+    if (!w || !w->isVisible())
+        QTimer::singleShot(0, this, [this] { runPendingLoad(); });
+}
+
+void KeelAnimatedLoader::runPendingLoad()
+{
+    if (!m_polishRequested)
+        return;
+    m_polishRequested = false;
+    process();
+}
+
+void KeelAnimatedLoader::updatePolish()
+{
+    QQuickItem::updatePolish();
+    runPendingLoad();
 }
 
 void KeelAnimatedLoader::updateTransitionEnabled(bool enabled)
@@ -267,21 +283,13 @@ void KeelAnimatedLoader::unload()
         emit statusChanged();
 }
 
-void KeelAnimatedLoader::setStatus(Status status, const QString &errorString)
-{
-    if (status == m_status && errorString == m_errorString)
-        return;
-    m_status = status;
-    m_errorString = errorString;
-    emit statusChanged();
-}
-
 // aboutToComplete, the first load (not animated: the item is not complete
 // yet), then the base class's completion.
 void KeelAnimatedLoader::componentComplete()
 {
     emit aboutToComplete();
     m_complete = true;
+    m_polishRequested = false;
     if (m_active && !isUndefined(m_source))
         process();
     QQuickItem::componentComplete();
@@ -304,10 +312,7 @@ void KeelAnimatedLoader::setSource(const QVariant &source)
     m_transition.clear();
     m_properties.clear();
     m_loadPending = true;
-    if (m_active)
-        process();
-    else
-        scheduleUnload();
+    requestLoad();
 }
 
 void KeelAnimatedLoader::cancelIncubation()
@@ -384,16 +389,17 @@ bool KeelAnimatedLoader::isUndefined(const QVariant &source)
            || (source.metaType().id() == QMetaType::QString && source.toString().isEmpty());
 }
 
-// Stores the request; `transitioning` := `active` for a new source, or for
-// the same one unless it is undefined (only false -> true is announced).
-// Before completion the completion loads it; while not active the unload
-// waits for the next turn of the event loop.
+// Stores the request and requests the polish that loads it;
+// `transitioning` := `active` for a new source, or for the same one unless
+// it is undefined (only false -> true is announced). Before completion the
+// completion loads it; while not active the polish unloads.
 void KeelAnimatedLoader::load(const QVariant &source, const QString &transition, const QVariantMap &properties)
 {
     // Stored, never passed on: animate() always gets "".
     m_transition = transition;
     m_properties = properties;
     m_loadPending = true;
+    requestLoad();
     if (source != m_source) {
         setTransitioning(m_active);
         m_source = source;
@@ -401,23 +407,17 @@ void KeelAnimatedLoader::load(const QVariant &source, const QString &transition,
     } else if (!isUndefined(source)) {
         setTransitioning(m_active);
     }
-    if (!m_complete)
-        return;
-    if (m_active)
-        process();
-    else
-        scheduleUnload();
 }
 
-// The native loader's polish body, run at once.
+// The polish body (also run by the completion for the first load). No
+// completeAnimation() here: only the transitionEnabled rule emits it.
 void KeelAnimatedLoader::process()
 {
+    const quint64 serial = ++m_polishSerial;
     if (!m_active) {
         unload();
         return;
     }
-    if (m_animating)
-        emit completeAnimation();
     cancelIncubation();
     // A load of a component that is still loading is superseded.
     disconnect(m_componentConnection);
@@ -453,7 +453,16 @@ void KeelAnimatedLoader::process()
     // May animate: not for the first load (inside the completion), and not
     // when that load waits for its component synchronously.
     m_mayAnimate = isComponentComplete();
-    setStatus(Loading);
+    // Loading is set without a signal: a creation that is ready at once
+    // announces only Ready. It is announced at the end of this body when
+    // it still holds (and no load started meanwhile from a handler).
+    const Status before = m_status;
+    m_status = Loading;
+    m_errorString.clear();
+    const auto announceLoading = [this, serial, before] {
+        if (serial == m_polishSerial && m_status == Loading && before != Loading)
+            emit statusChanged();
+    };
     if (m_component->isLoading()) {
         if (!m_asynchronous)
             qWarning().noquote() << "AnimatedLoader:" << m_source.toString()
@@ -467,11 +476,13 @@ void KeelAnimatedLoader::process()
                                         });
         if (m_asynchronous)
             m_mayAnimate = true;
+        announceLoading();
         return;
     }
     startCreate();
     if (m_asynchronous || m_status != Loading)
         m_mayAnimate = true;
+    announceLoading();
 }
 
 void KeelAnimatedLoader::startCreate()
@@ -572,7 +583,11 @@ void KeelAnimatedLoader::releaseIncubator()
     // finished incubator no longer owns its object.
     if (KeelLoaderIncubator *inc = m_incubator) {
         m_incubator = nullptr;
-        QMetaObject::invokeMethod(this, [inc] { delete inc; }, Qt::QueuedConnection);
+        m_finishedIncubators.append(inc);
+        QMetaObject::invokeMethod(this, [this, inc] {
+            if (m_finishedIncubators.removeOne(inc))
+                delete inc;
+        }, Qt::QueuedConnection);
     }
 }
 
@@ -588,6 +603,9 @@ void KeelAnimatedLoader::failed(const QString &message)
     m_status = Error;
     m_errorString = message;
     emit error(message);
+    // The re-polish: a load a handler requested runs now, so its result
+    // decides whether the current item goes.
+    runPendingLoad();
     if (m_status != Error || m_errorString != message)
         return;
     m_loadPending = false;

@@ -118,13 +118,24 @@ Item {
             return l
         }
 
+        // load() only requests the polish that loads: wait for it.
+        function loadNow(l, source, transition, properties) {
+            if (properties !== undefined)
+                l.load(source, transition, properties)
+            else if (transition !== undefined)
+                l.load(source, transition)
+            else
+                l.load(source)
+            verify(waitForPolish(l, 2000), "the load ran in the polish")
+        }
+
         // A loader with a plain first item, then a waiting one.
         function waiting() {
             var l = create()
-            l.load(plain)
+            loadNow(l, plain)
             verify(l.item)
             l.events = []
-            l.load(deferring)
+            loadNow(l, deferring)
             var deferred = l.initialized
             verify(deferred && deferred !== l.item)
             compare(l.status, AnimatedLoader.Loading)
@@ -140,7 +151,7 @@ Item {
 
         function test_loaded_item_attached() {
             var l = create()
-            l.load(plain)
+            loadNow(l, plain)
             verify(l.item)
             compare(l.item.loaderStatus, AnimatedLoader.Ready)
             compare(l.item.loaderAsynchronous, false)
@@ -151,13 +162,13 @@ Item {
         // attached object: not on a new load, not on an error.
         function test_loader_never_writes_status() {
             var l = create()
-            l.load(plain)
-            l.load(nullAtReady)
+            loadNow(l, plain)
+            loadNow(l, nullAtReady)
             compare(l.status, AnimatedLoader.Error)
             compare(l.itemStatusAtError, AnimatedLoader.Ready, "the current item's report, untouched")
-            l.load(plain)
+            loadNow(l, plain)
             var second = l.item
-            l.load(deferring)
+            loadNow(l, deferring)
             compare(l.status, AnimatedLoader.Loading)
             compare(second.loaderStatus, AnimatedLoader.Ready)
             compare(second.loaderError, "")
@@ -166,7 +177,7 @@ Item {
         // asynchronous is copied once, when the item is made.
         function test_asynchronous_copied_once() {
             var l = create()
-            l.load(plain)
+            loadNow(l, plain)
             var item = l.item
             compare(item.loaderAsynchronous, false)
             l.asynchronous = true
@@ -175,7 +186,7 @@ Item {
 
         function test_asynchronous_load_copied() {
             var l = create({ "asynchronous": true })
-            l.load(plain)
+            loadNow(l, plain)
             tryVerify(function() { return l.item !== null })
             compare(l.item.loaderAsynchronous, true)
             l.asynchronous = false
@@ -186,7 +197,7 @@ Item {
         // write does not reach the loader.
         function test_writable_and_notify() {
             var l = create()
-            l.load(withCallback)
+            loadNow(l, withCallback)
             var att = l.item.AnimatedLoader
             verify(att)
             spy.target = null; spy.signalName = "errorStringChanged"; spy.target = att; spy.clear()
@@ -256,17 +267,39 @@ Item {
         // Null or Error at Ready time: the load fails at once.
         function test_null_at_ready_fails() {
             var l = create()
-            l.load(plain)
+            loadNow(l, plain)
             l.events = []
-            l.load(nullAtReady)
+            loadNow(l, nullAtReady)
             compare(l.status, AnimatedLoader.Error)
             compare(l.item, null)
-            compare(l.events, ["statusChanged:2", "error:", "itemChanged", "animate", "statusChanged:3"])
+            compare(l.events, ["error:", "itemChanged", "animate", "statusChanged:3"])
+        }
+
+        // A load requested from an error() handler runs in the re-polish,
+        // inside the failure: the current item is not swapped out to none
+        // (PageStack's onError sets an error page as the source).
+        function test_load_from_error_handler_runs_at_once() {
+            var l = create()
+            loadNow(l, plain)
+            var reloaded = false
+            l.error.connect(function() {
+                if (!reloaded) {
+                    reloaded = true
+                    l.source = plain
+                }
+            })
+            l.events = []
+            loadNow(l, nullAtReady)
+            verify(reloaded)
+            compare(l.status, AnimatedLoader.Ready)
+            verify(l.item)
+            compare(l.events.indexOf("statusChanged:3"), -1, "no Error announced")
+            compare(l.events[0], "error:")
         }
 
         function test_error_at_ready_fails() {
             var l = create()
-            l.load(errorAtReady)
+            loadNow(l, errorAtReady)
             compare(l.status, AnimatedLoader.Error)
             compare(l.item, null)
             verify(l.events.indexOf("error:boom") >= 0)
@@ -278,7 +311,7 @@ Item {
         function test_failed_at_ready_kept_hidden() {
             var l = create()
             var before = root.failedDestroyed
-            l.load(errorAtReady)
+            loadNow(l, errorAtReady)
             var failedItem = l.initialized
             verify(failedItem)
             compare(l.status, AnimatedLoader.Error)
@@ -304,9 +337,9 @@ Item {
             failedItem.AnimatedLoader.status = AnimatedLoader.Ready
             compare(l.events, [])
             compare(l.item, null)
-            l.load(plain)
+            loadNow(l, plain)
             verify(l.item && l.item !== failedItem)
-            l.load(undefined)
+            loadNow(l, undefined)
             wait(50)
             compare(root.failedDestroyed, before, "kept past the next load and unload")
             compare(failedItem.parent, l)
@@ -318,7 +351,7 @@ Item {
         // A waiting item is not drawn: no red in the loader's grab.
         function test_waiting_item_not_drawn() {
             var l = create()
-            l.load(deferring)
+            loadNow(l, deferring)
             compare(l.status, AnimatedLoader.Loading)
             var url = ""
             verify(l.grabToImage(function(result) { url = result.url }))
@@ -348,11 +381,11 @@ Item {
         // comes in.
         function test_waiting_item_superseded() {
             var l = create()
-            l.load(deferring)
+            loadNow(l, deferring)
             var deferred = l.initialized
             compare(l.status, AnimatedLoader.Loading)
             compare(l.item, null)
-            l.load(plain)
+            loadNow(l, plain)
             verify(l.item)
             verify(l.item !== deferred)
             compare(l.status, AnimatedLoader.Ready)
@@ -365,9 +398,9 @@ Item {
         // Unloading while an item waits drops it.
         function test_waiting_item_unloaded() {
             var l = create()
-            l.load(deferring)
+            loadNow(l, deferring)
             compare(l.status, AnimatedLoader.Loading)
-            l.load(undefined)
+            loadNow(l, undefined)
             compare(l.item, null)
             compare(l.status, AnimatedLoader.Null)
         }
@@ -382,7 +415,7 @@ Item {
         function test_load_properties_js_value() {
             var l = create()
             var called = false
-            l.load(withCallback, "", { "callback": function() { called = true } })
+            loadNow(l, withCallback, "", { "callback": function() { called = true } })
             verify(l.item)
             compare(typeof l.item.callback, "function")
             l.item.callback()

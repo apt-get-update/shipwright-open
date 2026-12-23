@@ -94,6 +94,20 @@ add_test(NAME keel_silica_themefallback COMMAND tst_keel_themefallback)
 set_tests_properties(keel_silica_themefallback PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
 
+# AnimatedLoader's finished incubators: freed after a load and with the
+# loader (animatedloader.cpp, counted with KEEL_ANIMATEDLOADER_TESTING).
+if(TARGET Qt6::QuickPrivate)
+    qt_add_executable(tst_keel_animatedloaderincubator animatedloader/tst_animatedloaderincubator.cpp
+        ../plugin/cpp/private/animatedloader.cpp ../plugin/cpp/private/animatedloader.h)
+    target_compile_definitions(tst_keel_animatedloaderincubator PRIVATE KEEL_ANIMATEDLOADER_TESTING)
+    target_include_directories(tst_keel_animatedloaderincubator PRIVATE ../plugin/cpp)
+    target_link_libraries(tst_keel_animatedloaderincubator PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickPrivate Qt6::Test)
+    add_test(NAME keel_silica_animatedloaderincubator COMMAND tst_keel_animatedloaderincubator)
+    set_tests_properties(keel_silica_animatedloaderincubator PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+endif()
+
 # PreeditText's preedit from the platform input context (textsupport.cpp),
 # with a fake input context plugin (QT_IM_MODULE=keelfake).
 if(TARGET Qt6::GuiPrivate)

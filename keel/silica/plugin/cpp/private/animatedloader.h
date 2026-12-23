@@ -16,6 +16,10 @@
 //  - aboutToComplete() is emitted while the loader completes, before it
 //    loads `source` (when that is still unset, its handler may call load());
 //    the first load runs there, before the base class completes;
+//  - loading runs in updatePolish: `source`, `active` and load() only mark
+//    a load pending and request a polish (once while one is requested),
+//    plus a zero-delay timer that runs it when the loader has no visible
+//    window; the completion runs the polish body itself (the first load);
 //  - load() creates the object (in the loader's context for a URL, in the
 //    component's own for a Component) with `properties` as initial
 //    properties, parented to the loader; asynchronously when `asynchronous`.
@@ -41,13 +45,18 @@
 //    load() sets it to `active` (new source, or the same one unless
 //    undefined): a drop to false is silent. Only false -> true is announced
 //    there;
+//  - the Loading status: the polish body sets it without a signal before it
+//    starts the creation, and announces it (statusChanged()) only at its
+//    end when the status is still Loading: an asynchronous creation, a
+//    component still loading, an item that reports Loading. A synchronous
+//    load that is ready at once announces only Ready (measured on the
+//    phone, phone-values.adoc "Measured 23/12");
 //  - ready: status Ready, the swap, then statusChanged(), then loaded();
-//  - a load that starts while an animation runs first emits
-//    completeAnimation();
+//  - completeAnimation() comes only from the transitionEnabled rule, never
+//    from a new load;
 //  - `active` (default true): false unloads (status Null first, the item
 //    swapped for none, the pending transition and properties dropped,
-//    statusChanged() last) at the next turn of the event loop (Keel's
-//    stand-in for the native next polish), as does load() while not
+//    statusChanged() last) at the next polish, as does load() while not
 //    active; true again loads the remembered source. With no item there
 //    is nothing to swap and `transitioning` stays as it is;
 //  - `transitionEnabled` follows the loader's `visible` until written (and
@@ -68,8 +77,6 @@
 //    item's errorString; that item is kept, culled and never shown, a child
 //    of the loader until the loader goes). A new load or an unload drops a
 //    waiting item.
-// Not done (Keel loads at once, the native loader in updatePolish): the
-// polish-time load.
 #ifndef KEEL_ANIMATEDLOADER_H
 #define KEEL_ANIMATEDLOADER_H
 
@@ -90,7 +97,15 @@ public:
         : QQmlIncubator(mode)
         , m_loader(loader)
     {
+#ifdef KEEL_ANIMATEDLOADER_TESTING
+        ++s_live;
+#endif
     }
+#ifdef KEEL_ANIMATEDLOADER_TESTING
+    ~KeelLoaderIncubator() override { --s_live; }
+    // Incubators alive (tests only).
+    static inline int s_live = 0;
+#endif
 
 protected:
     void setInitialState(QObject *object) override;
@@ -164,12 +179,12 @@ signals:
 
 protected:
     void componentComplete() override;
+    void updatePolish() override;
     void itemChange(ItemChange change, const ItemChangeData &value) override;
 
 private:
     friend class KeelLoaderIncubator;
     friend class KeelAnimatedLoaderAttached;
-    void setStatus(Status status, const QString &errorString = QString());
     void startCreate();
     static QQmlComponent *cachedComponent(QQmlEngine *engine, const QUrl &url, bool asynchronous);
     void created(QObject *object);
@@ -184,7 +199,8 @@ private:
     void swap(QQuickItem *next);
     void finishSwap();
     void unload();
-    void scheduleUnload();
+    void requestLoad();
+    void runPendingLoad();
     void process();
     static bool isUndefined(const QVariant &source);
     void setTransitioning(bool transitioning);
@@ -197,6 +213,8 @@ private:
     // m_component was made from a URL (kept in the engine's cache).
     bool m_urlComponent = false;
     KeelLoaderIncubator *m_incubator = nullptr;
+    // Finished incubators, deleted later (or with the loader).
+    QList<KeelLoaderIncubator *> m_finishedIncubators;
     QMetaObject::Connection m_componentConnection;
     QVariantMap m_properties;
     QString m_transition;
@@ -212,8 +230,11 @@ private:
     bool m_transitionEnabledSet = false;
     // The swap may animate (false for the first load).
     bool m_mayAnimate = false;
-    // An unload waits for the next turn of the event loop.
-    bool m_unloadQueued = false;
+    // A polish (or its zero-delay stand-in) is requested to run the load.
+    bool m_polishRequested = false;
+    // Counts polish-body runs: a nested load from a handler supersedes
+    // the outer one's Loading announcement.
+    quint64 m_polishSerial = 0;
     // A load has started and its item is not swapped in yet.
     bool m_loadPending = false;
     // A made item that reported Loading on its attached object: the
