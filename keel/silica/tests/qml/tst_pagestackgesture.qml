@@ -78,8 +78,25 @@ Item {
             mouseMove(win, 100 + Math.floor(d * 1.5), 400, 10)
             verify(page.pressed, "not yet at 1.5 x startDragDistance")
             mouseMove(win, 100 + Math.floor(d * 1.5) + 2, 400, 10)
-            verify(!page.pressed, "past 1.5 x startDragDistance: taken over")
+            verify(page.pressed, "the capture move stays the page's")
+            mouseMove(win, 100 + Math.floor(d * 1.5) + 4, 400, 10)
+            verify(!page.pressed, "past 1.5 x startDragDistance: taken over on the next move")
             verify(win.pageStack.pressed)
+        }
+
+        // As in Silica: the capture move does not take the pointer (the
+        // page still gets it and nothing moves); the move after takes it.
+        function test_capture_move_leaves_the_pointer_to_the_child() {
+            var capture = Math.floor(Theme.startDragDistance * 1.5) + 2
+            var page = win.pageStack.currentPage
+            mousePress(win, 100, 400)
+            mouseMove(win, 100 + capture, 400, 10)
+            verify(page.pressed, "capture move: the page keeps the pointer")
+            compare(page.mouseX, 100 + capture, "the page got the capture move")
+            compare(win.pageStack._leftFlickDifference, 0)
+            mouseMove(win, 100 + capture + 10, 400, 10)
+            verify(!page.pressed, "taken over on the move after")
+            compare(page.mouseX, 100 + capture, "the page did not get that move")
         }
 
         // As in Silica: `pressed` is latched at the press when the page can
@@ -123,8 +140,8 @@ Item {
             mouseMove(win, 300 - 2 * d, 400, 10) // past the threshold, forward: origin here
             verify(page.pressed)
             mouseMove(win, 300 - 2 * d + capture, 400, 10)
-            verify(!page.pressed, "taken over, counted from the turning point")
             mouseMove(win, 300 - 2 * d + capture + 10, 400, 10)
+            verify(!page.pressed, "taken over, counted from the turning point")
             mouseMove(win, 300 - 2 * d + capture + 30, 400, 10)
             compare(win.pageStack._leftFlickDifference, 20)
         }
@@ -137,10 +154,10 @@ Item {
             mousePress(stack, 100, 100)
             verify(stack.pressed)
             stack.container.x = 60
-            mouseMove(stack, 100, 100, 10) // 60 along: taken over
-            verify(!stack.page.pressed, "taken over")
+            mouseMove(stack, 100, 100, 10) // 60 along: captured
             stack.container.x = 70
-            mouseMove(stack, 100, 100, 10) // the origin
+            mouseMove(stack, 100, 100, 10) // taken over; the origin
+            verify(!stack.page.pressed, "taken over")
             stack.container.x = 100
             mouseMove(stack, 100, 100, 10)
             compare(stack._leftFlickDifference, 30)
@@ -252,6 +269,7 @@ Item {
             // The next press starts over.
             mousePress(win, 100, 300)
             mouseMove(win, 100 + 3 * d, 300, 10)
+            mouseMove(win, 100 + 3 * d + 10, 300, 10)
             verify(!page.pressed, "a new press is not blocked")
         }
 

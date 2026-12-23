@@ -166,7 +166,7 @@ bool KeelPageStackBase::handleMove(const QPointF &pos)
         reset();
         return false;
     }
-    const QPointF delta = pos - m_origin;
+    QPointF delta = pos - m_origin;
     if (!m_captured) {
         if (m_blocked)
             return false;
@@ -197,12 +197,14 @@ bool KeelPageStackBase::handleMove(const QPointF &pos)
             return false;
         }
         m_captured = true;
+        // As in Silica: the capture move neither takes the pointer nor
+        // moves the page (the child still gets it); the next one does.
+        if (!m_noGrabbing)
+            return m_grabbing;
+    } else if (!m_grabbing && !m_noGrabbing) {
         _grabMouse();
-        // The capture move itself does not move the page (the origins are
-        // still unset): only the way after the next move does.
-        setDelta(pos - m_origin);
-        return m_grabbing;
     }
+    delta = pos - m_origin;
     bool latched = false;
     if (m_back && !m_backLatched) {
         m_backOrigin = alongAxis(delta);
@@ -329,7 +331,7 @@ bool KeelPageStackBase::dispatch(QPointerEvent *event, const QEventPoint &point,
     default:
         // Keel: the release point still moves the page (its last move may
         // be short of it).
-        if (m_captured)
+        if (m_captured && m_grabbing)
             handleMove(pos);
         handleRelease();
         *result = false;
@@ -389,8 +391,8 @@ bool KeelPageStackBase::childMouseEventFilter(QQuickItem *item, QEvent *event)
     case QEvent::TouchUpdate:
     case QEvent::MouseButtonRelease:
     case QEvent::TouchEnd: {
-        // After the take-over the item has the pointer itself.
-        if (m_captured)
+        // Once it took the pointer the item gets the events itself.
+        if (m_grabbing)
             return false;
         auto *pe = static_cast<QPointerEvent *>(event);
         const QEventPoint *point = followedPoint(pe, m_pointId, &type);
@@ -399,11 +401,12 @@ bool KeelPageStackBase::childMouseEventFilter(QQuickItem *item, QEvent *event)
         bool result = false;
         if (!dispatch(pe, *point, type, &result))
             return false;
-        // The move that took the pointer is the item's.
-        return m_captured && result;
+        // As in Silica: from the move that takes the pointer (the one after
+        // the capture move) the child no longer gets it.
+        return result;
     }
     case QEvent::TouchCancel:
-        if (!m_captured)
+        if (!m_grabbing)
             reset();
         return false;
     case QEvent::UngrabMouse:
