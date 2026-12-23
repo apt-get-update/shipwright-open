@@ -8,6 +8,8 @@
 //   - a missing icon falls back to a substitute (icon-l-video ->
 //     icon-m-video, scaled to the icon-l size);
 //   - "?mono=<color>" recolours monochrome icons only;
+//   - icons-monochrome is searched before icons, and "?<color>&grayscale_only"
+//     recolours only the icons found there;
 //   - in a light ambience, IconTextSwitch's (HighlightImage's) white
 //     monochrome icon is drawn in the primary colour, not white.
 
@@ -50,7 +52,10 @@ private slots:
         QVERIFY(glyph(Qt::white).save(d + QStringLiteral("/icon-m-video.png")));
         QVERIFY(glyph(Qt::white).save(d + QStringLiteral("/icon-m-keeltest-mono.png")));
         QVERIFY(glyph(QColor(220, 30, 30)).save(d + QStringLiteral("/icon-m-keeltest-colour.png")));
-        qputenv("KEEL_THEME_ICON_DIRS", d.toLocal8Bit());
+        // One of the theme's monochrome icons: in an icons-monochrome directory.
+        QVERIFY(QDir(d).mkpath(QStringLiteral("icons-monochrome")));
+        QVERIFY(glyph(Qt::white).save(d + QStringLiteral("/icons-monochrome/icon-m-keeltest-glyph.png")));
+        qputenv("KEEL_THEME_ICON_DIRS", (d + QStringLiteral(":") + d + QStringLiteral("/icons-monochrome")).toLocal8Bit());
     }
 
     void schemeVariants()
@@ -118,6 +123,40 @@ private slots:
         // A plain tint recolours any icon.
         colour = provider.requestImage(QStringLiteral("icon-m-keeltest-colour?#202020"), &size, QSize());
         QCOMPARE(QColor(colour.pixel(32, 32)).name(), QStringLiteral("#202020"));
+    }
+
+    // As in Silica (look spec, HighlightImageBase B16 Q4): the theme's
+    // icons-monochrome directory is searched before icons, and
+    // "?<colour>&grayscale_only" recolours a monochrome icon but leaves a
+    // full-colour one as it is.
+    void monochromeDirectoryFirst()
+    {
+        KeelThemeImageProvider provider;
+        provider.setPixelRatio(1.0);
+        const QStringList dirs = provider.searchDirectories();
+        const int mono = dirs.indexOf(QStringLiteral("/usr/share/themes/sailfish-default/silica/z1.0/icons-monochrome"));
+        const int plain = dirs.indexOf(QStringLiteral("/usr/share/themes/sailfish-default/silica/z1.0/icons"));
+        QVERIFY(mono >= 0 && plain >= 0);
+        QVERIFY2(mono < plain, "icons-monochrome first");
+    }
+
+    void grayscaleOnly()
+    {
+        KeelThemeImageProvider provider;
+        QSize size;
+        QImage img = provider.requestImage(QStringLiteral("icon-m-keeltest-glyph?#202020&grayscale_only"), &size,
+                                           QSize());
+        QCOMPARE(size, QSize(64, 64));
+        QCOMPARE(QColor(img.pixel(32, 32)).name(), QStringLiteral("#202020"));
+        img = provider.requestImage(QStringLiteral("icon-m-keeltest-colour?#202020&grayscale_only"), &size, QSize());
+        QCOMPARE(QColor(img.pixel(32, 32)), QColor(220, 30, 30));
+        // The folder alone decides (no pixel test): a grey icon outside
+        // icons-monochrome is full colour and stays as it is.
+        img = provider.requestImage(QStringLiteral("icon-m-keeltest-mono?#202020&grayscale_only"), &size, QSize());
+        QCOMPARE(QColor(img.pixel(32, 32)), QColor(Qt::white));
+        // Without the flag any icon takes the colour.
+        img = provider.requestImage(QStringLiteral("icon-m-keeltest-colour?#202020"), &size, QSize());
+        QCOMPARE(QColor(img.pixel(32, 32)).name(), QStringLiteral("#202020"));
     }
 
     void iconTextSwitchInLightAmbience()

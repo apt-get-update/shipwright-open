@@ -49,8 +49,9 @@ QStringList KeelThemeImageProvider::searchDirectories() const
     for (const QString &d : extra.split(QLatin1Char(':'), Qt::SkipEmptyParts))
         dirs << d;
     const QString z = ratioDir(m_ratio.load());
-    dirs << QStringLiteral("/usr/share/themes/sailfish-default/silica/%1/icons").arg(z)
-         << QStringLiteral("/usr/share/themes/sailfish-default/silica/%1/icons-monochrome").arg(z)
+    // As in Silica: icons-monochrome before icons.
+    dirs << QStringLiteral("/usr/share/themes/sailfish-default/silica/%1/icons-monochrome").arg(z)
+         << QStringLiteral("/usr/share/themes/sailfish-default/silica/%1/icons").arg(z)
          << QStringLiteral("/usr/share/themes/sailfish-default/meegotouch/%1/icons").arg(z)
          << QStringLiteral("/usr/share/icons/hicolor/scalable/apps")
          << QStringLiteral("/usr/share/icons/hicolor/128x128/apps");
@@ -128,6 +129,14 @@ QString KeelThemeImageProvider::resolveAlias(const QString &name) const
     return name;
 }
 
+bool KeelThemeImageProvider::isMonochromePath(const QString &path)
+{
+    // As in Silica the folder alone decides (no pixel test): a grey icon in
+    // icons/ is full colour. Keel's stand-ins (no path) are drawn white, as
+    // the theme's monochrome icons.
+    return path.isEmpty() || QFileInfo(path).dir().dirName() == QLatin1String("icons-monochrome");
+}
+
 bool KeelThemeImageProvider::isMonochrome(const QImage &image)
 {
     // A monochrome (single colour, shaded by alpha only) icon: every visible
@@ -199,10 +208,15 @@ QImage KeelThemeImageProvider::requestImage(const QString &id, QSize *size, cons
     QString name = id;
     QColor tint;
     bool monochromeOnly = false;
+    bool grayscaleOnly = false;
     const int q = id.indexOf(QLatin1Char('?'));
     if (q >= 0) {
         name = id.left(q);
-        QString arg = id.mid(q + 1);
+        QStringList args = id.mid(q + 1).split(QLatin1Char('&'));
+        QString arg = args.takeFirst();
+        // As in Silica: "?<colour>&grayscale_only" leaves full-colour icons
+        // (not from icons-monochrome) as they are.
+        grayscaleOnly = args.contains(QLatin1String("grayscale_only"));
         if (arg.startsWith(QLatin1String("mono="))) {
             monochromeOnly = true;
             arg = arg.mid(5);
@@ -245,6 +259,8 @@ QImage KeelThemeImageProvider::requestImage(const QString &id, QSize *size, cons
         }
     }
     if (monochromeOnly && tint.isValid() && !isMonochrome(image))
+        tint = QColor();
+    if (grayscaleOnly && tint.isValid() && !isMonochromePath(path))
         tint = QColor();
     if (tint.isValid() && !image.isNull()) {
         image = image.convertToFormat(QImage::Format_ARGB32_Premultiplied);

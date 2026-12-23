@@ -3,15 +3,18 @@
 //
 // "image://theme/<name>[?<color>]" provider, as documented for Silica
 // (Theme docs, "Icon usage"): platform icons by name, optionally recoloured
-// by appending "?<color>" for monochrome icons. "?mono=<color>" recolours
+// by appending "?<color>" for monochrome icons; as in Silica,
+// "?<color>&grayscale_only" recolours only icons found in an
+// icons-monochrome directory. "?mono=<color>" recolours
 // only monochrome icons (all grey) and leaves colour ones as they are: what
 // Keel's HighlightImage/Icon ask for in a light ambience, where Sailfish's
 // white monochrome icons are drawn in the ambience's primary colour.
 //
 // Clean-room. Lookup order for <name>.png / <name>.svg:
 //   1. every directory in KEEL_THEME_ICON_DIRS (colon-separated)
-//   2. /usr/share/themes/sailfish-default/silica/z<ratio>/icons, then
-//      .../icons-monochrome (Sailfish OS 4/5 keep most icon-* there)
+//   2. /usr/share/themes/sailfish-default/silica/z<ratio>/icons-monochrome
+//      (Sailfish OS 4/5 keep most icon-* there; first, as in Silica), then
+//      .../icons
 //   3. /usr/share/themes/sailfish-default/meegotouch/z<ratio>/icons
 //   4. the freedesktop hicolor theme under /usr/share/icons
 // where <ratio> is Theme.pixelRatio formatted like "1.0", "1.5", "2.0". If
@@ -55,6 +58,9 @@ public:
     QString resolveAlias(const QString &name) const;
     // Whether every visible pixel of the image is grey (a monochrome icon).
     static bool isMonochrome(const QImage &image);
+    // Whether the icon at path is one of the theme's monochrome icons (it is
+    // in an icons-monochrome directory; an empty path: Keel's stand-in).
+    static bool isMonochromePath(const QString &path);
     // The stand-in for a missing <name> (null: none, use the requested size).
     QImage standIn(const QString &name) const;
 
