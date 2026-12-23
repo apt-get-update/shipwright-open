@@ -5,11 +5,10 @@
 //! formatting of QML colour strings and the derivation of the secondary
 //! ambience colours from a highlight colour.
 //!
-//! Provenance: clean-room. The Silica documentation names the derived colours
-//! (Theme.highlightFromColor, secondaryHighlightFromColor,
-//! highlightBackgroundFromColor, highlightDimmerFromColor) but does not give
-//! formulas; the formulas here are Keel's own and are tagged for device
-//! comparison in keel/README.md ("Needs device verification").
+//! Provenance: clean-room. The derivation helpers (Theme.highlightFromColor,
+//! secondaryHighlightFromColor, highlightBackgroundFromColor,
+//! highlightDimmerFromColor) follow Silica's rules as described in
+//! design/silica-spec/3-look.adoc, "Colour derivation formulas".
 
 /// `Theme.LightOnDark` (0) or `Theme.DarkOnLight` (1), as in the Silica docs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -144,28 +143,139 @@ fn to_byte(v: f64) -> u8 {
 const WHITE: Rgba = Rgba::rgb(255, 255, 255);
 const BLACK: Rgba = Rgba::rgb(0, 0, 0);
 
-/// Highlight colour suitable for the scheme: on a dark ambience it must be
-/// light enough to read, on a light ambience dark enough.
+/// Silica's `highlightFromColor` (design/silica-spec/3-look.adoc, "Colour
+/// derivation formulas"): a `ColorLookup` remap of the colour's hue onto
+/// the scheme's seed colours. Only the hue survives: a dark ambience gets
+/// value 255 and saturation 127 (102 to 127 over hues 210 to 270), a light
+/// one HSV(h, 255, 153); opaque. A grey (no hue) is returned unchanged.
 pub fn highlight_from_color(color: Rgba, scheme: ColorScheme) -> Rgba {
-    let base = Rgba { a: 255, ..color };
+    const DARK_ON_LIGHT: [Hsv; 1] = [Hsv { h: 210, s: 255, v: 153 }];
+    const LIGHT_ON_DARK: [Hsv; 3] = [
+        Hsv { h: 210, s: 127, v: 255 },
+        Hsv { h: 210, s: 102, v: 255 },
+        Hsv { h: 270, s: 127, v: 255 },
+    ];
     match scheme {
-        ColorScheme::LightOnDark if base.luminance() < 0.45 => base.mix(WHITE, 0.45),
-        ColorScheme::DarkOnLight if base.luminance() > 0.45 => base.mix(BLACK, 0.45),
-        _ => base,
+        ColorScheme::DarkOnLight => remap(&DARK_ON_LIGHT, color),
+        ColorScheme::LightOnDark => remap(&LIGHT_ON_DARK, color),
     }
 }
 
-/// Secondary highlight: the highlight darkened by about a quarter. Sailfish's
-/// stock ambience files give opaque secondary highlights of this shape
-/// (water: #7ff0fe -> #62b9c4, sailfish5: #ffad80 -> #c58562, i.e. x0.77;
-/// airy, a light ambience: #004c99 -> #003d76, x0.8), measured 2026-10-02
-/// from sailfish-content-ambiences-default 1.0.14 (values only).
+/// Silica's `secondaryHighlightFromColor` (same section): the input's red,
+/// green and blue times 197/255 (truncated), plus 58 on a light ambience,
+/// with the alpha of `highlight_from_color` (opaque, or a grey's own).
+/// Sailfish's stock dark ambiences store exactly this (water #7ff0fe ->
+/// #62b9c4, sailfish5 #ffad80 -> #c58562).
 pub fn secondary_highlight_from_color(color: Rgba, scheme: ColorScheme) -> Rgba {
-    let h = highlight_from_color(color, scheme);
-    match scheme {
-        ColorScheme::LightOnDark => h.mix(BLACK, 0.23),
-        ColorScheme::DarkOnLight => h.mix(BLACK, 0.2),
+    let lift = match scheme {
+        ColorScheme::LightOnDark => 0,
+        ColorScheme::DarkOnLight => 58,
+    };
+    #[allow(clippy::cast_possible_truncation, reason = "at most 197 + 58 = 255")]
+    let f = |c: u8| (u32::from(c) * 197 / 255 + lift) as u8;
+    Rgba {
+        r: f(color.r),
+        g: f(color.g),
+        b: f(color.b),
+        a: highlight_from_color(color, scheme).a,
     }
+}
+
+/// An HSV colour as `QColor::fromHsv` takes it: hue in degrees, saturation
+/// and value 0..=255.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Hsv {
+    h: i32,
+    s: i32,
+    v: i32,
+}
+
+/// `ColorLookup::remap` (3-look.adoc): the seeds, sorted by hue, padded with
+/// the last in front and the first at the end; the colour's hue between the
+/// two entries around it, saturation and value interpolated linearly and
+/// truncated, alpha 255. A grey or an empty table: the colour unchanged.
+fn remap(seeds: &[Hsv], color: Rgba) -> Rgba {
+    let (Some(h), Some(first), Some(last)) = (hue_degrees(color), seeds.first(), seeds.last())
+    else {
+        return color;
+    };
+    let mut table = Vec::with_capacity(seeds.len() + 2);
+    table.push(*last);
+    table.extend_from_slice(seeds);
+    table.push(*first);
+    let mut i = 1;
+    while i < table.len() - 1 && table[i].h <= h {
+        i += 1;
+    }
+    let (mut lower, mut upper) = (table[i - 1], table[i]);
+    if lower.h == upper.h {
+        return from_hsv(h, upper.s, upper.v);
+    }
+    if h > upper.h {
+        upper.h += 360;
+    } else if h < lower.h {
+        lower.h -= 360;
+    }
+    let t = f64::from(h - lower.h) / f64::from(upper.h - lower.h);
+    #[allow(clippy::cast_possible_truncation, reason = "0..=255 by construction")]
+    // L + t (U - L): the spec's (1 - t) L + t U, in the form that keeps an
+    // equal pair exact (127 stays 127, not 126.99...).
+    let mix = |a: i32, b: i32| (f64::from(a) + t * f64::from(b - a)) as i32;
+    from_hsv(h, mix(lower.s, upper.s), mix(lower.v, upper.v))
+}
+
+/// The hue in sixths of the circle (0..6), or None for a grey.
+fn hue_sixths(color: Rgba) -> Option<f64> {
+    let (r, g, b) = (f64::from(color.r), f64::from(color.g), f64::from(color.b));
+    let max = r.max(g).max(b);
+    let delta = max - r.min(g).min(b);
+    if delta <= 0.0 {
+        return None;
+    }
+    Some(if (max - r).abs() < f64::EPSILON {
+        ((g - b) / delta).rem_euclid(6.0)
+    } else if (max - g).abs() < f64::EPSILON {
+        (b - r) / delta + 2.0
+    } else {
+        (r - g) / delta + 4.0
+    })
+}
+
+/// `QColor::hsvHue()`: the hue in whole degrees (rounded hundredths,
+/// truncated), or None for a grey.
+#[allow(
+    clippy::cast_possible_truncation,
+    reason = "rounded hundredths of a degree, 0..=36000"
+)]
+fn hue_degrees(color: Rgba) -> Option<i32> {
+    hue_sixths(color).map(|sixths| ((sixths * 6000.0).round() as i32).rem_euclid(36000) / 100)
+}
+
+/// `QColor::fromHsv(h, s, v)` (opaque) as RGB.
+fn from_hsv(h: i32, s: i32, v: i32) -> Rgba {
+    let (r, g, b) = hsv_to_rgb(
+        f64::from(h.rem_euclid(360)) / 60.0,
+        f64::from(s) / 255.0,
+        f64::from(v) / 255.0,
+    );
+    Rgba::rgb(to_byte(r), to_byte(g), to_byte(b))
+}
+
+/// RGB (0..1) of a hue in sixths of the circle (0..6) and a saturation and
+/// value (0..1).
+fn hsv_to_rgb(hue: f64, saturation: f64, value: f64) -> (f64, f64, f64) {
+    let chroma = value * saturation;
+    let x = chroma * (1.0 - ((hue % 2.0) - 1.0).abs());
+    let (r, g, b) = match hue {
+        h if h < 1.0 => (chroma, x, 0.0),
+        h if h < 2.0 => (x, chroma, 0.0),
+        h if h < 3.0 => (0.0, chroma, x),
+        h if h < 4.0 => (0.0, x, chroma),
+        h if h < 5.0 => (x, 0.0, chroma),
+        _ => (chroma, 0.0, x),
+    };
+    let m = value - chroma;
+    (r + m, g + m, b + m)
 }
 
 /// Background behind highlighted content; drawn at
@@ -194,47 +304,16 @@ pub fn highlight_dimmer_from_color(color: Rgba, scheme: ColorScheme) -> Rgba {
 }
 
 /// The HSV colour with `color`'s hue and the given saturation and value
-/// (0..1), alpha kept. A grey has no hue: it gives the grey of that value,
-/// as `QColor::setHsvF` does for hue -1.
+/// (0..1), opaque: Silica's helpers drop the input's alpha (3-look.adoc,
+/// B12). A grey has no hue: it gives the opaque grey of that value, as
+/// `QColor::setHsvF` does for hue -1.
 fn with_hue_of(color: Rgba, saturation: f64, value: f64) -> Rgba {
-    let (red, green, blue) = (f64::from(color.r), f64::from(color.g), f64::from(color.b));
-    let max = red.max(green).max(blue);
-    let min = red.min(green).min(blue);
-    if max - min <= 0.0 {
+    let Some(hue) = hue_sixths(color) else {
         let v = to_byte(value);
-        return Rgba {
-            r: v,
-            g: v,
-            b: v,
-            a: color.a,
-        };
-    }
-    let delta = max - min;
-    // Hue in sixths of the circle, 0..6.
-    let hue = if (max - red).abs() < f64::EPSILON {
-        ((green - blue) / delta).rem_euclid(6.0)
-    } else if (max - green).abs() < f64::EPSILON {
-        (blue - red) / delta + 2.0
-    } else {
-        (red - green) / delta + 4.0
+        return Rgba::rgb(v, v, v);
     };
-    let chroma = value * saturation;
-    let x = chroma * (1.0 - ((hue % 2.0) - 1.0).abs());
-    let (r, g, b) = match hue {
-        h if h < 1.0 => (chroma, x, 0.0),
-        h if h < 2.0 => (x, chroma, 0.0),
-        h if h < 3.0 => (0.0, chroma, x),
-        h if h < 4.0 => (0.0, x, chroma),
-        h if h < 5.0 => (x, 0.0, chroma),
-        _ => (chroma, 0.0, x),
-    };
-    let m = value - chroma;
-    Rgba {
-        r: to_byte(r + m),
-        g: to_byte(g + m),
-        b: to_byte(b + m),
-        a: color.a,
-    }
+    let (r, g, b) = hsv_to_rgb(hue, saturation, value);
+    Rgba::rgb(to_byte(r), to_byte(g), to_byte(b))
 }
 
 /// Keel's default ambience ("Harbour", keel/silica/ambience/): a dark
@@ -324,10 +403,103 @@ mod tests {
         assert!(highlight_from_color(dark_blue, ColorScheme::LightOnDark).luminance() > 0.3);
         let pale = Rgba::rgb(0xee, 0xee, 0xff);
         assert!(highlight_from_color(pale, ColorScheme::DarkOnLight).luminance() < 0.6);
-        // Already suitable colours pass through unchanged.
+    }
+
+    // Silica's ColorLookup remap (3-look.adoc, B12 Theme Q1): only the hue
+    // survives; LightOnDark value 255, saturation 127 below hue 210 and from
+    // 270, trunc(102 + 25 (h - 210) / 60) between; DarkOnLight HSV(h, 255,
+    // 153); opaque; a grey unchanged.
+    #[test]
+    fn highlight_from_color_keeps_only_the_hue() {
+        let lod = ColorScheme::LightOnDark;
+        let dol = ColorScheme::DarkOnLight;
+        // Red (hue 0): HSV(0, 127, 255) and HSV(0, 255, 153), opaque.
+        let red = Rgba::from_rgba(0x80, 0, 0, 0x40);
+        assert_eq!(highlight_from_color(red, lod), Rgba::rgb(255, 128, 128));
+        assert_eq!(highlight_from_color(red, dol), Rgba::rgb(153, 0, 0));
+        // The input's saturation and value do not count.
         assert_eq!(
-            highlight_from_color(DEFAULT_HIGHLIGHT, ColorScheme::LightOnDark),
-            DEFAULT_HIGHLIGHT
+            highlight_from_color(Rgba::rgb(0xff, 0xc0, 0xc0), lod),
+            Rgba::rgb(255, 128, 128)
+        );
+        // Blue (hue 240): saturation trunc(102 + 12.5) = 114.
+        assert_eq!(
+            highlight_from_color(Rgba::rgb(0, 0, 0xff), lod),
+            Rgba::rgb(141, 141, 255)
+        );
+        // A grey is returned as it is, alpha included.
+        let grey = Rgba::from_rgba(0x80, 0x80, 0x80, 0x80);
+        assert_eq!(highlight_from_color(grey, lod), grey);
+        assert_eq!(highlight_from_color(grey, dol), grey);
+    }
+
+    #[test]
+    fn highlight_saturation_follows_the_seeds_at_every_hue() {
+        for degrees in 0..360 {
+            // The hue the 8-bit colour has (a degree or so off at some hues).
+            let c = from_hsv(degrees, 255, 255);
+            let h = hue_degrees(c).unwrap();
+            let expected = if (210..270).contains(&h) {
+                102 + 25 * (h - 210) / 60
+            } else {
+                127
+            };
+            assert_eq!(
+                highlight_from_color(c, ColorScheme::LightOnDark),
+                from_hsv(h, expected, 255),
+                "hue {h}"
+            );
+            assert_eq!(
+                highlight_from_color(c, ColorScheme::DarkOnLight),
+                from_hsv(h, 255, 153),
+                "hue {h}"
+            );
+        }
+    }
+
+    // Silica's secondaryHighlightFromColor: the input x 197/255, truncated,
+    // + 58 on a light ambience; alpha the highlight's.
+    #[test]
+    fn secondary_highlight_scales_the_input() {
+        let water = Rgba::rgb(0x7f, 0xf0, 0xfe);
+        assert_eq!(
+            secondary_highlight_from_color(water, ColorScheme::LightOnDark),
+            Rgba::rgb(0x62, 0xb9, 0xc4)
+        );
+        let sailfish5 = Rgba::rgb(0xff, 0xad, 0x80);
+        assert_eq!(
+            secondary_highlight_from_color(sailfish5, ColorScheme::LightOnDark),
+            Rgba::rgb(0xc5, 0x85, 0x62)
+        );
+        assert_eq!(
+            secondary_highlight_from_color(Rgba::rgb(0, 0x55, 0xaa), ColorScheme::DarkOnLight),
+            Rgba::rgb(58, 58 + 65, 58 + 131)
+        );
+        // Translucent input: the highlight's alpha (opaque); a grey keeps its own.
+        let red = Rgba::from_rgba(0xff, 0, 0, 0x40);
+        let s = secondary_highlight_from_color(red, ColorScheme::LightOnDark);
+        assert_eq!(s, Rgba::rgb(197, 0, 0));
+        let white = Rgba::from_rgba(0xff, 0xff, 0xff, 0x40);
+        let g = secondary_highlight_from_color(white, ColorScheme::DarkOnLight);
+        assert_eq!(g, white);
+    }
+
+    // Silica's HSV helpers drop the input's alpha (B12 Theme Q1).
+    #[test]
+    fn hsv_helpers_are_opaque() {
+        let translucent = Rgba::from_rgba(0x7f, 0xf0, 0xfe, 0x40);
+        for scheme in [ColorScheme::LightOnDark, ColorScheme::DarkOnLight] {
+            assert_eq!(highlight_background_from_color(translucent, scheme).a, 255);
+            assert_eq!(highlight_dimmer_from_color(translucent, scheme).a, 255);
+        }
+        let grey = Rgba::from_rgba(200, 200, 200, 0);
+        assert_eq!(
+            highlight_background_from_color(grey, ColorScheme::LightOnDark),
+            Rgba::rgb(230, 230, 230)
+        );
+        assert_eq!(
+            highlight_dimmer_from_color(grey, ColorScheme::LightOnDark),
+            Rgba::rgb(51, 51, 51)
         );
     }
 
@@ -379,8 +551,5 @@ mod tests {
         let w =
             secondary_highlight_from_color(Rgba::rgb(0x7f, 0xf0, 0xfe), ColorScheme::LightOnDark);
         assert!(w.r.abs_diff(0x62) <= 2 && w.g.abs_diff(0xb9) <= 2 && w.b.abs_diff(0xc4) <= 2);
-        let hl = Rgba::rgb(0x00, 0x4c, 0x99);
-        let sl = secondary_highlight_from_color(hl, ColorScheme::DarkOnLight);
-        assert!(sl.luminance() < hl.luminance());
     }
 }

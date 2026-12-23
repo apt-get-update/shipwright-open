@@ -26,11 +26,12 @@ TestCase {
     }
 
     function test_highlight_adjusted_for_scheme() {
-        // #0055aa is dark enough for a light ambience and is kept.
+        // The ambience's own highlight is used as it is.
         verify(Qt.colorEqual(Theme.highlightColor, "#0055aa"))
-        // A little darker, as Sailfish's light ambiences have it (airy:
-        // #004c99 -> #003d76).
-        verify(Theme.secondaryHighlightColor.hslLightness < Theme.highlightColor.hslLightness)
+        // Silica's secondaryHighlightFromColor on a light ambience: 58 +
+        // the highlight x 197/255 per channel (3-look.adoc, B12 Theme Q4;
+        // airy's #003d76 is its file's own value, not the derivation).
+        verify(Qt.colorEqual(Theme.secondaryHighlightColor, "#3a7bbd"))
     }
 
     function test_runtime_update() {
