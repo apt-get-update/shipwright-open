@@ -614,8 +614,9 @@ Item {
                 compare(rep.repetitions, t.rep)
                 compare(rep.filters.length, 1)
                 var w = rep.filters[0].kernel.weights, e = K.gaussian(K.SampleSize17, t.dev).weights
-                compare(w.length, 17)
-                for (var k = 0; k < 17; ++k)
+                // SampleSize17 = 17 texels = (17 + 1) / 2 = 9 weights.
+                compare(w.length, 9)
+                for (var k = 0; k < 9; ++k)
                     fuzzyCompare(w[k], e[k], 1e-7, Filters.filterNames[i] + " weight " + k)
             }
             // A default GlassBlur: the colour pass adds no pass.

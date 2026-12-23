@@ -521,7 +521,7 @@ public:
     QSGImageNode *image = nullptr;
     QPointer<KeelFilteredImageProvider> provider;
 
-    // Shows `texture` (owned by the node when `own`).
+    // Shows `texture` (owned by the node when `own`) on every tile node.
     void show(QSGTexture *texture, bool own)
     {
         std::unique_ptr<QSGTexture> old;  // goes once the node shows the new one
@@ -530,23 +530,45 @@ public:
             if (own)
                 m_owned.reset(texture);
         }
-        applyWrap(texture);
         image->setTexture(texture);
         image->markDirty(QSGNode::DirtyMaterial);
+        for (QSGImageNode *tile : m_tiles) {
+            tile->setTexture(texture);
+            tile->markDirty(QSGNode::DirtyMaterial);
+        }
         if (provider)
             provider->setTexture(texture);
     }
 
-    // Repeat on the tiled axes, clamp to edge otherwise (textures of the
-    // node's own: a source item's texture is left as it is).
-    void setWrap(bool x, bool y)
+    // The placement as image nodes: `image` draws the first part, extra
+    // nodes the rest (the tiling modes: one node per tile or part of one).
+    // QSGImageNode's material samples with its own ClampToEdge whatever the
+    // texture's wrap mode says, so repeating is done with geometry.
+    void setTiles(const std::vector<std::pair<QRectF, QRectF>> &tiles)
     {
-        if (m_repeatX == x && m_repeatY == y)
-            return;
-        m_repeatX = x;
-        m_repeatY = y;
-        applyWrap(image->texture());
-        image->markDirty(QSGNode::DirtyMaterial);
+        const std::size_t extra = tiles.empty() ? 0 : tiles.size() - 1;
+        while (m_tiles.size() > extra) {
+            QSGImageNode *tile = m_tiles.back();
+            m_tiles.pop_back();
+            removeChildNode(tile);
+            delete tile;
+        }
+        while (m_tiles.size() < extra) {
+            QSGImageNode *tile = m_window->createImageNode();
+            tile->setOwnsTexture(false);
+            tile->setFiltering(QSGTexture::Linear);
+            if (image->texture())
+                tile->setTexture(image->texture());
+            appendChildNode(tile);
+            m_tiles.push_back(tile);
+        }
+        for (std::size_t i = 0; i < tiles.size(); ++i) {
+            QSGImageNode *node = i == 0 ? image : m_tiles[i - 1];
+            node->setRect(tiles[i].first);
+            node->setSourceRect(tiles[i].second);
+            node->setFiltering(QSGTexture::Linear);
+            node->markDirty(QSGNode::DirtyGeometry | QSGNode::DirtyMaterial);
+        }
     }
 
     // The software path / no RHI: a CPU picture.
@@ -586,21 +608,8 @@ public:
 #endif
 
 private:
-    void applyWrap(QSGTexture *t)
-    {
-        bool mine = t && t == m_owned.get();
-#ifdef KEEL_HAVE_RHI
-        mine = mine || (t && t == m_imageTexture.get());
-#endif
-        if (!mine)
-            return;
-        t->setHorizontalWrapMode(m_repeatX ? QSGTexture::Repeat : QSGTexture::ClampToEdge);
-        t->setVerticalWrapMode(m_repeatY ? QSGTexture::Repeat : QSGTexture::ClampToEdge);
-    }
-
     QQuickWindow *m_window;
-    bool m_repeatX = false;
-    bool m_repeatY = false;
+    std::vector<QSGImageNode *> m_tiles;  // children after `image`
     // Declared before the RHI resources: a result wrapper goes first.
     std::unique_ptr<QSGTexture> m_owned;
 
@@ -1166,6 +1175,50 @@ QImage tiled(const QImage &result, const Placement &p)
     return out;
 }
 
+// One axis of a placement as pieces: item start/end and texture start/end.
+// A repeated axis is cut at every tile edge, each piece mapped into the
+// texture (0 .. texLen); otherwise the whole span is one piece.
+struct Piece {
+    qreal item0, item1, src0, src1;
+};
+
+std::vector<Piece> axisPieces(qreal itemPos, qreal itemLen, qreal src0, qreal srcLen, qreal texLen, bool repeat)
+{
+    if (!repeat || texLen <= 0 || srcLen <= 0)
+        return { { itemPos, itemPos + itemLen, src0, src0 + srcLen } };
+    std::vector<Piece> out;
+    const qreal scale = itemLen / srcLen;
+    const qreal end = src0 + srcLen;
+    // At most 4096 pieces per axis (a huge item over a 1 px result).
+    for (qreal k = std::floor(src0 / texLen); k * texLen < end && out.size() < 4096; k += 1) {
+        const qreal a = qMax(src0, k * texLen);
+        const qreal b = qMin(end, (k + 1) * texLen);
+        if (b <= a)
+            continue;
+        out.push_back({ itemPos + (a - src0) * scale, itemPos + (b - src0) * scale, a - k * texLen,
+                        b - k * texLen });
+    }
+    return out;
+}
+
+// The GPU path's tiling: (item rect, texture source rect) per tile piece.
+std::vector<std::pair<QRectF, QRectF>> tilePieces(const Placement &p, const QSize &texture)
+{
+    const std::vector<Piece> xs = axisPieces(p.rect.x(), p.rect.width(), p.sourceRect.x(), p.sourceRect.width(),
+                                             texture.width(), p.repeatX);
+    const std::vector<Piece> ys = axisPieces(p.rect.y(), p.rect.height(), p.sourceRect.y(), p.sourceRect.height(),
+                                             texture.height(), p.repeatY);
+    std::vector<std::pair<QRectF, QRectF>> out;
+    out.reserve(xs.size() * ys.size());
+    for (const Piece &y : ys) {
+        for (const Piece &x : xs) {
+            out.push_back({ QRectF(QPointF(x.item0, y.item0), QPointF(x.item1, y.item1)),
+                            QRectF(QPointF(x.src0, y.src0), QPointF(x.src1, y.src1)) });
+        }
+    }
+    return out;
+}
+
 } // namespace
 
 QSGNode *KeelFilteredImage::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
@@ -1230,8 +1283,7 @@ QSGNode *KeelFilteredImage::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
         }
         // A tiled picture is item-sized: all of it fills the item.
         const QSize shown = node->image->texture()->textureSize();
-        node->image->setRect(place.rect);
-        node->image->setSourceRect(tiling ? QRectF(QPointF(0, 0), shown) : place.sourceRect);
+        node->setTiles({ { place.rect, tiling ? QRectF(QPointF(0, 0), shown) : place.sourceRect } });
     }
 #ifdef KEEL_HAVE_RHI
     else {
@@ -1244,19 +1296,17 @@ QSGNode *KeelFilteredImage::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
             return nullptr;
         }
         node->schedule(passes, sourceTexture, !sourceTexture->hasAlphaChannel(), m_contentVersion);
-        node->setWrap(place.repeatX, place.repeatY);
         // The image node needs a texture for its geometry; preprocess puts
         // the result there before this frame draws.
         if (!node->image->texture())
             node->show(sourceTexture, false);
-        node->image->setRect(place.rect);
-        node->image->setSourceRect(place.sourceRect);
+        // The result texture has the output size: tiles are cut by it.
+        node->setTiles(tilePieces(place, output));
     }
 #endif
-    // The result is always sampled linearly. The software renderer keeps a
-    // node's bounds until it is marked dirty: a new placement repaints.
-    node->image->setFiltering(QSGTexture::Linear);
-    node->image->markDirty(QSGNode::DirtyGeometry | QSGNode::DirtyMaterial);
+    // The result is always sampled linearly (setTiles); the software
+    // renderer keeps a node's bounds until it is marked dirty (setTiles
+    // marks every node): a new placement repaints.
     return node;
 }
 

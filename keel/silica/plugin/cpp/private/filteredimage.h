@@ -52,6 +52,9 @@
 //   item), Tile, TileVertically, TileHorizontally, Pad), the alignments
 //   Image's (tiling: they shift the texture origin); the result is sampled
 //   linearly, repeat on tiled axes, clamp otherwise; W or H <= 0: nothing.
+//   (Keel repeats with geometry: one image node per tile piece on the GPU
+//   path, a tiled picture on the software path. QSGImageNode's material
+//   ignores the texture's wrap mode.)
 //
 // Keel's choices:
 // - The blur programs (qml/shaders/filter-blur*.frag, written from the
