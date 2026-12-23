@@ -414,6 +414,38 @@ Item {
             tryCompare(v, "moving", false)
         }
 
+        // The same with a finger (1-page-stack.adoc, PagedView, ANSWERED B18:
+        // a touch press is read like a mouse press, before the child).
+        function test_child_filter_reads_a_finger_press_first() {
+            var v = create()
+            var page = v.currentItem
+            var area = page.children[0]
+            verify(area.hasOwnProperty("clicks"), "the page's MouseArea")
+            var write = function() {
+                if (area.pressed)
+                    page.PagedView.direction = PagedView.RightToLeft
+            }
+            area.pressedChanged.connect(write)
+            var finger = touchEvent(v)
+            finger.press(0, v, 100, 300).commit()
+            verify(area.pressed, "the child has the press")
+            compare(page.PagedView.direction, PagedView.RightToLeft)
+            var x = 100
+            for (var i = 0; i < 8; ++i) {
+                x += 15
+                finger.move(0, v, x, 300).commit()
+                wait(10)
+            }
+            verify(v.dragging, "a finger drag")
+            var pulled = v.itemAt(5)
+            verify(pulled !== null, "the previous page is pulled in")
+            verify(pulled.x < page.x, "from the left: " + pulled.x)
+            compare(v.itemAt(1), null)
+            finger.release(0, v, x, 300).commit()
+            area.pressedChanged.disconnect(write)
+            tryCompare(v, "moving", false)
+        }
+
         // The contentItem is a focus scope that has the focus
         // (1-page-stack.adoc, PagedView "Defaults").
         function test_content_item_is_a_focus_scope_with_focus() {

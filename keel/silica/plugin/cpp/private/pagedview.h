@@ -196,6 +196,7 @@ private:
     void readEffectiveDirection();
     void setEffectiveDirection(Direction effective);
     void readPressDirection();
+    void filterPress(const QPointF &scenePosition, quint64 timestamp);
     void contentResized();
     void attachModel(QQmlInstanceModel *model);
     void detachModel();

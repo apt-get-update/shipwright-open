@@ -13,6 +13,7 @@
 #include <QEventPoint>
 #include <QPointingDevice>
 #include <QMouseEvent>
+#include <QTouchEvent>
 
 #include <QEasingCurve>
 #include <QGuiApplication>
@@ -185,18 +186,35 @@ void KeelPagedView::readPressDirection()
 // Every left press offered to a descendant inside the view is read here,
 // before the child gets it, also when the child then takes it; the filter
 // never takes the press itself (1-page-stack.adoc, PagedView, CORRECTED B16
-// (a)). Moves and releases stay with the drag handler.
+// (a)). A finger counts as well (ANSWERED B18: Silica sees it as the
+// synthesised mouse press): the first point of a TouchBegin, read here even
+// when Qt hands the filter no synthesised mouse press after it. Moves and
+// releases stay with the drag handler.
 bool KeelPagedView::childMouseEventFilter(QQuickItem *item, QEvent *event)
 {
     if (event->type() == QEvent::MouseButtonPress) {
         const auto *mouse = static_cast<QMouseEvent *>(event);
-        if (mouse->button() == Qt::LeftButton && contains(mapFromScene(mouse->scenePosition()))) {
-            m_pressFiltered = true;
-            m_filteredPressTime = mouse->timestamp();
-            readPressDirection();
-        }
+        if (mouse->button() == Qt::LeftButton)
+            filterPress(mouse->scenePosition(), mouse->timestamp());
+    } else if (event->type() == QEvent::TouchBegin) {
+        const auto *touch = static_cast<QTouchEvent *>(event);
+        if (touch->pointCount() > 0)
+            filterPress(touch->point(0).scenePosition(), touch->timestamp());
     }
     return KeelSilicaControl::childMouseEventFilter(item, event);
+}
+
+// One press read once: a finger reaches the filter as a TouchBegin and then
+// maybe as its synthesised mouse press, both of the same time.
+void KeelPagedView::filterPress(const QPointF &scenePosition, quint64 timestamp)
+{
+    if (!contains(mapFromScene(scenePosition)))
+        return;
+    if (m_pressFiltered && m_filteredPressTime == timestamp)
+        return;
+    m_pressFiltered = true;
+    m_filteredPressTime = timestamp;
+    readPressDirection();
 }
 
 void KeelPagedView::contentResized()
