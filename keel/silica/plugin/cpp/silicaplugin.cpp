@@ -31,8 +31,9 @@
 extern void qml_register_types_Sailfish_Silica();
 
 // Keeps the provider's colour scheme (it picks <name>-light / <name>-dark
-// icon variants) and pixel ratio (z<ratio> icon directories) in step with
-// the engine's Keel.Ambience singleton.
+// icon variants), primary colour (the tint of monochrome icons) and pixel
+// ratio (z<ratio> icon directories) in step with the engine's Keel.Ambience
+// singleton.
 class KeelThemeSchemeFollower : public QObject
 {
     Q_OBJECT
@@ -50,6 +51,11 @@ public slots:
     void update()
     {
         m_provider->setLightScheme(m_ambience->property("colorScheme").toInt() == 1);
+        // As in Silica: monochrome icons are drawn in the primary colour;
+        // a change re-tints the icons already shown.
+        const QColor primary = QColor::fromString(m_ambience->property("primaryColor").toString());
+        if (primary.isValid())
+            KeelThemeImageProvider::setPrimaryColor(primary);
         // The theme's z<ratio> icons (dconf's theme_pixel_ratio on a phone).
         const double ratio = m_ambience->property("pixelRatio").toDouble();
         if (ratio > 0)

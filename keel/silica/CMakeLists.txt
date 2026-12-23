@@ -369,7 +369,10 @@ qt_add_qml_module(silicaplugin
         plugin/cpp/private/windowbackground.cpp plugin/cpp/private/windowbackground.h
 )
 target_include_directories(silicaplugin PRIVATE plugin/cpp plugin/cpp/private)
-target_link_libraries(silicaplugin PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
+# Qt Quick's private API: the theme image provider re-fills the textures it
+# handed out (QSGPlainTexture, the software scene graph's pixmap texture)
+# and has theme icon Images take them again (QQuickImagePrivate).
+target_link_libraries(silicaplugin PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickPrivate)
 keel_use_dconf(silicaplugin)
 add_dependencies(silicaplugin keelplugin silicacoreplugin silicaprivateplugin silicabackgroundplugin)
 

@@ -337,7 +337,7 @@ qt_add_executable(tst_keel_themeicons themeicons/tst_themeicons.cpp ../plugin/cp
 keel_use_dconf(tst_keel_themeicons)
 target_include_directories(tst_keel_themeicons PRIVATE ../plugin/cpp)
 target_compile_definitions(tst_keel_themeicons PRIVATE KEEL_QML_DIR="${KEEL_QML_OUTPUT_DIR}")
-target_link_libraries(tst_keel_themeicons PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Test)
+target_link_libraries(tst_keel_themeicons PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickPrivate Qt6::Test)
 add_dependencies(tst_keel_themeicons silicaplugin keelplugin)
 add_test(NAME keel_silica_themeicons COMMAND tst_keel_themeicons)
 set_tests_properties(keel_silica_themeicons PROPERTIES ENVIRONMENT "${_keel_test_env}" TIMEOUT 60)

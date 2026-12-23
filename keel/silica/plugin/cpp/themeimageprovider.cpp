@@ -5,20 +5,35 @@
 
 #include "keeldconf.h"
 
+#include <QtQuick/private/qquickimage_p.h>
+#include <QtQuick/private/qquickimage_p_p.h>
+#include <QtQuick/private/qquickitem_p.h>
+#include <QtQuick/private/qsgplaintexture_p.h>
+#include <QtQuick/private/qsgsoftwarepixmaptexture_p.h>
+#include <qpa/qplatformpixmap.h>
+
 #include <QConicalGradient>
 #include <QPen>
 
 #include <QColor>
 #include <QDir>
 #include <QFileInfo>
+#include <QHash>
 #include <QImageReader>
 #include <QLoggingCategory>
 #include <QPainter>
+#include <QPixmap>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QSGRendererInterface>
+#include <QSGTexture>
 
 Q_LOGGING_CATEGORY(lcKeelIcons, "keel.icons")
 
+// A texture provider: the engine keeps each icon's factory in its pixmap
+// cache, and the provider re-fills the textures made from it.
 KeelThemeImageProvider::KeelThemeImageProvider()
-    : QQuickImageProvider(QQuickImageProvider::Image)
+    : QQuickImageProvider(QQuickImageProvider::Texture)
 {
     bool ok = false;
     double ratio = qEnvironmentVariable("KEEL_THEME_PIXEL_RATIO").toDouble(&ok);
@@ -137,27 +152,6 @@ bool KeelThemeImageProvider::isMonochromePath(const QString &path)
     return path.isEmpty() || QFileInfo(path).dir().dirName() == QLatin1String("icons-monochrome");
 }
 
-bool KeelThemeImageProvider::isMonochrome(const QImage &image)
-{
-    // A monochrome (single colour, shaded by alpha only) icon: every visible
-    // pixel is a shade of grey. Sailfish's monochrome icons are white.
-    if (image.isNull())
-        return false;
-    const QImage img = image.convertToFormat(QImage::Format_ARGB32);
-    for (int y = 0; y < img.height(); ++y) {
-        const QRgb *line = reinterpret_cast<const QRgb *>(img.constScanLine(y));
-        for (int x = 0; x < img.width(); ++x) {
-            const QRgb c = line[x];
-            if (qAlpha(c) < 16)
-                continue;
-            const int r = qRed(c), g = qGreen(c), b = qBlue(c);
-            if (qAbs(r - g) > 24 || qAbs(g - b) > 24 || qAbs(r - b) > 24)
-                return false;
-        }
-    }
-    return true;
-}
-
 QImage KeelThemeImageProvider::standIn(const QString &name) const
 {
     // Keel's Theme base sizes (plugin/cpp/theme.h) at pixelRatio 1.0.
@@ -203,25 +197,19 @@ QImage KeelThemeImageProvider::standIn(const QString &name) const
     return QImage();
 }
 
-QImage KeelThemeImageProvider::requestImage(const QString &id, QSize *size, const QSize &requestedSize)
+std::shared_ptr<KeelThemeIconSource> KeelThemeImageProvider::load(const QString &id, const QSize &requestedSize)
 {
     QString name = id;
-    QColor tint;
-    bool monochromeOnly = false;
+    QColor color;
     bool grayscaleOnly = false;
     const int q = id.indexOf(QLatin1Char('?'));
     if (q >= 0) {
         name = id.left(q);
         QStringList args = id.mid(q + 1).split(QLatin1Char('&'));
-        QString arg = args.takeFirst();
         // As in Silica: "?<colour>&grayscale_only" leaves full-colour icons
         // (not from icons-monochrome) as they are.
+        color = QColor(args.takeFirst());
         grayscaleOnly = args.contains(QLatin1String("grayscale_only"));
-        if (arg.startsWith(QLatin1String("mono="))) {
-            monochromeOnly = true;
-            arg = arg.mid(5);
-        }
-        tint = QColor(arg);
     }
 
     QImage image;
@@ -258,17 +246,296 @@ QImage KeelThemeImageProvider::requestImage(const QString &id, QSize *size, cons
             image = image.scaled(requestedSize, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
         }
     }
-    if (monochromeOnly && tint.isValid() && !isMonochrome(image))
-        tint = QColor();
-    if (grayscaleOnly && tint.isValid() && !isMonochromePath(path))
-        tint = QColor();
+    return std::make_shared<KeelThemeIconSource>(path, image, color, grayscaleOnly);
+}
+
+QQuickTextureFactory *KeelThemeImageProvider::requestTexture(const QString &id, QSize *size,
+                                                             const QSize &requestedSize)
+{
+    auto *factory = new KeelThemeIconFactory(load(id, requestedSize));
+    if (size)
+        *size = factory->textureSize();
+    return factory;
+}
+
+QImage KeelThemeImageProvider::requestImage(const QString &id, QSize *size, const QSize &requestedSize)
+{
+    const QImage image = load(id, requestedSize)->fill(primaryColor());
+    if (size)
+        *size = image.size();
+    return image;
+}
+
+// ---------------------------------------------------------------------------
+// The primary colour and its generation, process-wide (as Silica's counter).
+
+namespace {
+
+QMutex g_primaryLock;
+QColor g_primary(Qt::white);
+std::atomic<int> g_generation { 0 };
+
+// The textures handed out, per window, to re-fill in place at the window's
+// next sync after the primary colour changed.
+struct IconTexture
+{
+    QSGTexture *texture = nullptr;
+    std::shared_ptr<KeelThemeIconSource> source;
+    bool software = false;
+    // Software scene graph: the texture's pixmap (a QPixmap copy shares its
+    // platform pixmap, so drawing into that buffer is drawing into the
+    // texture the Image's node shows).
+    QPixmap pixmap;
+};
+
+struct WindowIcons
+{
+    QList<IconTexture> textures;
+    bool dirty = false;
+};
+
+class IconRegistry
+{
+public:
+    static IconRegistry &instance()
+    {
+        static IconRegistry registry;
+        return registry;
+    }
+
+    // Render thread (the GUI thread on the software scene graph), from
+    // createTexture().
+    void add(QQuickWindow *window, QSGTexture *texture, const std::shared_ptr<KeelThemeIconSource> &source,
+             bool software)
+    {
+        IconTexture entry;
+        entry.texture = texture;
+        entry.source = source;
+        entry.software = software;
+        if (software)
+            entry.pixmap = static_cast<QSGSoftwarePixmapTexture *>(texture)->pixmap();
+        bool first = false;
+        {
+            QMutexLocker lock(&m_lock);
+            first = !m_windows.contains(window);
+            m_windows[window].textures.append(entry);
+        }
+        if (first) {
+            // At the sync the GUI thread is blocked: the textures are the
+            // render thread's to change.
+            QObject::connect(window, &QQuickWindow::beforeSynchronizing, window,
+                             [window] { IconRegistry::instance().sync(window); }, Qt::DirectConnection);
+            QObject::connect(window, &QObject::destroyed, [this, window] {
+                QMutexLocker lock(&m_lock);
+                m_windows.remove(window);
+            });
+        }
+        QObject::connect(texture, &QObject::destroyed, [this, window, texture] {
+            QMutexLocker lock(&m_lock);
+            auto it = m_windows.find(window);
+            if (it == m_windows.end())
+                return;
+            it->textures.removeIf([texture](const IconTexture &e) { return e.texture == texture; });
+        });
+    }
+
+    // GUI thread: every window with icon textures re-fills them at its
+    // next sync.
+    QList<QQuickWindow *> markDirty()
+    {
+        QMutexLocker lock(&m_lock);
+        for (WindowIcons &w : m_windows)
+            w.dirty = true;
+        return m_windows.keys();
+    }
+
+    void sync(QQuickWindow *window)
+    {
+        QList<IconTexture> textures;
+        {
+            QMutexLocker lock(&m_lock);
+            auto it = m_windows.find(window);
+            if (it == m_windows.end() || !it->dirty)
+                return;
+            it->dirty = false;
+            textures = it->textures;
+        }
+        const QColor primary = KeelThemeImageProvider::primaryColor();
+        for (IconTexture &e : textures) {
+            const QImage image = e.source->fill(primary);
+            if (!e.software) {
+                // Uploaded when the material next commits the texture.
+                static_cast<QSGPlainTexture *>(e.texture)->setImage(image);
+                continue;
+            }
+            QPlatformPixmap *data = e.pixmap.handle();
+            QImage *buffer = data ? data->buffer() : nullptr;
+            if (!buffer || buffer->size() != image.size())
+                continue;
+            QPainter p(buffer);
+            p.setCompositionMode(QPainter::CompositionMode_Source);
+            p.drawImage(0, 0, image);
+        }
+    }
+
+private:
+    QMutex m_lock;
+    QHash<QQuickWindow *, WindowIcons> m_windows;
+};
+
+// Theme icon Images repaint with their (re-filled) texture: the node takes
+// the texture again, which marks it dirty (the software scene graph paints
+// only dirty nodes).
+void touchThemeImages(QQuickItem *item)
+{
+    if (auto *image = qobject_cast<QQuickImage *>(item)) {
+        const QUrl url = image->source();
+        if (url.scheme() == QLatin1String("image") && url.host() == QLatin1String("theme")) {
+            static_cast<QQuickImagePrivate *>(QQuickItemPrivate::get(image))->pixmapChanged = true;
+            image->update();
+        }
+    }
+    const QList<QQuickItem *> children = item->childItems();
+    for (QQuickItem *child : children)
+        touchThemeImages(child);
+}
+
+} // namespace
+
+void KeelThemeImageProvider::setPrimaryColor(const QColor &color)
+{
+    {
+        QMutexLocker lock(&g_primaryLock);
+        if (!color.isValid() || g_primary == color)
+            return;
+        g_primary = color;
+        ++g_generation;
+    }
+    const QList<QQuickWindow *> windows = IconRegistry::instance().markDirty();
+    for (QQuickWindow *window : windows) {
+        touchThemeImages(window->contentItem());
+        window->update();
+    }
+}
+
+QColor KeelThemeImageProvider::primaryColor()
+{
+    QMutexLocker lock(&g_primaryLock);
+    return g_primary;
+}
+
+int KeelThemeImageProvider::generation()
+{
+    return g_generation.load();
+}
+
+// ---------------------------------------------------------------------------
+
+KeelThemeIconSource::KeelThemeIconSource(const QString &path, const QImage &untinted, const QColor &color,
+                                         bool grayscaleOnly)
+    : m_path(path)
+    , m_color(color)
+    , m_grayscaleOnly(grayscaleOnly)
+    , m_monochrome(KeelThemeImageProvider::isMonochromePath(path))
+    , m_untinted(untinted)
+{
+}
+
+// As in Silica: without a colour, a monochrome icon takes the primary
+// colour and a full-colour one stays as it is; with one, any icon takes it
+// unless grayscale_only spares a full-colour icon.
+QImage KeelThemeIconSource::fill(const QColor &primary) const
+{
+    QColor tint;
+    if (!m_color.isValid())
+        tint = m_monochrome ? primary : QColor();
+    else if (!m_grayscaleOnly || m_monochrome)
+        tint = m_color;
+    QImage image;
+    {
+        QMutexLocker lock(&m_mutex);
+        // A copy of its own: a texture may be drawn into later.
+        image = m_untinted.convertToFormat(QImage::Format_ARGB32_Premultiplied).copy();
+    }
     if (tint.isValid() && !image.isNull()) {
-        image = image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
         QPainter p(&image);
         p.setCompositionMode(QPainter::CompositionMode_SourceIn);
         p.fillRect(image.rect(), tint);
     }
-    if (size)
-        *size = image.size();
     return image;
+}
+
+void KeelThemeIconSource::reload()
+{
+    if (m_path.isEmpty())
+        return;
+    QSize size;
+    {
+        QMutexLocker lock(&m_mutex);
+        size = m_untinted.size();
+    }
+    QImageReader reader(m_path);
+    if (size.isValid())
+        reader.setScaledSize(size);
+    const QImage image = reader.read();
+    if (image.isNull())
+        return;
+    QMutexLocker lock(&m_mutex);
+    m_untinted = image;
+}
+
+KeelThemeIconFactory::KeelThemeIconFactory(std::shared_ptr<KeelThemeIconSource> source)
+    : m_source(std::move(source))
+{
+    m_generation = KeelThemeImageProvider::generation();
+    m_image = m_source->fill(KeelThemeImageProvider::primaryColor());
+}
+
+// As in Silica: a factory made before the primary colour changed reads and
+// tints its file again when it is used after the change.
+QImage KeelThemeIconFactory::current() const
+{
+    QMutexLocker lock(&m_mutex);
+    const int generation = KeelThemeImageProvider::generation();
+    if (generation != m_generation) {
+        m_source->reload();
+        m_image = m_source->fill(KeelThemeImageProvider::primaryColor());
+        m_generation = generation;
+    }
+    return m_image;
+}
+
+QSGTexture *KeelThemeIconFactory::createTexture(QQuickWindow *window) const
+{
+    const QImage image = current();
+    const bool software = window->rendererInterface()->graphicsApi() == QSGRendererInterface::Software;
+    QSGTexture *texture = nullptr;
+    if (software) {
+        texture = window->createTextureFromImage(image);
+    } else {
+        // Not an atlas texture: one of its own, re-filled in place.
+        auto *plain = new QSGPlainTexture;
+        plain->setImage(image);
+        texture = plain;
+    }
+    if (texture)
+        IconRegistry::instance().add(window, texture, m_source, software);
+    return texture;
+}
+
+QSize KeelThemeIconFactory::textureSize() const
+{
+    QMutexLocker lock(&m_mutex);
+    return m_image.size();
+}
+
+int KeelThemeIconFactory::textureByteCount() const
+{
+    QMutexLocker lock(&m_mutex);
+    return int(m_image.sizeInBytes());
+}
+
+QImage KeelThemeIconFactory::image() const
+{
+    return current();
 }

@@ -7,21 +7,28 @@
 //     (icon-m-file-pdf-dark / -light) resolves to the ambience's variant;
 //   - a missing icon falls back to a substitute (icon-l-video ->
 //     icon-m-video, scaled to the icon-l size);
-//   - "?mono=<color>" recolours monochrome icons only;
+//   - icons from icons-monochrome are drawn in the primary colour, others
+//     as they are; a primary colour change re-tints shown icons in place;
 //   - icons-monochrome is searched before icons, and "?<color>&grayscale_only"
 //     recolours only the icons found there;
 //   - in a light ambience, IconTextSwitch's (HighlightImage's) white
-//     monochrome icon is drawn in the primary colour, not white.
+//     monochrome icon is drawn in the primary colour, not white (by the
+//     provider, followed from Keel.Ambience).
 
 #include <QDir>
 #include <QImage>
+#include <QMetaMethod>
 #include <QPainter>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
+#include <QQuickTextureFactory>
 #include <QQuickWindow>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
+
+#include <memory>
 
 #include "themeimageprovider.h"
 
@@ -36,6 +43,17 @@ QImage glyph(const QColor &c, int size = 64)
     return img;
 }
 
+QMetaMethod signalNamed(const QObject *object, const char *name)
+{
+    const QMetaObject *mo = object->metaObject();
+    for (int i = 0; i < mo->methodCount(); ++i) {
+        const QMetaMethod m = mo->method(i);
+        if (m.methodType() == QMetaMethod::Signal && m.name() == name)
+            return m;
+    }
+    return QMetaMethod();
+}
+
 } // namespace
 
 class tst_ThemeIcons : public QObject
@@ -43,6 +61,10 @@ class tst_ThemeIcons : public QObject
     Q_OBJECT
 
 private slots:
+    // The primary colour is process-wide: each case starts from white (a
+    // dark ambience's, the provider's default).
+    void init() { KeelThemeImageProvider::setPrimaryColor(Qt::white); }
+
     void initTestCase()
     {
         QVERIFY(m_dir.isValid());
@@ -114,15 +136,73 @@ private slots:
 
     void monochromeTint()
     {
+        // As in Silica: without a colour, an icon from icons-monochrome is
+        // drawn in the primary colour, any other (even a grey one) as it is.
         KeelThemeImageProvider provider;
+        KeelThemeImageProvider::setPrimaryColor(QColor(QStringLiteral("#202020")));
         QSize size;
-        QImage mono = provider.requestImage(QStringLiteral("icon-m-keeltest-mono?mono=#202020"), &size, QSize());
+        QImage mono = provider.requestImage(QStringLiteral("icon-m-keeltest-glyph"), &size, QSize());
         QCOMPARE(QColor(mono.pixel(32, 32)).name(), QStringLiteral("#202020"));
-        QImage colour = provider.requestImage(QStringLiteral("icon-m-keeltest-colour?mono=#202020"), &size, QSize());
+        QImage grey = provider.requestImage(QStringLiteral("icon-m-keeltest-mono"), &size, QSize());
+        QCOMPARE(QColor(grey.pixel(32, 32)), QColor(Qt::white));
+        QImage colour = provider.requestImage(QStringLiteral("icon-m-keeltest-colour"), &size, QSize());
         QCOMPARE(QColor(colour.pixel(32, 32)), QColor(220, 30, 30));
         // A plain tint recolours any icon.
         colour = provider.requestImage(QStringLiteral("icon-m-keeltest-colour?#202020"), &size, QSize());
         QCOMPARE(QColor(colour.pixel(32, 32)).name(), QStringLiteral("#202020"));
+    }
+
+    // As in Silica (look spec, B18): the URL carries no colour; a primary
+    // colour change re-tints the icons already shown in place (no new
+    // request, no source or status change) on the next frame, and a texture
+    // factory made before the change gives the new colour when used after.
+    void primaryTintAndRetint()
+    {
+        KeelThemeImageProvider::setPrimaryColor(QColor(QStringLiteral("#202020")));
+        QQmlEngine engine;
+        auto *provider = new KeelThemeImageProvider;
+        engine.addImageProvider(QStringLiteral("theme"), provider);
+        QQmlComponent component(&engine);
+        component.setData(
+            "import QtQuick\n"
+            "Item {\n"
+            "    width: 128; height: 64\n"
+            "    Image { objectName: \"mono\"; cache: false; source: \"image://theme/icon-m-keeltest-glyph\" }\n"
+            "    Image { objectName: \"colour\"; x: 64; cache: false; source: \"image://theme/icon-m-keeltest-colour\" }\n"
+            "}\n",
+            QUrl(QStringLiteral("file:///tst_themeicons_retint.qml")));
+        QScopedPointer<QObject> obj(component.create());
+        QVERIFY2(obj, qPrintable(component.errorString()));
+        auto *root = qobject_cast<QQuickItem *>(obj.data());
+        auto *mono = root->findChild<QQuickItem *>(QStringLiteral("mono"));
+        QVERIFY(mono);
+        QCOMPARE(mono->property("status").toInt(), 1 /* Image.Ready */);
+        QSignalSpy statusSpy(mono, signalNamed(mono, "statusChanged"));
+        QSignalSpy sourceSpy(mono, signalNamed(mono, "sourceChanged"));
+        QVERIFY(statusSpy.isValid() && sourceSpy.isValid());
+
+        QQuickWindow window;
+        window.resize(128, 64);
+        root->setParentItem(window.contentItem());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QTRY_COMPARE(QColor(window.grabWindow().pixel(32, 32)).name(), QStringLiteral("#202020"));
+        QCOMPARE(QColor(window.grabWindow().pixel(96, 32)), QColor(220, 30, 30));
+
+        QSize size;
+        std::unique_ptr<QQuickTextureFactory> before(
+                provider->requestTexture(QStringLiteral("icon-m-keeltest-glyph"), &size, QSize()));
+        QVERIFY(before);
+        QCOMPARE(size, QSize(64, 64));
+        QCOMPARE(QColor(before->image().pixel(32, 32)).name(), QStringLiteral("#202020"));
+
+        KeelThemeImageProvider::setPrimaryColor(QColor(QStringLiteral("#e0e0e0")));
+        QTRY_COMPARE(QColor(window.grabWindow().pixel(32, 32)).name(), QStringLiteral("#e0e0e0"));
+        QCOMPARE(QColor(window.grabWindow().pixel(96, 32)), QColor(220, 30, 30));
+        QCOMPARE(statusSpy.count(), 0);
+        QCOMPARE(sourceSpy.count(), 0);
+        QCOMPARE(QColor(before->image().pixel(32, 32)).name(), QStringLiteral("#e0e0e0"));
+        root->setParentItem(nullptr);
     }
 
     // As in Silica (look spec, HighlightImageBase B16 Q4): the theme's
@@ -180,7 +260,7 @@ private slots:
             "        objectName: \"switch\"\n"
             "        width: parent.width\n"
             "        text: \"Wi-Fi\"\n"
-            "        icon.source: \"image://theme/icon-m-keeltest-mono\"\n"
+            "        icon.source: \"image://theme/icon-m-keeltest-glyph\"\n"
             "    }\n"
             "}\n",
             QUrl(QStringLiteral("file:///tst_themeicons.qml")));
