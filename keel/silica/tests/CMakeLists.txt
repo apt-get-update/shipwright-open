@@ -196,6 +196,14 @@ if(KEEL_XVFB_RUN)
     set_tests_properties(keel_silica_overlaygradient_gl PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=xcb;QT_QUICK_BACKEND=rhi;QSG_RHI_BACKEND=opengl;QML_IMPORT_PATH=${KEEL_QML_OUTPUT_DIR};XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime"
         TIMEOUT 120)
+    # HighlightImageBase's tint material (plugin/cpp/private/highlightimage.cpp):
+    # keel_silica_qml runs its software tint, here the shader on OpenGL.
+    add_test(NAME keel_silica_highlightimage_gl
+        COMMAND ${KEEL_XVFB_RUN} -a ${KEEL_QMLTESTRUNNER} -import "${KEEL_QML_OUTPUT_DIR}"
+                -input "${CMAKE_CURRENT_SOURCE_DIR}/qml/tst_highlightimagetint.qml")
+    set_tests_properties(keel_silica_highlightimage_gl PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=xcb;QT_QUICK_BACKEND=rhi;QSG_RHI_BACKEND=opengl;QML_IMPORT_PATH=${KEEL_QML_OUTPUT_DIR};XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime"
+        TIMEOUT 120)
 endif()
 
 # Label text format: markup in a PlainText Label (or under a window's
