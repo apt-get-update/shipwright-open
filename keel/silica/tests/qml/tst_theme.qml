@@ -266,9 +266,11 @@ TestCase {
     // its own (it was the highlight: Switch/TextSwitch/page-stack glows got a
     // highlight halo). A written glow is copied by children that write
     // neither scheme nor highlight; one that writes its highlight takes the
-    // scheme default instead (B18 Palette role values).
+    // scheme default instead (B18 Palette role values, 3-look.adoc 538-557).
+    // The parent is a SilicaControl: only a Control or MouseArea is a palette
+    // source, a plain SilicaItem ancestor is skipped (4-text-input.adoc 152, 672).
     function test_palette_background_glow_native() {
-        var o = Qt.createQmlObject("import Sailfish.Silica 1.0; SilicaItem { "
+        var o = Qt.createQmlObject("import Sailfish.Silica 1.0; SilicaControl { "
                                    + "property alias inner: inner; property alias plain: plain; "
                                    + "SilicaItem { id: inner; palette.highlightColor: \"#ff0000\" } "
                                    + "SilicaItem { id: plain } }",
