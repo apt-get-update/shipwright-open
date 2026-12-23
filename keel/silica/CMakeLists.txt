@@ -285,6 +285,8 @@ qt_add_qml_module(silicaprivateplugin
         plugin/cpp/private/inversemousearea.cpp plugin/cpp/private/inversemousearea.h
         plugin/cpp/private/glassitem.cpp plugin/cpp/private/glassitem.h
         plugin/cpp/private/background.cpp plugin/cpp/private/background.h
+        plugin/cpp/private/filters.cpp plugin/cpp/private/filters.h
+        plugin/cpp/private/filteredimage.cpp plugin/cpp/private/filteredimage.h
         plugin/cpp/private/overlaygradient.cpp plugin/cpp/private/overlaygradient.h
         plugin/cpp/private/highlightimage.cpp plugin/cpp/private/highlightimage.h
         plugin/cpp/private/roundedwindowcorners.cpp plugin/cpp/private/roundedwindowcorners.h
@@ -306,10 +308,15 @@ target_include_directories(silicaprivateplugin PRIVATE plugin/cpp plugin/cpp/pri
 # SilicaMouseArea and SilicaRectangle from QQuickMouseArea and QQuickRectangle.
 find_package(Qt6 QUIET COMPONENTS QuickPrivate)
 target_link_libraries(silicaprivateplugin PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickPrivate)
-# Qt GUI's private API: PreeditText reads the platform input context.
+# Qt GUI's private API: PreeditText reads the platform input context;
+# FilteredImage's executor draws its passes with QRhi (rhi/qrhi.h, Qt 6.6+;
+# without it the passes run on the CPU).
 if(TARGET Qt6::GuiPrivate)
     target_link_libraries(silicaprivateplugin PRIVATE Qt6::GuiPrivate)
     target_compile_definitions(silicaprivateplugin PRIVATE KEEL_HAVE_QPA)
+    if(Qt6_VERSION VERSION_GREATER_EQUAL 6.6)
+        target_compile_definitions(silicaprivateplugin PRIVATE KEEL_HAVE_RHI)
+    endif()
 endif()
 add_dependencies(silicaprivateplugin keelplugin silicacoreplugin)
 
@@ -386,16 +393,26 @@ target_link_libraries(silicascreenplugin PRIVATE Qt6::Core Qt6::Gui Qt6::Qml)
 # Sailfish.Silica.Background 1.0: Keel's stand-ins for the names of Silica's
 # (proprietary) Background module that its BSD QML uses (ColorBackground,
 # Corners; Background, which names Sailfish.Silica.private's BackgroundBase,
-# plugin/cpp/private/background.h), the module's Fill enum
+# plugin/cpp/private/background.h; FilteredImage, FilteredImageBase's name,
+# plugin/cpp/private/filteredimage.h; the Filters singleton of GlassBlur
+# wallpaper filters, through PlatformFilters / CommonFilters), the module's Fill enum
 # (design/silica-spec/6-background-gpu.adoc), and Silica's BSD QML of the
 # module (background/Keyboard*.qml, CommonKeyboardMaterials.qml, with Keel's
 # noise.png: background/make-noise.py).
 # ---------------------------------------------------------------------------
 set(_silica_background_qml background/ColorBackground.qml background/Corners.qml background/Fill.qml
     background/Background.qml background/KeyboardBackground.qml background/KeyboardMaterials.qml
-    background/PlatformKeyboardMaterials.qml background/CommonKeyboardMaterials.qml)
+    background/PlatformKeyboardMaterials.qml background/CommonKeyboardMaterials.qml
+    background/FilteredImage.qml background/GlassBlur.qml background/GlassBlurDark.qml
+    background/GlassBlurLight.qml background/CommonFilters.qml
+    background/PlatformFilters.qml background/Filters.qml)
 keel_qml_overrides(_silica_background_qml)
 set_source_files_properties(background/KeyboardMaterials.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(background/Filters.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+# Internal in the module's qmldir (spec section 9 B18 Q14): only the module's
+# files name them; the public names are GlassBlur and the Filters singleton.
+set_source_files_properties(background/GlassBlurDark.qml background/GlassBlurLight.qml
+    background/CommonFilters.qml background/PlatformFilters.qml PROPERTIES QT_QML_INTERNAL_TYPE TRUE)
 foreach(_f IN LISTS _silica_background_qml)
     get_filename_component(_name "${_f}" NAME)
     set_source_files_properties(${_f} PROPERTIES QT_RESOURCE_ALIAS "${_name}")

@@ -1,0 +1,13 @@
+/* XPM */
+/* SPDX-FileCopyrightText: 2026 Patrick Quinn */
+/* SPDX-License-Identifier: MIT */
+/* 4x1 opaque colours for the colour-pass probes (tst_filteredimage.qml):
+   #C04040, #4080C0, #808080, #20A060. */
+static char *filter_colour[] = {
+"4 1 4 1",
+"a c #C04040",
+"b c #4080C0",
+"c c #808080",
+"d c #20A060",
+"abcd"
+};
