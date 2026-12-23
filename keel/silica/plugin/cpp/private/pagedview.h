@@ -24,7 +24,8 @@
 // page writes its own), read only when the current page changes and at an
 // accepted press (interactive, more than one page; during a move animation
 // the press takes the view's own direction); a change of the view's
-// direction takes effect then.
+// direction takes effect then. A press on a child is read before the child
+// gets it (a child mouse filter that never takes the press).
 //
 // Pages come from a QQmlInstanceModel, as Qt Quick's own views take them: a
 // DelegateModel the view makes for `model` and `delegate`, or the model
@@ -170,6 +171,7 @@ signals:
 protected:
     void classBegin() override;
     void componentComplete() override;
+    bool childMouseEventFilter(QQuickItem *item, QEvent *event) override;
 
 private:
     struct Page {
@@ -233,6 +235,9 @@ private:
     bool m_objectModel = false;
     Direction m_direction = LeftToRight;
     Direction m_effective = LeftToRight;
+    // The press the child filter read, not read again at the handler's grab.
+    bool m_pressFiltered = false;
+    quint64 m_filteredPressTime = 0;
     HorizontalAlignment m_hAlign = AlignHCenter;
     VerticalAlignment m_vAlign = AlignVCenter;
     WrapMode m_wrapMode = Wrap;

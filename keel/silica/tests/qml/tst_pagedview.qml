@@ -382,6 +382,38 @@ Item {
             mouseRelease(v, 200, 320)
         }
 
+        // The child filter reads a press before the child gets it, also when
+        // the child takes it (1-page-stack.adoc, PagedView, CORRECTED B16
+        // (a)): a direction the child writes in its own press handler waits
+        // for the next press.
+        function test_child_filter_reads_the_press_first() {
+            var v = create()
+            var page = v.currentItem
+            var area = page.children[0]
+            verify(area.hasOwnProperty("clicks"), "the page's MouseArea")
+            var write = function() {
+                if (area.pressed)
+                    page.PagedView.direction = PagedView.RightToLeft
+            }
+            area.pressedChanged.connect(write)
+            mousePress(v, 100, 300)
+            verify(area.pressed, "the child has the press")
+            compare(page.PagedView.direction, PagedView.RightToLeft)
+            mouseMove(v, 130, 300, -1, Qt.LeftButton)
+            mouseMove(v, 160, 300, -1, Qt.LeftButton)
+            mouseMove(v, 180, 300, -1, Qt.LeftButton)
+            verify(v.dragging)
+            // Left to right, read before the write: a drag to the right
+            // pulls the previous page (5, wrapped) in from the left.
+            var pulled = v.itemAt(5)
+            verify(pulled !== null, "the previous page is pulled in")
+            verify(pulled.x < page.x, "from the left: " + pulled.x)
+            compare(v.itemAt(1), null)
+            mouseRelease(v, 180, 300)
+            area.pressedChanged.disconnect(write)
+            tryCompare(v, "moving", false)
+        }
+
         function test_current_page_direction_drives_the_axis() {
             var v = create({ "verticalAlignment": PagedView.AlignTop })
             v.currentItem.PagedView.direction = PagedView.TopToBottom

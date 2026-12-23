@@ -12,6 +12,7 @@
 #include <QtQuick/private/qquickpointerhandler_p.h>
 #include <QEventPoint>
 #include <QPointingDevice>
+#include <QMouseEvent>
 
 #include <QEasingCurve>
 #include <QGuiApplication>
@@ -47,6 +48,8 @@ KeelPagedView::KeelPagedView(QQuickItem *parent)
         m_moveDragThreshold = qMin(screen->size().width(), screen->size().height()) / 6;
     else
         m_moveDragThreshold = 540 / 6;
+    // Child presses seen first (childMouseEventFilter).
+    setFiltersChildMouseEvents(true);
     // The view's size, bound: a view may lay its contentItem out itself
     // (Silica's TabView binds contentItem.y and .height).
     m_content = new QQuickItem(this);
@@ -61,11 +64,19 @@ KeelPagedView::KeelPagedView(QQuickItem *parent)
     QQmlListReference(this, "data").append(m_handler);
     connect(m_handler, &QQuickPointerHandler::activeChanged, this, &KeelPagedView::dragActiveChanged);
     connect(m_handler, &QQuickDragHandler::translationChanged, this, &KeelPagedView::dragTranslationChanged);
-    // Each drag starts along the direction read at the press (the handler's
-    // first, passive grab), before the axis decides the drag.
+    // Each drag starts along the direction read at the press, before the
+    // axis decides the drag. A press on a child is read by the child filter,
+    // before the child gets it; a press on the view itself here, at the
+    // handler's first, passive grab (which comes after the children). The
+    // filter's press is not read again: a child's press handler may have
+    // written the page's direction since.
     connect(m_handler, &QQuickPointerHandler::grabChanged, this,
-            [this](QPointingDevice::GrabTransition transition, QEventPoint) {
-                if (transition == QPointingDevice::GrabPassive && !m_handler->active())
+            [this](QPointingDevice::GrabTransition transition, QEventPoint point) {
+                if (transition != QPointingDevice::GrabPassive || m_handler->active())
+                    return;
+                const bool filtered = m_pressFiltered && point.pressTimestamp() == m_filteredPressTime;
+                m_pressFiltered = false;
+                if (!filtered)
                     readPressDirection();
             });
     updateHandler();
@@ -165,6 +176,22 @@ void KeelPagedView::readPressDirection()
         readEffectiveDirection();
 }
 
+// Every left press offered to a descendant inside the view is read here,
+// before the child gets it, also when the child then takes it; the filter
+// never takes the press itself (1-page-stack.adoc, PagedView, CORRECTED B16
+// (a)). Moves and releases stay with the drag handler.
+bool KeelPagedView::childMouseEventFilter(QQuickItem *item, QEvent *event)
+{
+    if (event->type() == QEvent::MouseButtonPress) {
+        const auto *mouse = static_cast<QMouseEvent *>(event);
+        if (mouse->button() == Qt::LeftButton && contains(mapFromScene(mouse->scenePosition()))) {
+            m_pressFiltered = true;
+            m_filteredPressTime = mouse->timestamp();
+            readPressDirection();
+        }
+    }
+    return KeelSilicaControl::childMouseEventFilter(item, event);
+}
 
 void KeelPagedView::contentResized()
 {
