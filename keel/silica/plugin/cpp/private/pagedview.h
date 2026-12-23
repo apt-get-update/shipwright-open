@@ -19,9 +19,10 @@
 // exposedItems lists the pages shown even in part. Defaults: LeftToRight,
 // AlignHCenter, AlignVCenter, Wrap, cacheSize 5, moveDuration 300,
 // dragThreshold Qt's start drag distance and moveDragThreshold Screen.width / 6
-// (540 / 6 without a primary screen or with an invalid size), both read once
-// when the view is made. The view takes the left button only; its
-// contentItem is a focus scope that has the focus. The view lays out and drags along the
+// (540 / 6 without a primary screen or with an empty size; once per
+// process), both read once when the view is made. The view takes the left
+// button only; its contentItem is a focus scope that has the focus. The view
+// lays out and drags along the
 // current page's attached PagedView.direction (the view's direction until the
 // page writes its own), read only when the current page changes and at an
 // accepted press (interactive, more than one page; during a move animation

@@ -31,6 +31,20 @@
 namespace {
 // A release faster than this (px/s) towards a page moves to it.
 constexpr qreal flickVelocity = 600;
+
+// Silica's Screen.width: the primary screen's shorter side, 540 without a
+// screen or when its width or height is not above 0. Computed on first use,
+// once per process and shared by every engine; never updated
+// (1-page-stack.adoc, PagedView "Defaults", ANSWERED B18).
+int screenWidth()
+{
+    static const int width = [] {
+        const QScreen *screen = QGuiApplication::primaryScreen();
+        const QSize size = screen ? screen->size() : QSize();
+        return size.width() > 0 && size.height() > 0 ? qMin(size.width(), size.height()) : 540;
+    }();
+    return width;
+}
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -44,12 +58,10 @@ KeelPagedView::KeelPagedView(QQuickItem *parent)
     // Both thresholds read once, here: they follow no later style-hint or
     // screen change. moveDragThreshold is Screen.width / 6, Silica's Screen
     // width being the primary screen's shorter side (screen.cpp).
-    // 540 without a primary screen or with an invalid size (1-page-stack.adoc,
-    // PagedView "Defaults").
+    // 540 without a primary screen or with an empty size (1-page-stack.adoc,
+    // PagedView "Defaults", ANSWERED B18).
     m_dragThreshold = QGuiApplication::styleHints()->startDragDistance();
-    const QScreen *screen = QGuiApplication::primaryScreen();
-    const QSize screenSize = screen ? screen->size() : QSize();
-    m_moveDragThreshold = (screenSize.isValid() ? qMin(screenSize.width(), screenSize.height()) : 540) / 6;
+    m_moveDragThreshold = screenWidth() / 6;
     // The left button only (Silica's Control base takes them all), and child
     // presses seen first (childMouseEventFilter).
     setAcceptedMouseButtons(Qt::LeftButton);

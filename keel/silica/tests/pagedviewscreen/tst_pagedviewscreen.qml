@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: MIT
 //
 // PagedView's moveDragThreshold without a usable primary screen: Silica's
-// Screen.width is 540 when there is no primary screen or its size is
-// invalid, so the threshold is 540 / 6 = 90 (1-page-stack.adoc, PagedView
-// "Defaults"). Run on an offscreen platform with no screen and with a
-// -1 x -1 one (tests/CMakeLists.txt).
+// Screen.width is 540 when there is no primary screen or its size is empty
+// (width or height not above 0), so the threshold is 540 / 6 = 90
+// (1-page-stack.adoc, PagedView "Defaults", ANSWERED B18). Run on an
+// offscreen platform with a -1 x -1 and with a 0 x 0 screen
+// (tests/CMakeLists.txt).
 import QtQuick
 import QtTest
 import Sailfish.Silica
