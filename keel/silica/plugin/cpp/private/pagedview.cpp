@@ -61,10 +61,15 @@ KeelPagedView::KeelPagedView(QQuickItem *parent)
     connect(m_handler, &QQuickPointerHandler::activeChanged, this, &KeelPagedView::dragActiveChanged);
     connect(m_handler, &QQuickDragHandler::translationChanged, this, &KeelPagedView::dragTranslationChanged);
     // Each drag starts along the current page's direction, read at the press
-    // (the handler's first, passive grab), before the axis decides the drag.
+    // (the handler's first, passive grab), before the axis decides the drag;
+    // only for a press the view takes (interactive, more than one page) and
+    // not while a move animation runs: a press that stops a move keeps the
+    // direction it had.
     connect(m_handler, &QQuickPointerHandler::grabChanged, this,
             [this](QPointingDevice::GrabTransition transition, QEventPoint) {
-                if (transition == QPointingDevice::GrabPassive && !m_handler->active())
+                if (transition == QPointingDevice::GrabPassive && !m_handler->active()
+                    && m_interactive && m_count > 1
+                    && m_animation->state() != QAbstractAnimation::Running)
                     readEffectiveDirection();
             });
     updateHandler();
@@ -276,10 +281,9 @@ void KeelPagedView::setDirection(Direction direction)
         return;
     m_direction = direction;
     emit directionChanged();
-    // Non-explicit attached directions follow the view's (pagedview.h): the
-    // current page's, the effective one, may have changed with it.
-    readEffectiveDirection();
-    layout();
+    // Non-explicit attached directions follow the view's (pagedview.h). The
+    // view itself reads the current page's at the next accepted press or
+    // current-item change, not here (no re-read, no new layout).
 }
 
 void KeelPagedView::setHorizontalAlignment(HorizontalAlignment alignment)
@@ -817,7 +821,6 @@ void KeelPagedView::dragActiveChanged()
 {
     if (m_handler->active()) {
         m_animation->stop();
-        readEffectiveDirection();
         m_dragBase = m_offset;
         updateMoving();
         return;

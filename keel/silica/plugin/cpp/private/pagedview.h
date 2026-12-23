@@ -21,8 +21,9 @@
 // dragThreshold Qt's start drag distance and moveDragThreshold Screen.width / 6,
 // both read once when the view is made. The view lays out and drags along the
 // current page's attached PagedView.direction (the view's direction until the
-// page writes its own), read when the current page changes, at each press and
-// when the view's direction changes.
+// page writes its own), read only when the current page changes and at an
+// accepted press (interactive, more than one page, no move animation
+// running); a change of the view's direction takes effect then.
 //
 // Pages come from a QQmlInstanceModel, as Qt Quick's own views take them: a
 // DelegateModel the view makes for `model` and `delegate`, or the model

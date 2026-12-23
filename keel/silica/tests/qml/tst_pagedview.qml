@@ -248,6 +248,70 @@ Item {
             compare(v.currentIndex, 0)
         }
 
+        function cachedPage(v, index) {
+            var children = v.contentItem.children
+            for (var i = 0; i < children.length; ++i) {
+                if (children[i].pageIndex === index)
+                    return children[i]
+            }
+            return null
+        }
+
+        // The view's direction setter only reaches the pages' attached
+        // directions: the view reads the current page's at the next accepted
+        // press (or current-item change), so the layout keeps its sides
+        // until then.
+        function test_view_direction_read_at_the_next_press() {
+            var v = create()
+            var next = cachedPage(v, 1)
+            verify(next)
+            compare(next.x, 400, "left to right: page 1 to the right")
+            v.direction = PagedView.RightToLeft
+            compare(v.currentItem.PagedView.direction, PagedView.RightToLeft)
+            wait(20)
+            compare(next.x, 400, "no re-read in the setter")
+            mousePress(v, 200, 300)
+            mouseRelease(v, 200, 300)
+            tryCompare(next, "x", -400)
+        }
+
+        // The direction read at the press drives the whole drag: a write to
+        // the current page's attached direction after the press waits for
+        // the next press.
+        function test_direction_not_read_at_drag_start() {
+            var v = create()
+            mousePress(v, 100, 300)
+            v.currentItem.PagedView.direction = PagedView.RightToLeft
+            mouseMove(v, 150, 300, -1, Qt.LeftButton)
+            mouseMove(v, 200, 300, -1, Qt.LeftButton)
+            mouseMove(v, 300, 300, -1, Qt.LeftButton)
+            mouseMove(v, 350, 300, -1, Qt.LeftButton)
+            verify(v.dragging)
+            mouseRelease(v, 350, 300)
+            tryCompare(v, "moving", false)
+            compare(v.currentIndex, 5, "left to right still: the previous page (wrapped)")
+        }
+
+        // A press while a move animation runs keeps the direction read
+        // before: the current page's new direction waits for a later press.
+        function test_press_during_a_move_keeps_the_direction() {
+            var v = create({ "moveDuration": 2000 })
+            v.moveTo(1)
+            verify(v.moving)
+            var next = cachedPage(v, 2)
+            verify(next)
+            v.currentItem.PagedView.direction = PagedView.RightToLeft
+            mousePress(v, 200, 300)
+            mouseRelease(v, 200, 300)
+            wait(20)
+            verify(next.x > v.currentItem.x, "page 2 still on the right: " + next.x)
+            tryCompare(v, "moving", false, 5000)
+            mousePress(v, 200, 300)
+            mouseRelease(v, 200, 300)
+            tryVerify(function() { return next.x < v.currentItem.x }, 1000,
+                      "a press at rest reads right to left")
+        }
+
         function test_current_page_direction_drives_the_axis() {
             var v = create({ "verticalAlignment": PagedView.AlignTop })
             v.currentItem.PagedView.direction = PagedView.TopToBottom
