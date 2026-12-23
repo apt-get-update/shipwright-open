@@ -4,6 +4,7 @@
 // Clean-room; see background.h.
 
 #include "background.h"
+#include "sharedimage.h"
 
 #include <QCryptographicHash>
 #include <QFile>
@@ -23,6 +24,7 @@
 #include <QtMath>
 
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <memory>
@@ -147,9 +149,12 @@ const Program *findProgram(const QString &vertex, const QString &fragment)
 
 bool shadersAvailable()
 {
-    // The shaders are in Sailfish.Silica's resources (as GlassItem's).
-    static const bool available = QFile::exists(QString::fromLatin1(glassProgram.fragmentQsb));
-    return available;
+    // The shaders are in Sailfish.Silica's resources (as GlassItem's); only
+    // a found file is kept, so the GPU path starts once that plugin loads.
+    static std::atomic<bool> available { false };
+    if (!available.load(std::memory_order_relaxed) && QFile::exists(QString::fromLatin1(glassProgram.fragmentQsb)))
+        available.store(true, std::memory_order_relaxed);
+    return available.load(std::memory_order_relaxed);
 }
 
 struct Rgba {
@@ -294,11 +299,8 @@ QTransform affine(F map)
 
 QImage loadImage(const QUrl &url)
 {
-    QImage image;
-    const QString file = QQmlFile::urlToLocalFileOrQrc(url);
-    if (!file.isEmpty() && image.load(file))
-        image = image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
-    return image;
+    // Decoded once per file for every item (sharedimage.h).
+    return keel::shared::image(QQmlFile::urlToLocalFileOrQrc(url), QImage::Format_ARGB32_Premultiplied);
 }
 
 // --- RHI ------------------------------------------------------------------
@@ -358,36 +360,47 @@ public:
     bool updateUniformData(RenderState &state, QSGMaterial *newMaterial, QSGMaterial *) override
     {
         auto *m = static_cast<BackgroundMaterial *>(newMaterial);
+        // Straight into the renderer's block: the material's uniforms, then
+        // the matrices and the opacity over them (no copy of the block).
         QByteArray *buf = state.uniformData();
-        QByteArray u = m->uniforms;
+        const qsizetype size = qMin<qsizetype>(buf->size(), m->uniforms.size());
+        char *out = buf->data();
+        std::memcpy(out, m->uniforms.constData(), size);
         const QMatrix4x4 position = state.combinedMatrix();
-        const QMatrix4x4 fromClip = position.inverted();
+        // The inverse only when the item -> clip matrix changed.
+        if (!m_hasFromClip || position != m_position) {
+            m_position = position;
+            m_fromClip = position.inverted();
+            m_hasFromClip = true;
+        }
+        auto put = [&](const Uniform &uniform, const void *data, qsizetype bytes) {
+            if (uniform.offset + bytes <= size)
+                std::memcpy(out + uniform.offset, data, bytes);
+        };
         for (const Uniform &uniform : m_program->uniforms) {
-            char *at = u.data() + uniform.offset;
             switch (uniform.kind) {
             case Kind::PositionMatrix:
-                std::memcpy(at, position.constData(), 64);
+                put(uniform, position.constData(), 64);
                 break;
             case Kind::PatternMatrix: {
-                const QMatrix4x4 pm = m->patternFromItem * fromClip;
-                std::memcpy(at, pm.constData(), 64);
+                const QMatrix4x4 pm = m->patternFromItem * m_fromClip;
+                put(uniform, pm.constData(), 64);
                 break;
             }
             case Kind::TransformMatrix: {
-                const QMatrix4x4 tm = m->transformFromItem * fromClip;
-                std::memcpy(at, tm.constData(), 64);
+                const QMatrix4x4 tm = m->transformFromItem * m_fromClip;
+                put(uniform, tm.constData(), 64);
                 break;
             }
             case Kind::Opacity: {
                 const float opacity = m->plain ? 1.f : state.opacity();
-                std::memcpy(at, &opacity, sizeof(float));
+                put(uniform, &opacity, sizeof(float));
                 break;
             }
             default:
                 break;
             }
         }
-        std::memcpy(buf->data(), u.constData(), qMin<qsizetype>(buf->size(), u.size()));
         return true;
     }
     void updateSampledImage(RenderState &state, int binding, QSGTexture **texture, QSGMaterial *newMaterial,
@@ -412,6 +425,10 @@ public:
 
 private:
     const Program *m_program;
+    // The last item -> clip matrix and its inverse.
+    QMatrix4x4 m_position;
+    QMatrix4x4 m_fromClip;
+    bool m_hasFromClip = false;
 };
 
 QSGMaterialShader *BackgroundMaterial::createShader(QSGRendererInterface::RenderMode) const
@@ -448,6 +465,11 @@ public:
     std::unique_ptr<QSGTexture> pattern;  // the pattern when its item gives no texture
     QUrl patternUrl;
     QHash<QUrl, std::shared_ptr<QSGTexture>> urlTextures;
+    // What the vertices were made for: new ones only when it changes.
+    qreal geometryWidth = -1;
+    qreal geometryHeight = -1;
+    qreal geometryRadius = -1;
+    int geometryCorners = -1;
 
 private:
     QSGGeometryNode *makePart(QSGGeometry::DrawingMode mode, QSGMaterial *material)
@@ -552,8 +574,7 @@ KeelBackground::KeelBackground(QQuickItem *parent)
     : KeelSilicaItemBase(parent)
 {
     setFlag(ItemHasContents);
-    // The software picture depends on the opacity (plain or opacity fill).
-    connect(this, &QQuickItem::opacityChanged, this, &KeelBackground::repaint);
+    // The opacity is watched only for the software picture (watchOpacity()).
 }
 
 bool KeelBackground::setItem(QPointer<QQuickItem> &slot, QMetaObject::Connection &watch, QQuickItem *item,
@@ -607,9 +628,11 @@ void KeelBackground::setMaterial(KeelBackgroundMaterial *material)
         disconnect(c);
     m_materialSignals.clear();
     m_material = material;
+    m_sourcesMaterial = nullptr;  // look the uniforms up again
     if (material) {
         m_materialWatch = connect(material, &QObject::destroyed, this, [this] {
             m_material = nullptr;
+            m_sourcesMaterial = nullptr;
             for (const QMetaObject::Connection &c : std::as_const(m_materialSignals))
                 disconnect(c);
             m_materialSignals.clear();
@@ -726,6 +749,67 @@ QUrl KeelBackground::resolvedUrl(const char *name) const
     return context ? context->resolvedUrl(url) : url;
 }
 
+void KeelBackground::resolveSources(const Program *program)
+{
+    // The owners and properties of the program's uniforms and samplers,
+    // looked up by name once per material, program and shader version.
+    if (m_sourcesMaterial == m_material.data() && m_sourcesProgram == program
+            && m_sourcesVersion == m_material->version())
+        return;
+    m_sources.clear();
+    auto add = [this](const char *name) {
+        QMetaProperty property;
+        const QObject *owner = uniformOwner(m_material, this, name, &property);
+        m_sources.append(UniformSource { QPointer<const QObject>(owner), property });
+    };
+    for (const Uniform &u : program->uniforms)
+        add(u.name);
+    for (const Sampler &s : program->samplers)
+        add(s.name);
+    m_sourcesMaterial = m_material.data();
+    m_sourcesProgram = program;
+    m_sourcesVersion = m_material->version();
+}
+
+QVariant KeelBackground::sourceValue(int index) const
+{
+    const UniformSource &s = m_sources.at(index);
+    return s.owner ? s.property.read(s.owner) : QVariant();
+}
+
+QUrl KeelBackground::sourceUrl(int index) const
+{
+    const UniformSource &s = m_sources.at(index);
+    if (!s.owner)
+        return {};
+    const QUrl url = s.property.read(s.owner).toUrl();
+    if (url.isEmpty())
+        return {};
+    const QQmlContext *context = qmlContext(s.owner);
+    return context ? context->resolvedUrl(url) : url;
+}
+
+void KeelBackground::watchOpacity(bool software)
+{
+    // The software picture carries the opacity (plain or opacity fill); a
+    // GPU program gets it from the renderer, with no new node.
+    if (software == bool(m_opacityWatch))
+        return;
+    if (software) {
+        m_opacityWatch = connect(this, &QQuickItem::opacityChanged, this, &KeelBackground::repaint);
+    } else {
+        disconnect(m_opacityWatch);
+        m_opacityWatch = {};
+    }
+}
+
+QVariantMap KeelBackground::_keelPaintStats() const
+{
+    return { { QStringLiteral("updates"), m_paintUpdates },
+             { QStringLiteral("geometry"), m_geometryUploads },
+             { QStringLiteral("material"), m_materialUploads } };
+}
+
 QImage KeelBackground::patternImage() const
 {
     if (!m_patternItem)
@@ -830,6 +914,8 @@ QImage KeelBackground::render() const
     for (const QQuickItem *i = this; i; i = i->parentItem())
         opacity *= i->opacity();
     const bool opaqueFill = !m_material->blending() && opacity >= 0.999;
+    // Item -> scene, once for the image (not per pixel).
+    const QTransform toScene = itemTransform(nullptr, nullptr);
     for (int y = 0; y < h; ++y) {
         auto *line = reinterpret_cast<QRgb *>(image.scanLine(y));
         for (int x = 0; x < w; ++x) {
@@ -864,7 +950,7 @@ QImage KeelBackground::render() const
                 const Rgba gradient = color * float(1 - t) + (color * 0.7f + highlight * 0.3f) * float(t);
                 const QPointF uv = patternMatrix.map(p);
                 const Rgba pat = sample(pattern, uv.x(), uv.y()) * 0.1f;
-                const QPointF scene = mapToScene(p);
+                const QPointF scene = toScene.map(p);
                 const QVector4D clip(float(2 * scene.x() / surface.width() - 1),
                                      float(1 - 2 * scene.y() / surface.height()), 0, 1);
                 const QVector4D n = noiseMatrix * clip;
@@ -884,6 +970,7 @@ QImage KeelBackground::render() const
 
 QSGNode *KeelBackground::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
 {
+    ++m_paintUpdates;
     const Program *program = drawable() ? m_material->program() : nullptr;
     if (drawable() && !program && (m_warnedMaterial != m_material || m_warnedVersion != m_material->version())) {
         m_warnedMaterial = m_material;
@@ -897,6 +984,13 @@ QSGNode *KeelBackground::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
     }
     const bool software = !shadersAvailable()
             || window()->rendererInterface()->graphicsApi() == QSGRendererInterface::Software;
+    watchOpacity(software);
+    // The other path's node (the shaders came with the Silica plugin).
+    if (old && software != m_softwareNode) {
+        delete old;
+        old = nullptr;
+    }
+    m_softwareNode = software;
     if (software) {
         auto *node = static_cast<QSGImageNode *>(old);
         if (!node) {
@@ -917,16 +1011,27 @@ QSGNode *KeelBackground::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
     if (!node)
         node = new BackgroundNode(program, m_material->version(), m_material);
 
-    // Geometry: the fill (octagon or rectangle) and the corner triangles.
+    // Geometry: the fill (octagon or rectangle) and the corner triangles,
+    // new only when the size, the radius or the corners changed.
     const qreal r = effectiveRadius();
-    auto setVertices = [](QSGGeometryNode *part, const std::vector<Vertex> &vertices) {
-        QSGGeometry *g = part->geometry();
-        g->allocate(int(vertices.size()));
-        if (!vertices.empty())
-            std::memcpy(g->vertexData(), vertices.data(), vertices.size() * sizeof(Vertex));
-    };
-    setVertices(node->fill, fillVertices(width(), height(), r));
-    setVertices(node->corners, cornerVertices(m_roundedCorners, width(), height(), r));
+    if (node->geometryWidth != width() || node->geometryHeight != height() || node->geometryRadius != r
+            || node->geometryCorners != m_roundedCorners) {
+        auto setVertices = [](QSGGeometryNode *part, const std::vector<Vertex> &vertices) {
+            QSGGeometry *g = part->geometry();
+            g->allocate(int(vertices.size()));
+            if (!vertices.empty())
+                std::memcpy(g->vertexData(), vertices.data(), vertices.size() * sizeof(Vertex));
+            part->markDirty(QSGNode::DirtyGeometry);
+        };
+        setVertices(node->fill, fillVertices(width(), height(), r));
+        setVertices(node->corners, cornerVertices(m_roundedCorners, width(), height(), r));
+        node->geometryWidth = width();
+        node->geometryHeight = height();
+        node->geometryRadius = r;
+        node->geometryCorners = m_roundedCorners;
+        ++m_geometryUploads;
+    }
+    resolveSources(program);
 
     // Textures.
     auto blackTexture = [&] {
@@ -939,7 +1044,9 @@ QSGNode *KeelBackground::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
     };
     std::array<QSGTexture *, 4> textures {};
     QSizeF patternTextureSize;
-    for (const Sampler &s : program->samplers) {
+    const int firstSampler = int(program->uniforms.size());  // in m_sources
+    for (std::size_t i = 0; i < program->samplers.size(); ++i) {
+        const Sampler &s = program->samplers[i];
         QSGTexture *t = nullptr;
         if (s.source == Source::Pattern && m_patternItem) {
             if (m_patternItem->isTextureProvider()) {
@@ -961,7 +1068,7 @@ QSGNode *KeelBackground::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
             if (t)
                 patternTextureSize = t->textureSize();
         } else if (s.source == Source::Url) {
-            const QUrl url = resolvedUrl(s.name);
+            const QUrl url = sourceUrl(firstSampler + int(i));
             if (!url.isEmpty()) {
                 auto it = node->urlTextures.find(url);
                 if (it == node->urlTextures.end()) {
@@ -976,49 +1083,67 @@ QSGNode *KeelBackground::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
         textures[s.binding] = t ? t : blackTexture();
     }
 
-    // Uniforms from the properties.
+    // Uniforms from the properties: read once for the three materials, and
+    // a material is marked dirty only when its block, textures, matrices or
+    // blending changed.
     const QSizeF ps = m_material->patternSize();
     const QMatrix4x4 pattern(patternFromItem(ps.width() > 0 && ps.height() > 0 ? ps : patternTextureSize));
     const QMatrix4x4 frame(transformFromItem());
+    QByteArray block(program->uniformSize, '\0');
+    for (std::size_t i = 0; i < program->uniforms.size(); ++i) {
+        const Uniform &u = program->uniforms[i];
+        switch (u.kind) {
+        case Kind::Float: {
+            const float value = toFloat(sourceValue(int(i)));
+            putFloats(block, u.offset, &value, 1);
+            break;
+        }
+        case Kind::Color: {
+            const Rgba c = premultiplied(toColor(sourceValue(int(i))));
+            const float values[4] = { c.r, c.g, c.b, c.a };
+            putFloats(block, u.offset, values, 4);
+            break;
+        }
+        case Kind::Matrix: {
+            const QMatrix4x4 matrix = toMatrix(sourceValue(int(i)));
+            putFloats(block, u.offset, matrix.constData(), 16);
+            break;
+        }
+        default:
+            break;
+        }
+    }
     const auto materials = node->materials();
+    bool fillChanged = false;
+    bool cornersChanged = false;
     for (int part = 0; part < 3; ++part) {
         BackgroundMaterial *m = materials[part];
         const bool corner = part == 2;
+        QByteArray uniforms = block;
+        for (const Uniform &u : program->uniforms) {
+            if (u.kind == Kind::Edge) {
+                const Edge e = corner ? cornerEdge(r) : Edge();
+                const float values[2] = { e.lo, e.hi };
+                putFloats(uniforms, u.offset, values, 2);
+            }
+        }
         // plain: as Material.blending; opacity and rounded: always.
-        m->setFlag(QSGMaterial::Blending, m->plain ? m_material->blending() : true);
+        const bool blending = m->plain ? m_material->blending() : true;
+        if (uniforms == m->uniforms && m->textures == textures && m->patternFromItem == pattern
+                && m->transformFromItem == frame && bool(m->flags() & QSGMaterial::Blending) == blending)
+            continue;
+        m->setFlag(QSGMaterial::Blending, blending);
         m->textures = textures;
         m->patternFromItem = pattern;
         m->transformFromItem = frame;
-        for (const Uniform &u : program->uniforms) {
-            switch (u.kind) {
-            case Kind::Edge: {
-                const Edge e = corner ? cornerEdge(r) : Edge();
-                const float values[2] = { e.lo, e.hi };
-                putFloats(m->uniforms, u.offset, values, 2);
-                break;
-            }
-            case Kind::Float: {
-                const float value = toFloat(uniformValue(u.name));
-                putFloats(m->uniforms, u.offset, &value, 1);
-                break;
-            }
-            case Kind::Color: {
-                const Rgba c = premultiplied(toColor(uniformValue(u.name)));
-                const float values[4] = { c.r, c.g, c.b, c.a };
-                putFloats(m->uniforms, u.offset, values, 4);
-                break;
-            }
-            case Kind::Matrix: {
-                const QMatrix4x4 matrix = toMatrix(uniformValue(u.name));
-                putFloats(m->uniforms, u.offset, matrix.constData(), 16);
-                break;
-            }
-            default:
-                break;
-            }
-        }
+        m->uniforms = uniforms;
+        (corner ? cornersChanged : fillChanged) = true;
     }
-    node->fill->markDirty(QSGNode::DirtyGeometry | QSGNode::DirtyMaterial);
-    node->corners->markDirty(QSGNode::DirtyGeometry | QSGNode::DirtyMaterial);
+    if (fillChanged)
+        node->fill->markDirty(QSGNode::DirtyMaterial);
+    if (cornersChanged)
+        node->corners->markDirty(QSGNode::DirtyMaterial);
+    if (fillChanged || cornersChanged)
+        ++m_materialUploads;
     return node;
 }

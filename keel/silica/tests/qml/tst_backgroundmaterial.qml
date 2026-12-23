@@ -168,6 +168,7 @@ Item {
             colored.radius = 20
             colored.roundedCorners = Corners.All
             colored.opacity = 1
+            colored.color = Qt.rgba(1, 0, 0, 0.5)
             colored.material = colorMaterial
             colored.width = Qt.binding(function() { return colorHolder.width })
             colorMaterial.visible = true
@@ -525,6 +526,49 @@ Item {
             var image = grab(glassHolder)
             var g = glassGreen(50, glassHolder.y + 50, Background.PreserveAspectWidth, false)
             near(image.green(50, 50) / 255, g * 0.9, 0.012, "black pattern at 10 %")
+        }
+
+        // Performance (no spec rule: the picture stays the same). A GPU
+        // program gets the opacity from the renderer, so an opacity change
+        // makes no new paint node; the software picture carries the opacity
+        // and repaints.
+        function test_perf_opacity_repaints_only_in_software() {
+            grab(colorHolder)
+            var before = colored._keelPaintStats().updates
+            colored.opacity = 0.6
+            grab(colorHolder)
+            var after = colored._keelPaintStats().updates
+            if (GraphicsInfo.api === GraphicsInfo.Software)
+                verify(after > before, "software: the picture repaints, " + before + " -> " + after)
+            else
+                compare(after, before, "GPU: no updatePaintNode for an opacity change")
+        }
+
+        // A repaint with nothing changed gives the GPU node neither new
+        // vertices nor a dirty material; a colour dirties only the material,
+        // a radius both (the corners' edge is a uniform too).
+        function test_perf_dirty_only_on_change() {
+            if (GraphicsInfo.api === GraphicsInfo.Software)
+                skip("the GPU node's counters")
+            grab(colorHolder)
+            var s0 = colored._keelPaintStats()
+            colored.update()
+            grab(colorHolder)
+            var s1 = colored._keelPaintStats()
+            verify(s1.updates > s0.updates, "update() repainted")
+            compare(s1.geometry, s0.geometry, "nothing changed: no new vertices")
+            compare(s1.material, s0.material, "nothing changed: no dirty material")
+            colored.color = Qt.rgba(0, 0, 1, 0.5)
+            grab(colorHolder)
+            var s2 = colored._keelPaintStats()
+            compare(s2.geometry, s1.geometry, "a colour: no new vertices")
+            compare(s2.material, s1.material + 1, "a colour: the material")
+            colored.radius = 10
+            grab(colorHolder)
+            var s3 = colored._keelPaintStats()
+            compare(s3.geometry, s2.geometry + 1, "a radius: new vertices")
+            compare(s3.material, s2.material + 1, "a radius: the corners' edge")
+            colored.color = Qt.rgba(1, 0, 0, 0.5)
         }
     }
 }

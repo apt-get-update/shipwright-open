@@ -71,11 +71,13 @@
 #include "silicaitems.h"
 
 #include <QImage>
+#include <QMetaProperty>
 #include <QPointer>
 #include <QQmlParserStatus>
 #include <QSizeF>
 #include <QString>
 #include <QTransform>
+#include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
 namespace keel::background {
@@ -180,6 +182,10 @@ public:
     // GPU program follows); null when nothing is drawn.
     QImage render() const;
 
+    // For tests: how many updatePaintNode() calls, and how many of them gave
+    // the GPU node new vertices or a dirty material.
+    Q_INVOKABLE QVariantMap _keelPaintStats() const;
+
 signals:
     void materialChanged();
     void patternItemChanged();
@@ -216,6 +222,27 @@ private:
     QTransform patternFromItem(const QSizeF &patternSize) const;
     QTransform transformFromItem() const;
     QSizeF surfaceSize() const;
+    // The program's uniform and sampler sources (owner and property, by the
+    // program's order: uniforms, then samplers), looked up by name once.
+    void resolveSources(const keel::background::Program *program);
+    QVariant sourceValue(int index) const;
+    QUrl sourceUrl(int index) const;
+    // Repaint on opacity changes only for the software picture.
+    void watchOpacity(bool software);
+
+    struct UniformSource {
+        QPointer<const QObject> owner;
+        QMetaProperty property;
+    };
+    QList<UniformSource> m_sources;
+    const KeelBackgroundMaterial *m_sourcesMaterial = nullptr;
+    const keel::background::Program *m_sourcesProgram = nullptr;
+    int m_sourcesVersion = -1;
+    QMetaObject::Connection m_opacityWatch;
+    bool m_softwareNode = false;  // the last node was the software image
+    int m_paintUpdates = 0;
+    int m_geometryUploads = 0;
+    int m_materialUploads = 0;
 
     QPointer<KeelBackgroundMaterial> m_material;
     QPointer<QQuickItem> m_patternItem;
