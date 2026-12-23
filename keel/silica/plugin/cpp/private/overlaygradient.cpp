@@ -4,6 +4,7 @@
 // Clean-room; see overlaygradient.h.
 
 #include "overlaygradient.h"
+#include "sharedimage.h"
 
 #include <QFile>
 #include <QQmlContext>
@@ -17,6 +18,7 @@
 #include <QSGTexture>
 #include <QtMath>
 
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstring>
@@ -74,15 +76,18 @@ void KeelOverlayGradient::loadNoise()
 {
     m_noiseDirty = true;
     m_noiseImage = QImage();
+    m_noiseFile.clear();
     if (m_noise.isEmpty())
         return;
     const QQmlContext *context = qmlContext(this);
     const QUrl url = context ? context->resolvedUrl(m_noise) : m_noise;
     const QString file = QQmlFile::urlToLocalFileOrQrc(url);
-    if (file.isEmpty() || !m_noiseImage.load(file))
+    // One decoded image per file for every OverlayGradient (sharedimage.h).
+    m_noiseImage = keel::shared::image(file, QImage::Format_ARGB32);
+    if (m_noiseImage.isNull())
         qWarning("OverlayGradient: cannot load the noise %s", qPrintable(url.toString()));
     else
-        m_noiseImage = m_noiseImage.convertToFormat(QImage::Format_ARGB32);
+        m_noiseFile = file;
 }
 
 void KeelOverlayGradient::componentComplete()
@@ -234,16 +239,21 @@ public:
     }
     QSGGeometry m_geometry;
     GradientMaterial m_material;
-    // The noise, or a black texel (red 0: no dither) when there is none.
-    std::unique_ptr<QSGTexture> m_noise;
+    // The noise, or a black texel (red 0: no dither) when there is none. One
+    // texture per window and file for every OverlayGradient (sharedimage.h).
+    std::shared_ptr<QSGTexture> m_noise;
 };
 
 bool shadersAvailable()
 {
     // The shaders are in Sailfish.Silica's resources; Sailfish.Silica.private
-    // alone (no Silica plugin loaded) draws in software instead.
-    static const bool available = QFile::exists(QStringLiteral(":/qt/qml/Sailfish/Silica/shaders/overlaygradient.frag.qsb"));
-    return available;
+    // alone (no Silica plugin loaded) draws in software instead, until the
+    // Silica plugin loads: only a found file is kept.
+    static std::atomic<bool> available { false };
+    if (!available.load(std::memory_order_relaxed)
+            && QFile::exists(QStringLiteral(":/qt/qml/Sailfish/Silica/shaders/overlaygradient.frag.qsb")))
+        available.store(true, std::memory_order_relaxed);
+    return available.load(std::memory_order_relaxed);
 }
 
 // QRhi::isYUpInNDC() by graphics API: true on OpenGL (and the null
@@ -291,6 +301,8 @@ QImage KeelOverlayGradient::render() const
     const bool hasNoise = !m_noiseImage.isNull();
     const int texW = hasNoise ? m_noiseImage.width() : 1;
     const int texH = hasNoise ? m_noiseImage.height() : 1;
+    // Item -> window pixels, once for the image (not per pixel).
+    const QTransform toFrag = itemTransform(nullptr, nullptr) * QTransform::fromScale(dpr, dpr);
     QImage image(w, h, QImage::Format_ARGB32_Premultiplied);
     for (int y = 0; y < h; ++y) {
         auto *line = reinterpret_cast<QRgb *>(image.scanLine(y));
@@ -307,7 +319,7 @@ QImage KeelOverlayGradient::render() const
             }
             qreal noise = 0;
             if (hasNoise) {
-                const QPointF frag = mapToScene(QPointF(px, py)) * dpr;
+                const QPointF frag = toFrag.map(QPointF(px, py));
                 const int tx = ((qFloor(frag.x() - surface.width() / 2) % texW) + texW) % texW;
                 const int ty = ((qFloor(frag.y() - surface.height() / 2) % texH) + texH) % texH;
                 noise = qRed(m_noiseImage.pixel(tx, ty)) / 255.0;
@@ -339,6 +351,11 @@ QSGNode *KeelOverlayGradient::updatePaintNode(QSGNode *old, UpdatePaintNodeData 
     }
     const bool software = !shadersAvailable()
             || window()->rendererInterface()->graphicsApi() == QSGRendererInterface::Software;
+    // The other path's node (the shaders came with the Silica plugin).
+    if (old && software != m_softwareImage) {
+        delete old;
+        old = nullptr;
+    }
     m_softwareImage = software;
     if (software) {
         auto *node = static_cast<QSGImageNode *>(old);
@@ -361,14 +378,17 @@ QSGNode *KeelOverlayGradient::updatePaintNode(QSGNode *old, UpdatePaintNodeData 
 
     if (m_noiseDirty || !node->m_noise) {
         QImage image = m_noiseImage;
+        QString key = QStringLiteral("noise:") + m_noiseFile;
         if (image.isNull()) {
             image = QImage(1, 1, QImage::Format_ARGB32);
             image.fill(Qt::black);
+            key = QStringLiteral("noise:");
         }
-        node->m_noise.reset(window()->createTextureFromImage(image));
-        node->m_noise->setFiltering(QSGTexture::Nearest);
-        node->m_noise->setHorizontalWrapMode(QSGTexture::Repeat);
-        node->m_noise->setVerticalWrapMode(QSGTexture::Repeat);
+        node->m_noise = keel::shared::texture(window(), key, image, [](QSGTexture *t) {
+            t->setFiltering(QSGTexture::Nearest);
+            t->setHorizontalWrapMode(QSGTexture::Repeat);
+            t->setVerticalWrapMode(QSGTexture::Repeat);
+        });
         node->m_material.noise = node->m_noise.get();
         node->m_material.noiseSize = image.size();
         m_noiseDirty = false;

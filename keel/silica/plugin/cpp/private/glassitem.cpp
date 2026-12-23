@@ -5,6 +5,7 @@
 
 #include "glassitem.h"
 #include "keeltheme.h"
+#include "sharedimage.h"
 
 #include <QFile>
 #include <QQmlContext>
@@ -18,6 +19,7 @@
 #include <QSGTexture>
 #include <QtMath>
 
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstring>
@@ -77,18 +79,21 @@ void KeelGlassItem::loadPattern()
 {
     m_patternDirty = true;
     m_patternImage = QImage();
+    m_patternFile.clear();
     if (m_pattern.isEmpty())
         return;
     const QQmlContext *context = qmlContext(this);
     const QUrl url = context ? context->resolvedUrl(m_pattern) : m_pattern;
     const QString file = QQmlFile::urlToLocalFileOrQrc(url);
+    // One decoded image per file for every GlassItem (sharedimage.h).
+    m_patternImage = keel::shared::image(file, QImage::Format_ARGB32_Premultiplied);
     // Keel's theme pattern lives in Sailfish.Silica's resources: without
     // that module the item draws as with no texture, quietly.
-    if (file.isEmpty() || !m_patternImage.load(file)) {
+    if (m_patternImage.isNull()) {
         if (m_patternSet)
             qWarning("GlassItem: cannot load the pattern %s", qPrintable(url.toString()));
     } else {
-        m_patternImage = m_patternImage.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+        m_patternFile = file;
     }
 }
 
@@ -250,16 +255,21 @@ public:
     QSGGeometry m_geometry;
     GlassMaterial m_material;
     // The pattern, or an opaque texel when there is none: Silica then
-    // samples GL texture 0, (0, 0, 0, 1), a pattern term of 1.
-    std::unique_ptr<QSGTexture> m_pattern;
+    // samples GL texture 0, (0, 0, 0, 1), a pattern term of 1. One texture
+    // per window and file for every GlassItem (sharedimage.h).
+    std::shared_ptr<QSGTexture> m_pattern;
 };
 
 bool shadersAvailable()
 {
     // The shaders are in Sailfish.Silica's resources; Sailfish.Silica.private
-    // alone (no Silica plugin loaded) draws in software instead.
-    static const bool available = QFile::exists(QStringLiteral(":/qt/qml/Sailfish/Silica/shaders/glassitem.frag.qsb"));
-    return available;
+    // alone (no Silica plugin loaded) draws in software instead, until the
+    // Silica plugin loads: only a found file is kept.
+    static std::atomic<bool> available { false };
+    if (!available.load(std::memory_order_relaxed)
+            && QFile::exists(QStringLiteral(":/qt/qml/Sailfish/Silica/shaders/glassitem.frag.qsb")))
+        available.store(true, std::memory_order_relaxed);
+    return available.load(std::memory_order_relaxed);
 }
 
 qreal smoothstep(qreal e0, qreal e1, qreal x)
@@ -283,6 +293,8 @@ QImage KeelGlassItem::render() const
     // item's x axis from the window's bottom-left corner (gl_FragCoord), the
     // pattern tiles from the window's centre, y down.
     const QSizeF surface = window() ? QSizeF(window()->size()) * dpr : QSizeF(w, h);
+    // Item -> window pixels, once for the image (not per pixel).
+    const QTransform toFrag = itemTransform(nullptr, nullptr) * QTransform::fromScale(dpr, dpr);
     const QPointF origin = mapToScene(QPointF(0, 0));
     QPointF axis = mapToScene(QPointF(1, 0)) - origin;
     const qreal axisLength = std::hypot(axis.x(), axis.y());
@@ -302,7 +314,7 @@ QImage KeelGlassItem::render() const
         const qreal py = y + 0.5;
         for (int x = 0; x < w; ++x) {
             const qreal px = x + 0.5;
-            const QPointF frag = mapToScene(QPointF(px, py)) * dpr;
+            const QPointF frag = toFrag.map(QPointF(px, py));
             // No texture: Silica samples GL texture 0, alpha 1.
             qreal pattern = 1;
             if (hasPattern) {
@@ -351,6 +363,12 @@ QSGNode *KeelGlassItem::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
     }
     const bool software = !shadersAvailable()
             || window()->rendererInterface()->graphicsApi() == QSGRendererInterface::Software;
+    // The other path's node (the shaders came with the Silica plugin).
+    if (old && software != m_softwareNode) {
+        delete old;
+        old = nullptr;
+    }
+    m_softwareNode = software;
     if (software) {
         auto *node = static_cast<QSGImageNode *>(old);
         if (!node) {
@@ -371,14 +389,17 @@ QSGNode *KeelGlassItem::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
 
     if (m_patternDirty || !node->m_pattern) {
         QImage image = m_patternImage;
+        QString key = QStringLiteral("glass:") + m_patternFile;
         if (image.isNull()) {
             image = QImage(1, 1, QImage::Format_ARGB32_Premultiplied);
             image.fill(Qt::black);
+            key = QStringLiteral("glass:");
         }
-        node->m_pattern.reset(window()->createTextureFromImage(image));
-        node->m_pattern->setFiltering(QSGTexture::Linear);
-        node->m_pattern->setHorizontalWrapMode(QSGTexture::Repeat);
-        node->m_pattern->setVerticalWrapMode(QSGTexture::Repeat);
+        node->m_pattern = keel::shared::texture(window(), key, image, [](QSGTexture *t) {
+            t->setFiltering(QSGTexture::Linear);
+            t->setHorizontalWrapMode(QSGTexture::Repeat);
+            t->setVerticalWrapMode(QSGTexture::Repeat);
+        });
         node->m_material.pattern = node->m_pattern.get();
         node->m_material.patternSize = image.size();
         m_patternDirty = false;

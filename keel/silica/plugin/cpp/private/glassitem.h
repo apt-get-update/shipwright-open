@@ -176,7 +176,9 @@ private:
     QUrl m_pattern = themePattern();
     bool m_patternSet = false;
     QImage m_patternImage;
+    QString m_patternFile;  // the decoded pattern's file: its texture's key
     bool m_patternDirty = true;
+    bool m_softwareNode = false;  // the last node was the software image
     bool m_dimmed = false;
     qreal m_brightness = 1.0;
     qreal m_radius = 0.15;

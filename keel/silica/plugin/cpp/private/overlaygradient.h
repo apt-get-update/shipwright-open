@@ -105,6 +105,7 @@ private:
     QColor m_endColor { 0, 0, 0 };
     QUrl m_noise;
     QImage m_noiseImage;
+    QString m_noiseFile;  // the decoded noise's file: its texture's key
     bool m_noiseDirty = true;
     qreal m_noiseWeight = 0.1;
     Direction m_direction = TopToBottom;
