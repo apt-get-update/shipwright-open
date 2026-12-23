@@ -207,6 +207,38 @@ QUrl KeelTheme::patternImage() const
     return QUrl(QStringLiteral("qrc:/qt/qml/Sailfish/Silica/ambience/glass-pattern.png"));
 }
 
+// Silica's cover sizes (design/silica-spec/3-look.adoc, "Constants — cover
+// sizes", B12 Theme Q3). evenRound(x) = 2 x qRound(x / 2); the compiled base
+// pairs are (148, 237) small and (234, 374) large.
+QSize KeelTheme::coverSize(bool large) const
+{
+    static const QSize baseSmall(148, 237);
+    static const QSize baseLarge(234, 374);
+    const auto evenRound = [](qreal v) { return 2 * qRound(v / 2); };
+    if (m_phoneScreen) {
+        // Phones: the screen width less 2 x (paddingSmall + paddingLarge) at
+        // the sides, shared by two (large) or three (small) covers with
+        // paddingLarge between them; both heights at the small pair's
+        // aspect. No pixelRatio factor but the paddings', no clamp.
+        const qreal pL = paddingLarge();
+        const qreal room = m_screenWidth - 2 * std::trunc(paddingSmall() + pL);
+        const int width = evenRound(large ? (room - pL) / 2 : (room - 2 * pL) / 3);
+        return QSize(width, evenRound(width * qreal(baseSmall.height()) / baseSmall.width()));
+    }
+    // Large screens: the base pairs scaled, even; the large cover gets the
+    // limit as its height (at its own aspect) when its base height is under it.
+    const QSize base = large ? baseLarge : baseSmall;
+    if (large) {
+        const qreal pL = paddingLarge();
+        const int room = static_cast<int>(m_screenWidth - std::trunc(5 * pL) - std::trunc(3.3333 * pL)
+                                          - std::trunc(horizontalPageMargin()));
+        const int limit = evenRound(room / 2);
+        if (base.height() < limit)
+            return QSize(evenRound(limit / (qreal(base.height()) / base.width())), limit);
+    }
+    return QSize(evenRound(base.width() * m_pixelRatio), evenRound(base.height() * m_pixelRatio));
+}
+
 void KeelTheme::trackScreen(QScreen *screen)
 {
     if (m_screen)

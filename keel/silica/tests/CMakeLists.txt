@@ -53,6 +53,23 @@ set_tests_properties(keel_silica_themeattach PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime;KEEL_THEME_PIXEL_RATIO=1.5;KEEL_THEME_HIGHLIGHT_COLOR=#00ff00"
     TIMEOUT 60)
 
+# Theme's paddings and cover sizes on the Jolla Phone (JP2601: 1032 px,
+# 6.36", pixelRatio 1.5) and on a large screen (1536 px, 10.1", ratio 2).
+add_test(NAME keel_silica_themegeometry
+    COMMAND ${KEEL_QMLTESTRUNNER} -import "${KEEL_QML_OUTPUT_DIR}"
+            -input "${CMAKE_CURRENT_SOURCE_DIR}/themegeometry")
+set_tests_properties(keel_silica_themegeometry PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_BINARY_DIR}/jollaphone-screen.json;QML_IMPORT_PATH=${KEEL_QML_OUTPUT_DIR};QML2_IMPORT_PATH=${KEEL_QML_OUTPUT_DIR};XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime;KEEL_THEME_PIXEL_RATIO=1.5;KEEL_SCREEN_DIAGONAL=6.36"
+    TIMEOUT 60)
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/tablet-screen.json"
+    "{\"screens\":[{\"name\":\"tablet\",\"x\":0,\"y\":0,\"width\":1536,\"height\":2048,\"logicalDpi\":96,\"logicalBaseDpi\":96,\"dpr\":1}]}\n")
+add_test(NAME keel_silica_themetablet
+    COMMAND ${KEEL_QMLTESTRUNNER} -import "${KEEL_QML_OUTPUT_DIR}"
+            -input "${CMAKE_CURRENT_SOURCE_DIR}/themetablet")
+set_tests_properties(keel_silica_themetablet PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_BINARY_DIR}/tablet-screen.json;QML_IMPORT_PATH=${KEEL_QML_OUTPUT_DIR};QML2_IMPORT_PATH=${KEEL_QML_OUTPUT_DIR};XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime;KEEL_THEME_PIXEL_RATIO=2.0;KEEL_SCREEN_DIAGONAL=10.1"
+    TIMEOUT 60)
+
 # Theme's values without Keel.Ambience (an engine that cannot import Keel).
 qt_add_executable(tst_keel_themefallback themefallback/tst_themefallback.cpp
     ../plugin/cpp/theme.cpp ../plugin/cpp/theme.h ../plugin/cpp/themerules.h)
