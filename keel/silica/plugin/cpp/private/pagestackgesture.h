@@ -17,7 +17,8 @@
 //   currentPage                the current page
 //   _noGrabbing                read-only
 //   backNavigation, forwardNavigation
-//   navigationStyle            PageNavigation.Horizontal 0 / Vertical 1
+//   navigationStyle            PageNavigation.Style: Horizontal 0 / Vertical 1
+//                              (pagenavigation.h)
 //   horizontalNavigationStyle  read-only
 //   _leftFlickDifference       backFlickDifferenceChanged
 //   _rightFlickDifference      forwardFlickDifferenceChanged
@@ -66,6 +67,7 @@
 #ifndef KEEL_PAGESTACKGESTURE_H
 #define KEEL_PAGESTACKGESTURE_H
 
+#include "pagenavigation.h"
 #include "silicaitems.h"
 
 #include <QPointF>
@@ -74,6 +76,15 @@
 
 class QEventPoint;
 class QPointerEvent;
+
+// PageNavigation's enums for this module's tools (the type of
+// navigationStyle below); Sailfish.Silica exports the name.
+struct KeelPageNavigationPrivateForeign
+{
+    Q_GADGET
+    QML_FOREIGN(KeelPageNavigation)
+    QML_ANONYMOUS
+};
 
 class KeelPageStackBase : public KeelSilicaControl
 {
@@ -85,7 +96,7 @@ class KeelPageStackBase : public KeelSilicaControl
     Q_PROPERTY(bool backNavigation READ backNavigation WRITE setBackNavigation NOTIFY backNavigationChanged)
     Q_PROPERTY(bool forwardNavigation READ forwardNavigation WRITE setForwardNavigation NOTIFY forwardNavigationChanged)
     Q_PROPERTY(bool horizontalNavigationStyle READ horizontalNavigationStyle NOTIFY horizontalNavigationStyleChanged)
-    Q_PROPERTY(int navigationStyle READ navigationStyle WRITE setNavigationStyle NOTIFY navigationStyleChanged)
+    Q_PROPERTY(KeelPageNavigation::Style navigationStyle READ navigationStyle WRITE setNavigationStyle NOTIFY navigationStyleChanged)
     Q_PROPERTY(qreal _leftFlickDifference READ leftDifference NOTIFY backFlickDifferenceChanged)
     Q_PROPERTY(qreal _rightFlickDifference READ rightDifference NOTIFY forwardFlickDifferenceChanged)
     Q_PROPERTY(qreal _upFlickDifference READ upDifference NOTIFY upFlickDifferenceChanged)
@@ -108,9 +119,9 @@ public:
     void setBackNavigation(bool b);
     bool forwardNavigation() const { return m_forward; }
     void setForwardNavigation(bool f);
-    int navigationStyle() const { return m_style; }
-    void setNavigationStyle(int style);
-    bool horizontalNavigationStyle() const { return m_style == 0; }
+    KeelPageNavigation::Style navigationStyle() const { return m_style; }
+    void setNavigationStyle(KeelPageNavigation::Style style);
+    bool horizontalNavigationStyle() const { return m_style == KeelPageNavigation::Horizontal; }
     qreal leftDifference() const { return m_left; }
     qreal rightDifference() const { return m_right; }
     qreal upDifference() const { return m_up; }
@@ -199,7 +210,7 @@ private:
     bool m_back = false;
     bool m_forward = false;
     bool m_noGrabbing = false;
-    int m_style = 0;
+    KeelPageNavigation::Style m_style = KeelPageNavigation::Horizontal;
     int m_depth = 0;
     int m_transitionCount = 0;
     qreal m_left = 0;

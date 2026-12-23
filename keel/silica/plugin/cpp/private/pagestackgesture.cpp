@@ -51,7 +51,7 @@ void KeelPageStackBase::setForwardNavigation(bool f)
     updateDifferences();
 }
 
-void KeelPageStackBase::setNavigationStyle(int style)
+void KeelPageStackBase::setNavigationStyle(KeelPageNavigation::Style style)
 {
     if (style == m_style)
         return;
