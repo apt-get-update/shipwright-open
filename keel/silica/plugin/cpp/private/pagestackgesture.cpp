@@ -151,21 +151,37 @@ qreal KeelPageStackBase::captureThreshold() const
                                          QGuiApplication::styleHints()->startDragDistance()));
 }
 
+// As in Silica: no "already pressed" guard. Every call stores the origin
+// and, when the press may navigate, latches and emits pressed() and
+// pressedChanged() again: one press runs it once for each child it is
+// offered to and once more from the item's own handler when no child took
+// it. The latches and the captured and blocked flags are left alone; only
+// reset() clears them.
 bool KeelPageStackBase::handlePress(const QPointF &pos)
 {
     m_origin = pos;
-    m_delta = QPointF();
-    m_backLatched = m_forwardLatched = false;
-    m_captured = false;
-    m_blocked = false;
     // Theme.startDragDistance by name once for the press, not on every move.
     m_threshold = captureThreshold();
-    if (!m_pressed && !grabConflict() && (m_back || m_forward || m_noGrabbing)) {
+    if (!grabConflict() && (m_back || m_forward || m_noGrabbing)) {
         m_pressed = true;
         emit pressed();
         emit pressedChanged();
     }
     return m_pressed;
+}
+
+// Keel's guard against a press that never saw its release (the window lost
+// the pointer): a new press event ends what is left of the last one. The
+// same press seen again (another child, the item itself) is not new.
+void KeelPageStackBase::beginPress(const QPointerEvent *event)
+{
+    const quint64 stamp = event->timestamp();
+    if (m_pressSeen && stamp == m_pressStamp)
+        return;
+    if (m_pressed || m_captured || m_blocked)
+        reset();
+    m_pressSeen = true;
+    m_pressStamp = stamp;
 }
 
 // As in Silica: the swipe takes the pointer after 1.5 times the start drag
@@ -282,6 +298,7 @@ void KeelPageStackBase::_grabMouse()
 // pointer.
 void KeelPageStackBase::reset()
 {
+    m_pressSeen = false;
     m_captured = false;
     m_grabbing = false;
     m_blocked = false;
@@ -405,9 +422,7 @@ bool KeelPageStackBase::childMouseEventFilter(QQuickItem *item, QEvent *event)
         auto *pe = static_cast<QPointerEvent *>(event);
         if (pe->pointCount() < 1 || m_grabbing)
             return false;
-        // A press that never saw its release (the window lost the pointer).
-        if (m_pressed)
-            reset();
+        beginPress(pe);
         bool result = false;
         dispatch(pe, pe->point(0), type, &result);
         return false;
@@ -446,13 +461,14 @@ bool KeelPageStackBase::childMouseEventFilter(QQuickItem *item, QEvent *event)
 
 // As in Silica: the item's own press, moves and release stay accepted,
 // whether the press latched or not (the item keeps the press no child
-// took).
+// took). A press the filter already ran for children runs once more here.
 void KeelPageStackBase::mousePressEvent(QMouseEvent *event)
 {
     bool result = false;
-    // One the filter already saw is not run twice.
-    if (!m_pressed && !m_grabbing)
+    if (!m_grabbing) {
+        beginPress(event);
         dispatch(event, event->point(0), QEvent::MouseButtonPress, &result);
+    }
     event->accept();
 }
 

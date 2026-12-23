@@ -36,6 +36,31 @@ Item {
         }
     }
 
+    // A stack whose page has two children under the press: the top one
+    // hands it on (not accepted), the one below takes it.
+    Component {
+        id: twoChildComponent
+        Private.PageStackBase {
+            property alias lower: lower
+            property var order: []
+            anchors.fill: parent
+            _currentContainer: container
+            currentPage: page
+            onPressed: order.push("pressed")
+            onPressedChanged: order.push("pressedChanged " + pressed)
+            Item { id: container; width: 10; height: 10 }
+            Item {
+                id: page
+                anchors.fill: parent
+                MouseArea { id: lower; anchors.fill: parent }
+                MouseArea {
+                    anchors.fill: parent
+                    onPressed: function(mouse) { mouse.accepted = false }
+                }
+            }
+        }
+    }
+
     Component {
         id: scopeComponent
         FocusScope {
@@ -201,6 +226,45 @@ Item {
             compare(stack._upFlickDifference, 0)
             compare(stack._downFlickDifference, 0)
             stack.handleRelease()
+        }
+
+        // As in Silica (spec 1, B16 Q2): handlePress has no "already
+        // pressed" guard; each call emits pressed() and pressedChanged().
+        function test_press_again_emits_again() {
+            var stack = createTemporaryObject(bareComponent, win.contentItem)
+            verify(stack.handlePress(Qt.point(10, 10)))
+            verify(stack.handlePress(Qt.point(10, 10)))
+            compare(stack.order.join(","), "pressed,pressedChanged true,pressed,pressedChanged true")
+            stack.handleRelease()
+            compare(stack.order.join(","),
+                    "pressed,pressedChanged true,pressed,pressedChanged true,pressedChanged false")
+        }
+
+        // As in Silica: a press again moves the origin but keeps the capture
+        // (only the reset clears it): the next move takes over at once and
+        // is back's 0, travel after it counts.
+        function test_press_again_keeps_the_capture() {
+            var stack = createTemporaryObject(bareComponent, win.contentItem)
+            var t = Math.floor(Theme.startDragDistance * 1.5)
+            verify(stack.handlePress(Qt.point(0, 0)))
+            stack.handleMove(Qt.point(t + 1, 0))
+            verify(stack.handlePress(Qt.point(t + 1, 0)))
+            stack.handleMove(Qt.point(t + 11, 0))
+            compare(stack._leftFlickDifference, 0, "back's latch move")
+            stack.handleMove(Qt.point(t + 31, 0))
+            compare(stack._leftFlickDifference, 20, "still captured, from the latch move")
+            stack.handleRelease()
+        }
+
+        // As in Silica: one press runs handlePress once for every child it
+        // is offered to (here two: the top one hands it on).
+        function test_press_runs_per_child_offered() {
+            var stack = createTemporaryObject(twoChildComponent, win.contentItem)
+            mousePress(stack, 100, 100)
+            verify(stack.lower.pressed, "the lower child took the press")
+            compare(stack.order.join(","), "pressed,pressedChanged true,pressed,pressedChanged true")
+            mouseRelease(stack, 100, 100)
+            verify(!stack.pressed)
         }
 
         // A deleted page reads as null.

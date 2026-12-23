@@ -182,6 +182,7 @@ private:
     bool grabConflict() const;
     // 1.5 x Theme.startDragDistance, floored: when the swipe takes over.
     qreal captureThreshold() const;
+    void beginPress(const QPointerEvent *event);
     void reset();
     void setDelta(const QPointF &delta);
     // Recompute the four flick differences; each emits its own signal
@@ -214,6 +215,9 @@ private:
     QPointerEvent *m_event = nullptr;
     const QEventPoint *m_point = nullptr;
     int m_pointId = -1;
+    // The press event being delivered (its time stamp), until reset().
+    quint64 m_pressStamp = 0;
+    bool m_pressSeen = false;
     bool m_pressed = false;
     bool m_captured = false;
     bool m_grabbing = false;
