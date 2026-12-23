@@ -18,6 +18,12 @@
 //  - on release, a canceled item that still has the pointer lets go of it,
 //    so no click follows; then the filter ends and `canceled` clears;
 //  - cancelClick() lets go of the pointer the same way, without `canceled`.
+// The filter sits on the nearest window item above the attachee (Window,
+// the ApplicationWindow's root; no window item, or one in another window:
+// no filter) and sees the mouse
+// press, move and release of the items under it, also after a parent such
+// as a Flickable took the press. A finger reaches it as the mouse Qt Quick
+// makes from the touch.
 #ifndef KEEL_DRAGFILTER_H
 #define KEEL_DRAGFILTER_H
 
@@ -28,7 +34,7 @@
 #include <QQuickWindow>
 #include <QtQml/qqmlregistration.h>
 
-class QPointerEvent;
+class KeelWindowItem;
 
 class KeelDragFilterAttached : public QObject
 {
@@ -55,19 +61,17 @@ signals:
     void screenMarginChanged();
     void orientationsChanged();
 
-protected:
+    // Called by the window item (KeelWindowItem) between begin() and end().
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
     void setCanceled(bool canceled);
-    QQuickItem *findWindowItem() const;
     bool atEdge(const QPointF &scenePos) const;
     void move(const QPointF &scenePos);
-    void release(QPointerEvent *event);
+    void release(QQuickItem *watched, const QPointF &scenePos);
 
     QPointer<QQuickItem> m_item;
-    QPointer<QQuickWindow> m_window;
-    QPointer<QQuickItem> m_windowItem;
+    QPointer<KeelWindowItem> m_windowItem;
     QPointF m_start;
     bool m_active = false;
     bool m_canceled = false;

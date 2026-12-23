@@ -10,12 +10,15 @@
 //  - on release a canceled item that still has the mouse lets go of it (no
 //    click), then `canceled` clears;
 //  - cancelClick() lets go of the mouse without setting `canceled`.
+// The filter sits on the enclosing window item (Private.Window, the
+// ApplicationWindow's root), whose edges are the ones tested.
 import QtQuick 2.6
 import QtTest 1.0
 import Sailfish.Silica 1.0
 import Sailfish.Silica.private 1.0
+import Sailfish.Silica.private 1.0 as Private
 
-Item {
+Private.Window {
     id: root
     width: 540
     height: 960
@@ -27,9 +30,8 @@ Item {
     BackgroundItem { id: bottom; y: 860; height: 100; _screenMargin: 30 }
 
     // A window item turned by 90 degrees (the ApplicationWindow's role).
-    Item {
+    Private.Window {
         id: rotated
-        property var __silica_applicationwindow_instance: rotated
         property real screenRotation: 90
         width: 540
         height: 300

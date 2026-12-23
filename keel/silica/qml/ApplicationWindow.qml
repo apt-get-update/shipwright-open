@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: MIT
 //
 // ApplicationWindow. API from the Silica public documentation; implementation
-// clean-room. It is an Item, so it works as the root of the QQuickView that
-// SailfishApp::createView() returns.
+// clean-room. It is an item (Silica's window item, Private.Window, which
+// filters its children's mouse events for DragFilter), so it works as the
+// root of the QQuickView that SailfishApp::createView() returns.
 //
 // On a phone, via Keel.Shell (direct mode, ADR-0016, or keel-shell,
 // keel/shell/PROTOCOL.md):
@@ -22,10 +23,11 @@ import QtQuick
 import QtQuick.Window 2.15 as QtWindow
 import Keel 1.0
 import Sailfish.Silica.private 1.0
+import Sailfish.Silica.private 1.0 as Private // Window (QtQuick has one too)
 import Sailfish.Silica 1.0 as KeelSilica // Silica's Screen (its rounded corners)
 import Sailfish.Silica.Background 1.0 as Background
 
-Item {
+Private.Window {
     id: window
 
     // --- Public API ------------------------------------------------------------

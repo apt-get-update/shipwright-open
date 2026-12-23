@@ -282,6 +282,7 @@ qt_add_qml_module(silicaprivateplugin
         plugin/cpp/private/silicaitems.cpp plugin/cpp/private/silicaitems.h
         plugin/cpp/private/keeltheme.h
         plugin/cpp/private/dragfilter.cpp plugin/cpp/private/dragfilter.h
+        plugin/cpp/private/windowitem.cpp plugin/cpp/private/windowitem.h
         plugin/cpp/private/inversemousearea.cpp plugin/cpp/private/inversemousearea.h
         plugin/cpp/private/glassitem.cpp plugin/cpp/private/glassitem.h
         plugin/cpp/private/background.cpp plugin/cpp/private/background.h

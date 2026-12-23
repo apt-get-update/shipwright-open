@@ -4,11 +4,11 @@
 // Clean-room; see dragfilter.h.
 
 #include "dragfilter.h"
+#include "windowitem.h"
 
 #include <QGuiApplication>
 #include <QMouseEvent>
 #include <QStyleHints>
-#include <QTouchEvent>
 
 KeelDragFilterAttached::KeelDragFilterAttached(QObject *attachee)
     : QObject(attachee)
@@ -40,17 +40,6 @@ void KeelDragFilterAttached::setCanceled(bool canceled)
     emit canceledChanged();
 }
 
-// The full-screen window item: the enclosing ApplicationWindow, else (a
-// window that is not a Silica one, a test) the window's content item.
-QQuickItem *KeelDragFilterAttached::findWindowItem() const
-{
-    for (QQuickItem *p = m_item ? m_item->parentItem() : nullptr; p; p = p->parentItem()) {
-        if (p->metaObject()->indexOfProperty("__silica_applicationwindow_instance") >= 0)
-            return p;
-    }
-    return m_item && m_item->window() ? m_item->window()->contentItem() : nullptr;
-}
-
 bool KeelDragFilterAttached::atEdge(const QPointF &scenePos) const
 {
     if (!m_windowItem)
@@ -66,22 +55,21 @@ void KeelDragFilterAttached::begin(qreal x, qreal y)
     end();
     if (!m_item || !m_item->window())
         return;
-    m_windowItem = findWindowItem();
+    // The nearest window item above (the ApplicationWindow's); none: nothing.
+    m_windowItem = KeelWindowItem::of(m_item);
     if (!m_windowItem)
         return;
-    m_window = m_item->window();
     m_start = m_item->mapToScene(QPointF(x, y));
     m_active = true;
-    m_window->installEventFilter(this);
+    m_windowItem->addChildMouseFilter(this);
     if (atEdge(m_start))
         setCanceled(true);
 }
 
 void KeelDragFilterAttached::end()
 {
-    if (m_window)
-        m_window->removeEventFilter(this);
-    m_window = nullptr;
+    if (m_windowItem)
+        m_windowItem->removeChildMouseFilter(this);
     m_windowItem = nullptr;
     m_active = false;
     setCanceled(false);
@@ -112,41 +100,30 @@ void KeelDragFilterAttached::move(const QPointF &scenePos)
         setCanceled(true);
 }
 
-void KeelDragFilterAttached::release(QPointerEvent *event)
+void KeelDragFilterAttached::release(QQuickItem *watched, const QPointF &scenePos)
 {
-    if (!event->points().isEmpty() && atEdge(event->points().first().scenePosition()))
+    if (atEdge(scenePos))
         setCanceled(true);
-    if (m_canceled && m_item) {
-        // The item lets go of the pointer before the release reaches it:
-        // its press ends as canceled, with no click. This filter sees the
-        // event before its delivery, so the grab is dropped on the event.
-        for (const QEventPoint &point : event->points()) {
-            if (event->exclusiveGrabber(point) == m_item)
-                event->setExclusiveGrabber(point, nullptr);
-        }
-    }
+    // The item lets go of the mouse before the release reaches it: its
+    // press ends as canceled, with no click.
+    if (m_canceled && watched && watched->window() && watched->window()->mouseGrabberItem() == watched)
+        watched->ungrabMouse();
     end();
 }
 
+// From the window item's child mouse filter: mouse press, release, move
+// and ungrab of the items under it. Never consumes.
 bool KeelDragFilterAttached::eventFilter(QObject *watched, QEvent *event)
 {
-    Q_UNUSED(watched)
+    auto *item = qobject_cast<QQuickItem *>(watched);
+    if (!item)
+        return false;
     switch (event->type()) {
     case QEvent::MouseMove:
         move(static_cast<QMouseEvent *>(event)->scenePosition());
         break;
-    case QEvent::TouchUpdate: {
-        auto *te = static_cast<QTouchEvent *>(event);
-        if (!te->points().isEmpty())
-            move(te->points().first().scenePosition());
-        break;
-    }
     case QEvent::MouseButtonRelease:
-    case QEvent::TouchEnd:
-        release(static_cast<QPointerEvent *>(event));
-        break;
-    case QEvent::TouchCancel:
-        end();
+        release(item, static_cast<QMouseEvent *>(event)->scenePosition());
         break;
     default:
         break;
