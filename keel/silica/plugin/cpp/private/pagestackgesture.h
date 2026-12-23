@@ -180,6 +180,8 @@ private:
     bool dispatch(QPointerEvent *event, const QEventPoint &point, QEvent::Type type, bool *result);
     bool mapPointer(const QPointF &scenePos, QPointF *pos) const;
     bool grabConflict() const;
+    // 1.5 x Theme.startDragDistance, floored: when the swipe takes over.
+    qreal captureThreshold() const;
     void reset();
     void setDelta(const QPointF &delta);
     // Recompute the four flick differences; each emits its own signal
@@ -197,6 +199,7 @@ private:
 
     QPointF m_origin; // the press point, or where a drag the page cannot go moved it
     QPointF m_delta;  // from the origin, after the take-over
+    qreal m_threshold = -1; // captureThreshold(), read at the press (-1: not yet)
     // As in Silica: the origin of each direction along the navigation axis
     // is where the pointer is on the first move after the capture move.
     QPointF m_backOrigin;

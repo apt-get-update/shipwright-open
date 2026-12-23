@@ -144,6 +144,13 @@ bool KeelPageStackBase::grabConflict() const
     return grabItem && grabItem != this && (grabItem->keepMouseGrab() || grabItem->keepTouchGrab());
 }
 
+// The swipe's take-over distance: 1.5 x Theme.startDragDistance, floored.
+qreal KeelPageStackBase::captureThreshold() const
+{
+    return qFloor(1.5 * keel::themeValue(this, "startDragDistance",
+                                         QGuiApplication::styleHints()->startDragDistance()));
+}
+
 bool KeelPageStackBase::handlePress(const QPointF &pos)
 {
     m_origin = pos;
@@ -151,6 +158,8 @@ bool KeelPageStackBase::handlePress(const QPointF &pos)
     m_backLatched = m_forwardLatched = false;
     m_captured = false;
     m_blocked = false;
+    // Theme.startDragDistance by name once for the press, not on every move.
+    m_threshold = captureThreshold();
     if (!m_pressed && !grabConflict() && (m_back || m_forward || m_noGrabbing)) {
         m_pressed = true;
         emit pressed();
@@ -179,8 +188,9 @@ bool KeelPageStackBase::handleMove(const QPointF &pos)
     if (!m_captured) {
         if (m_blocked)
             return false;
-        const qreal threshold = qFloor(1.5 * keel::themeValue(this, "startDragDistance",
-                                                              QGuiApplication::styleHints()->startDragDistance()));
+        if (m_threshold < 0)  // a move without a press first
+            m_threshold = captureThreshold();
+        const qreal threshold = m_threshold;
         const bool horizontal = horizontalNavigationStyle();
         // Across the axis first: horizontal style only.
         if (horizontal && qAbs(delta.y()) > qAbs(delta.x()) && qAbs(delta.y()) > threshold) {
