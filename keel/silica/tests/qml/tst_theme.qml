@@ -212,6 +212,29 @@ TestCase {
         verify(sameRgb(d, hsv(data.color, 0.6, 0.9)), "dimmer dark-on-light " + d)
     }
 
+    // Silica's highlightFromColor keeps only the input's hue (ColorLookup:
+    // value 255, saturation 127, or 102..127 over hues 210..270, on dark
+    // ambiences; HSV(h, 255, 153) on light ones), opaque; a grey stays as it
+    // is. secondaryHighlightFromColor scales the input by 197/255 (+ 58 on
+    // light ambiences). design/silica-spec/3-look.adoc, B12 Theme Q1, Q4.
+    function test_highlight_from_color_native() {
+        compare(String(Theme.highlightFromColor("#40800000", Theme.LightOnDark)), "#ff8080")
+        compare(String(Theme.highlightFromColor("#ffc0c0", Theme.LightOnDark)), "#ff8080")
+        compare(String(Theme.highlightFromColor("#0000ff", Theme.LightOnDark)), "#8d8dff")
+        compare(String(Theme.highlightFromColor("#ff0000", Theme.DarkOnLight)), "#990000")
+        compare(String(Theme.highlightFromColor("#80808080", Theme.LightOnDark)), "#80808080")
+        compare(String(Theme.secondaryHighlightFromColor("#7ff0fe", Theme.LightOnDark)), "#62b9c4")
+        compare(String(Theme.secondaryHighlightFromColor("#ffad80", Theme.LightOnDark)), "#c58562")
+        compare(String(Theme.secondaryHighlightFromColor("#0055aa", Theme.DarkOnLight)), "#3a7bbd")
+    }
+
+    // Silica's HSV helpers drop the input's alpha.
+    function test_hsv_helpers_opaque() {
+        compare(Theme.highlightBackgroundFromColor("#407ff0fe", Theme.LightOnDark).a, 1)
+        compare(Theme.highlightDimmerFromColor("#407ff0fe", Theme.DarkOnLight).a, 1)
+        compare(String(Theme.highlightBackgroundFromColor("#00c8c8c8", Theme.LightOnDark)), "#e6e6e6")
+    }
+
     // A palette with its own highlight colour and scheme derives the other
     // highlight colours through Keel.Ambience's helpers (whose scheme argument
     // the Rust bridge declares as ::std::int32_t: looked up by signature

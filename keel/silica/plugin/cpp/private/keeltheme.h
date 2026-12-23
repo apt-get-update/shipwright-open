@@ -27,9 +27,15 @@ inline QObject *theme(const QObject *context)
     if (cached.isValid())
         return cached.value<QObject *>();
     QObject *t = nullptr;
-    static const int id = qmlTypeId("Keel.SilicaCore", 1, 0, "Theme");
+    // Through the engine's own import paths (a temporary engine's miss an
+    // -import or addImportPath() one); a failed lookup is not kept.
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+    t = engine->singletonInstance<QObject *>("Keel.SilicaCore", "Theme");
+#else
+    const int id = qmlTypeId("Keel.SilicaCore", 1, 0, "Theme");
     if (id >= 0)
         t = engine->singletonInstance<QObject *>(id);
+#endif
     // Not cached when not found (an engine that has not loaded the module).
     if (t)
         engine->setProperty(key, QVariant::fromValue(t));

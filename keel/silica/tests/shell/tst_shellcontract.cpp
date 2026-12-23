@@ -212,7 +212,9 @@ void tst_ShellContract::coverWindow()
     QVERIFY(!r.transient);
     QVERIFY(r.window);
     QVERIFY(r.window != m_view);
-    const QSizeF expected(qRound(234 * 1.5), qRound(374 * 1.5));
+    // Theme.coverSizeLarge: on this large offscreen screen at 1.5 the base
+    // (234, 374) x 1.5, even (3-look.adoc, cover sizes, B12 Theme Q3).
+    const QSizeF expected(352, 562);
     QCOMPARE(QSizeF(r.window->size()), expected);
     QCOMPARE(QSizeF(r.sizeAtShow), expected);
     QVERIFY(!m_view->title().startsWith(QLatin1String(kMarker)));

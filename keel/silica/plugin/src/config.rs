@@ -341,11 +341,14 @@ pub const DEFAULT_HIGHLIGHT_BACKGROUND_OPACITY: f64 = 0.3;
 impl Layer {
     pub fn resolve(&self) -> Resolved {
         let scheme = self.color_scheme.unwrap_or(ColorScheme::LightOnDark);
+        // The ambience's highlight as it is (Silica's highlightFromColor
+        // keeps only a colour's hue: it is for colours an app derives, not
+        // the ambience's own); the others derive from it.
         let base = self.highlight.unwrap_or(match scheme {
             ColorScheme::LightOnDark => palette::DEFAULT_HIGHLIGHT,
             ColorScheme::DarkOnLight => palette::DEFAULT_LIGHT_HIGHLIGHT,
         });
-        let highlight = palette::highlight_from_color(base, scheme);
+        let highlight = base;
         Resolved {
             highlight,
             primary: self.primary.unwrap_or_else(|| palette::primary_for(scheme)),

@@ -60,11 +60,22 @@ Item {
             compare(Theme.fontSizeMedium, 56)
             compare(Theme.fontSizeLarge, 70)
             compare(Theme.fontSizeExtraLarge, 88)
-            compare(Theme.paddingLarge, 42)
+            // Silica's: 4 x paddingSmall, 4 x evenRound(6 x 1.75) = 40
+            // (3-look.adoc, B12 Theme Q5); 42 was Keel's round(24 x 1.75),
+            // read indirectly from a screenshot (±1 px), not measured.
+            compare(Theme.paddingSmall, 10)
+            compare(Theme.paddingMedium, 20)
+            compare(Theme.paddingLarge, 40)
             compare(Theme.horizontalPageMargin, 48)
             compare(Theme.itemSizeExtraSmall, 123)
             compare(Theme.itemSizeSmall, 140)
-            compare(Theme.buttonWidthSmall, 471)    // (1080 - 2 x 48 - 42) / 2
+            compare(Theme.buttonWidthSmall, 472)    // (1080 - 2 x 48 - 40) / 2
+            compare(Theme.buttonWidthExtraSmall, 301)    // (1080 - 2 x 48 - 80) / 3
+            // Phone covers (B12 Theme Q3): side room 2 x trunc(10 + 40) =
+            // 100; (1080 - 100 - 40) / 2 = 470 and (1080 - 100 - 80) / 3 =
+            // 300 wide, at 237/148 high, even.
+            compare(Theme.coverSizeLarge, Qt.size(470, 752))
+            compare(Theme.coverSizeSmall, Qt.size(300, 480))
             compare(Theme.fontFamily, "Sail Sans Pro Light")
             compare(Theme.fontFamilyHeading, "Sail Sans Pro Light")
         }

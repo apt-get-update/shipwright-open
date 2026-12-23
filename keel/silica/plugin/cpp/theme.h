@@ -184,9 +184,11 @@ public:
     int fontSizeHuge() const { return m_fontSizes[6]; }
 
     qreal pixelRatio() const { return m_pixelRatio; }
-    qreal paddingSmall() const { return measured() ? 10 : jsRound(6 * m_pixelRatio); }
-    qreal paddingMedium() const { return measured() ? 20 : jsRound(12 * m_pixelRatio); }
-    qreal paddingLarge() const { return measured() ? 40 : jsRound(24 * m_pixelRatio); }
+    // Silica's: paddingSmall is 6 scaled (even), Medium and Large two and
+    // four times it (10/20/40 at 1.5 and at 1.75).
+    qreal paddingSmall() const { return evenScaled(6); }
+    qreal paddingMedium() const { return 2 * paddingSmall(); }
+    qreal paddingLarge() const { return 4 * paddingSmall(); }
     bool phoneScreen() const { return m_phoneScreen; }
     qreal widthScale() const { return m_phoneScreen ? qMax(1.0, m_screenWidth / 540) : m_pixelRatio; }
     qreal horizontalPageMargin() const
@@ -228,8 +230,8 @@ public:
     {
         return m_phoneScreen ? qMax(buttonWidthSmall() + 4 * paddingLarge(), evenScaled(444)) : evenScaled(444);
     }
-    QSize coverSizeLarge() const { return QSize(jsRound(234 * m_pixelRatio), jsRound(374 * m_pixelRatio)); }
-    QSize coverSizeSmall() const { return QSize(jsRound(148 * m_pixelRatio), jsRound(237 * m_pixelRatio)); }
+    QSize coverSizeLarge() const { return coverSize(true); }
+    QSize coverSizeSmall() const { return coverSize(false); }
 
     qreal flickDeceleration() const { return 1500 * m_pixelRatio; }
     // Jolla's 7500 per unit of pixel ratio (11250 measured at z1.5). Silica's
@@ -360,6 +362,8 @@ private:
     bool measured() const { return m_pixelRatio == 1.5; }
     // The screen width between the page margins.
     qreal buttonRoom() const { return m_screenWidth - 2 * horizontalPageMargin(); }
+    // Silica's cover sizes (theme.cpp).
+    QSize coverSize(bool large) const;
     // An unset colour (QML's undefined or null) as transparent, as before.
     static QColor orTransparent(const QColor &c) { return c.isValid() ? c : QColor(Qt::transparent); }
     QColor fromColor(const char *method, const QColor &color, int scheme) const;
