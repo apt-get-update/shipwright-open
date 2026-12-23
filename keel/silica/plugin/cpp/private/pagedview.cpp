@@ -210,8 +210,8 @@ bool KeelPagedView::childMouseEventFilter(QQuickItem *item, QEvent *event)
             filterPress(mouse->scenePosition(), mouse->timestamp());
     } else if (event->type() == QEvent::TouchBegin) {
         const auto *touch = static_cast<QTouchEvent *>(event);
-        if (touch->pointCount() > 0)
-            filterPress(touch->point(0).scenePosition(), touch->timestamp());
+        if (!touch->points().isEmpty())
+            filterPress(touch->points().first().scenePosition(), touch->timestamp());
     }
     return KeelSilicaControl::childMouseEventFilter(item, event);
 }
