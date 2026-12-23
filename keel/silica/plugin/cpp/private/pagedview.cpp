@@ -8,6 +8,7 @@
 #include <QtQmlModels/private/qqmldelegatemodel_p.h>
 #include <QtQmlModels/private/qqmlobjectmodel_p.h>
 #include <QtQuick/private/qquickdraghandler_p.h>
+#include <QtQuick/private/qquickitem_p.h>
 #include <QtQuick/private/qquickpointerhandler_p.h>
 #include <QEventPoint>
 #include <QPointingDevice>
@@ -476,15 +477,19 @@ QMap<int, int> KeelPagedView::wanted() const
     if (m_count == 0 || m_currentIndex < 0 || m_currentIndex >= m_count)
         return wanted;
     wanted.insert(m_currentIndex, 0);
+    // Made ahead: only the page after the current one (phone-values.adoc,
+    // probe pagedview: the current page and its neighbour, the next one
+    // after a move). The other pages of the cache window are kept once
+    // made (by a drag or a move), not made ahead.
     const int radius = qMax(0, (m_cacheSize - 1) / 2);
     int p = m_currentIndex;
     int n = m_currentIndex;
     for (int k = 1; k <= radius; ++k) {
         p = p >= 0 ? prev(p) : -1;
         n = n >= 0 ? next(n) : -1;
-        if (n >= 0 && !wanted.contains(n))
+        if (n >= 0 && !wanted.contains(n) && (k == 1 || m_held.contains(n)))
             wanted.insert(n, k);
-        if (p >= 0 && !wanted.contains(p))
+        if (p >= 0 && !wanted.contains(p) && m_held.contains(p))
             wanted.insert(p, -k);
     }
     // The neighbour a drag is pulling in.
@@ -570,8 +575,10 @@ void KeelPagedView::releaseItem(QQuickItem *item)
     disconnect(item, nullptr, this, nullptr);
     if (auto *attached = qobject_cast<KeelPagedViewAttached *>(qmlAttachedPropertiesObject<KeelPagedView>(item, false)))
         attached->setState(false, false);
-    if (!m_objectModel)
+    if (!m_objectModel) {
         item->setVisible(false);
+        QQuickItemPrivate::get(item)->setCulled(false);
+    }
     m_model->release(item);
 }
 
@@ -694,14 +701,21 @@ void KeelPagedView::positionPage(const Page &page)
     const qreal ch = m_content->height();
     const qreal ax = m_hAlign == AlignLeft ? 0 : m_hAlign == AlignRight ? cw - item->width() : (cw - item->width()) / 2;
     const qreal ay = m_vAlign == AlignTop ? 0 : m_vAlign == AlignBottom ? ch - item->height() : (ch - item->height()) / 2;
-    const qreal along = axis(page.r);
-    if (horizontal())
-        item->setPosition(QPointF(along + ax, ay));
-    else
-        item->setPosition(QPointF(ax, along + ay));
-    // An ObjectModel's items are the app's: their own `visible` stays.
-    if (!m_objectModel)
-        item->setVisible(qAbs(along) < extent());
+    qreal along = axis(page.r);
+    // An ObjectModel's items are the app's: their own `visible` stays, and
+    // they lie beside the current one.
+    if (m_objectModel) {
+        item->setPosition(horizontal() ? QPointF(along + ax, ay) : QPointF(ax, along + ay));
+        return;
+    }
+    // A page out of sight rests where the current page does, visible but
+    // not exposed (phone-values.adoc, probe pagedview), and not drawn.
+    const bool shown = qAbs(along) < extent();
+    if (!shown)
+        along = 0;
+    item->setPosition(horizontal() ? QPointF(along + ax, ay) : QPointF(ax, along + ay));
+    item->setVisible(true);
+    QQuickItemPrivate::get(item)->setCulled(!shown);
 }
 
 void KeelPagedView::updateAttached()

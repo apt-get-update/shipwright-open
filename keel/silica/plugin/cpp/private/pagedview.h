@@ -29,13 +29,16 @@
 // DelegateModel the view makes for `model` and `delegate`, or the model
 // itself when it is one (an ObjectModel of the app's items, as
 // jolla-camera's switcher has; those all stay laid out and keep their own
-// `visible`). The current page and cacheSize - 1 around it are kept (and the
-// neighbour a drag pulls in); the others are released after the model is
-// done changing. The drag is a DragHandler, so pages keep their presses and
-// clicks until the drag threshold. A drag that starts at rest and pulls in
-// nothing here (the end of a NoWrap view) moves the nearest enclosing
-// PagedView on the same axis that has a page there (jolla-camera's roll in
-// its switcher).
+// `visible`). Made ahead: the current page and the one after it, as on the
+// phone (phone-values.adoc, probe pagedview); the others when a drag pulls
+// them in or a move goes there. Made pages within cacheSize - 1 around the
+// current one are kept, the others released after the model is done
+// changing. A kept page out of sight rests where the current page does,
+// visible, not exposed and culled (not drawn). The drag is a DragHandler,
+// so pages keep their presses and clicks until the drag threshold. A drag
+// that starts at rest and pulls in nothing here (the end of a NoWrap view)
+// moves the nearest enclosing PagedView on the same axis that has a page
+// there (jolla-camera's roll in its switcher).
 #ifndef KEEL_PAGEDVIEW_H
 #define KEEL_PAGEDVIEW_H
 
@@ -282,9 +285,8 @@ public:
     // The view's direction until written; a write (even of the same value)
     // makes it explicit, and the view's direction no longer reaches it.
     // The view lays out and drags along its current page's direction.
-    // Keel: a page made after the view's last direction write follows the
-    // view's direction too (Silica's would keep LeftToRight; not seen on
-    // the phone yet, 1-page-stack.adoc "Attached direction").
+    // A page made after the view's last direction write follows the view's
+    // direction too, as on the phone (phone-values.adoc, probe pagedview).
     KeelPagedView::Direction direction() const;
     void setDirection(KeelPagedView::Direction direction);
     KeelPagedView *view() const { return m_view; }

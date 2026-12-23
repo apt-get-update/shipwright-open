@@ -125,6 +125,56 @@ Item {
         }
     }
 
+    // Pages of their own colours, each counting its clicks.
+    Component {
+        id: colouredPagedView
+        PagedView {
+            width: 400
+            height: 600
+            model: 4
+            delegate: Rectangle {
+                property int pageIndex: index
+                readonly property bool shown: PagedView.exposed
+                width: PagedView.contentWidth
+                height: PagedView.contentHeight
+                color: ["#ff0000", "#00ff00", "#0000ff", "#ffff00"][index]
+                Component.onCompleted: root.made.push(index)
+                MouseArea {
+                    id: tapper
+                    property int clicks
+                    anchors.fill: parent
+                    onClicked: clicks++
+                }
+                property alias clicks: tapper.clicks
+            }
+        }
+    }
+
+    // As the phone probe's view A: TopToBottom declared, the model empty at
+    // first and grown later.
+    ListModel { id: late }
+    Component {
+        id: latePagedView
+        PagedView {
+            width: 400
+            height: 300
+            direction: PagedView.TopToBottom
+            model: late
+            delegate: Rectangle {
+                property int pageIndex: index
+                property int createdDirection: -1
+                readonly property bool shown: PagedView.exposed
+                width: PagedView.contentWidth
+                height: PagedView.contentHeight
+                color: "gray"
+                Component.onCompleted: {
+                    createdDirection = PagedView.direction
+                    root.made.push(index)
+                }
+            }
+        }
+    }
+
     ListModel { id: growing }
     ListModel { id: shrinking }
     Component {
@@ -199,8 +249,8 @@ Item {
             // Centred along the other axis.
             compare(page.y, 150)
             compare(page.x, 0)
-            // The cache: the current page and two either side (wrapping).
-            compare(root.made.sort(), [0, 1, 2, 4, 5])
+            // Made ahead: the current page and the next one only.
+            compare(root.made.sort(), [0, 1])
             compare(v.contentItem.width, 400)
         }
 
@@ -262,17 +312,27 @@ Item {
         // press (or current-item change), so the layout keeps its sides
         // until then.
         function test_view_direction_read_at_the_next_press() {
-            var v = create()
-            var next = cachedPage(v, 1)
-            verify(next)
-            compare(next.x, 400, "left to right: page 1 to the right")
+            var v = create({ "moveDuration": 2000 })
+            v.moveTo(1)
+            var page = v.currentItem
+            verify(page.x > 0, "left to right: page 1 comes from the right")
             v.direction = PagedView.RightToLeft
-            compare(v.currentItem.PagedView.direction, PagedView.RightToLeft)
+            compare(page.PagedView.direction, PagedView.RightToLeft)
             wait(20)
-            compare(next.x, 400, "no re-read in the setter")
-            mousePress(v, 200, 300)
-            mouseRelease(v, 200, 300)
-            tryCompare(next, "x", -400)
+            verify(page.x > 0, "no re-read in the setter: " + page.x)
+            tryCompare(v, "moving", false, 5000)
+            // The next press reads right to left: a drag to the right pulls
+            // page 2 in from the left.
+            var next = cachedPage(v, 2)
+            verify(next)
+            mousePress(v, 100, 300)
+            mouseMove(v, 130, 300, -1, Qt.LeftButton)
+            mouseMove(v, 160, 300, -1, Qt.LeftButton)
+            mouseMove(v, 180, 300, -1, Qt.LeftButton)
+            verify(v.dragging)
+            verify(next.x < v.currentItem.x, "page 2 on the left: " + next.x)
+            mouseRelease(v, 180, 300)
+            tryCompare(v, "moving", false)
         }
 
         // The direction read at the press drives the whole drag: a write to
@@ -306,10 +366,16 @@ Item {
             wait(20)
             verify(next.x > v.currentItem.x, "page 2 still on the right: " + next.x)
             tryCompare(v, "moving", false, 5000)
-            mousePress(v, 200, 300)
-            mouseRelease(v, 200, 300)
-            tryVerify(function() { return next.x < v.currentItem.x }, 1000,
-                      "a press at rest reads right to left")
+            // A press at rest reads right to left: a drag to the right pulls
+            // page 2 in from the left.
+            mousePress(v, 100, 300)
+            mouseMove(v, 130, 300, -1, Qt.LeftButton)
+            mouseMove(v, 160, 300, -1, Qt.LeftButton)
+            mouseMove(v, 180, 300, -1, Qt.LeftButton)
+            verify(v.dragging)
+            verify(next.x < v.currentItem.x, "a press at rest reads right to left: " + next.x)
+            mouseRelease(v, 180, 300)
+            tryCompare(v, "moving", false)
         }
 
         function test_current_page_direction_drives_the_axis() {
@@ -436,7 +502,7 @@ Item {
 
         function test_no_wrap() {
             var v = create({ "wrapMode": PagedView.NoWrap })
-            compare(root.made.sort(), [0, 1, 2])
+            compare(root.made.sort(), [0, 1])
             mouseDrag(v, 100, 300, 250, 0)
             tryCompare(v, "moving", false)
             compare(v.currentIndex, 0)
@@ -712,6 +778,99 @@ Item {
             v.width = 300
             compare(v.contentItem.width, 300, "the width still follows the view")
             compare(v.currentItem.width, 300)
+        }
+
+        // Made ahead (phone-values.adoc, probe pagedview): the current page
+        // and the next one; a move makes the new next one, a drag the page it
+        // pulls in; made pages stay.
+        function test_made_ahead_current_and_next() {
+            var v = create()
+            compare(root.made.sort(), [0, 1])
+            v.moveTo(1, PagedView.Immediate)
+            compare(root.made.sort(), [0, 1, 2])
+            compare(cachedPage(v, 0).pageIndex, 0, "page 0 is kept")
+            v.moveTo(0, PagedView.Immediate)
+            compare(root.made.sort(), [0, 1, 2])
+            // Wrap: a drag to the right pulls the last page in, made now.
+            mousePress(v, 100, 300)
+            mouseMove(v, 130, 300, -1, Qt.LeftButton)
+            mouseMove(v, 160, 300, -1, Qt.LeftButton)
+            mouseMove(v, 180, 300, -1, Qt.LeftButton)
+            verify(v.dragging)
+            compare(root.made.sort(), [0, 1, 2, 5])
+            compare(v.itemAt(5).pageIndex, 5)
+            mouseRelease(v, 180, 300)
+            tryCompare(v, "moving", false)
+        }
+
+        // A made page out of sight rests where the current page does,
+        // visible but not exposed (phone-values.adoc, probe pagedview), and
+        // is not drawn nor takes the current page's taps.
+        function test_pages_out_of_sight_rest_under_the_current() {
+            var v = createTemporaryObject(colouredPagedView, root)
+            tryVerify(function() { return v.currentItem !== null })
+            var next = cachedPage(v, 1)
+            verify(next)
+            var at = next.mapToItem(v, 0, 0)
+            compare(Qt.point(at.x, at.y), Qt.point(0, 0))
+            verify(next.visible)
+            verify(!next.shown)
+            compare(v.exposedItems.length, 1)
+            var image = grabImage(v)
+            compare(String(image.pixel(200, 300)), "#ff0000", "the current page is drawn")
+            mouseClick(v, 200, 300)
+            compare(v.currentItem.clicks, 1)
+            compare(next.clicks, 0, "the page under it takes no tap")
+            // A drag lays the next page out beside the current one.
+            mousePress(v, 300, 300)
+            mouseMove(v, 250, 300, -1, Qt.LeftButton)
+            mouseMove(v, 200, 300, -1, Qt.LeftButton)
+            mouseMove(v, 150, 300, -1, Qt.LeftButton)
+            verify(v.dragging)
+            verify(next.shown)
+            verify(next.x > v.currentItem.x, "beside: " + next.x)
+            mouseRelease(v, 150, 300)
+            tryCompare(v, "moving", false)
+            compare(v.currentIndex, 1)
+            // Page 0 is now the one out of sight: back under the current page.
+            var first = cachedPage(v, 0)
+            at = first.mapToItem(v, 0, 0)
+            compare(Qt.point(at.x, at.y), Qt.point(0, 0))
+            verify(first.visible)
+            verify(!first.shown)
+            image = grabImage(v)
+            compare(String(image.pixel(200, 300)), "#00ff00", "page 1 is drawn, not page 0 or 2")
+            mouseClick(v, 200, 300)
+            compare(v.currentItem.clicks, 1)
+            compare(first.clicks, 1, "page 0: only its first tap")
+            compare(cachedPage(v, 2).clicks, 0)
+        }
+
+        // The phone probe's view A: pages made after a TopToBottom write
+        // report TopToBottom; the current page and the next one are made;
+        // the next one rests at 0,0, visible, not exposed.
+        function test_late_pages_of_a_vertical_view() {
+            late.clear()
+            var v = createTemporaryObject(latePagedView, root)
+            compare(v.count, 0)
+            for (var i = 0; i < 3; ++i)
+                late.append({ n: i })
+            tryVerify(function() { return v.currentItem !== null })
+            compare(root.made.sort(), [0, 1])
+            var next = cachedPage(v, 1)
+            compare(next.createdDirection, PagedView.TopToBottom)
+            compare(next.PagedView.direction, PagedView.TopToBottom)
+            compare(v.currentItem.createdDirection, PagedView.TopToBottom)
+            var at = next.mapToItem(v, 0, 0)
+            compare(Qt.point(at.x, at.y), Qt.point(0, 0))
+            verify(next.visible)
+            verify(!next.shown)
+            compare(v.itemAt(1), null)
+            v.moveTo(1, PagedView.Immediate)
+            compare(root.made.sort(), [0, 1, 2])
+            compare(cachedPage(v, 2).createdDirection, PagedView.TopToBottom)
+            at = cachedPage(v, 0).mapToItem(v, 0, 0)
+            compare(Qt.point(at.x, at.y), Qt.point(0, 0))
         }
 
         // exposedItems: the pages shown even in part, as they move.
