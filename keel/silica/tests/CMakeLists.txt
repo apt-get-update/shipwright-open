@@ -70,6 +70,21 @@ set_tests_properties(keel_silica_themetablet PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_BINARY_DIR}/tablet-screen.json;QML_IMPORT_PATH=${KEEL_QML_OUTPUT_DIR};QML2_IMPORT_PATH=${KEEL_QML_OUTPUT_DIR};XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime;KEEL_THEME_PIXEL_RATIO=2.0;KEEL_SCREEN_DIAGONAL=10.1"
     TIMEOUT 60)
 
+# Keel's types found through the engine's import path only (no
+# QML_IMPORT_PATH): the theme image provider's ambience, a palette's
+# ambience, a private item's Theme. One case per process: once Keel is
+# loaded, every lookup finds it.
+qt_add_executable(tst_keel_enginelookup enginelookup/tst_enginelookup.cpp)
+target_compile_definitions(tst_keel_enginelookup PRIVATE KEEL_QML_DIR="${KEEL_QML_OUTPUT_DIR}")
+target_link_libraries(tst_keel_enginelookup PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Test)
+add_dependencies(tst_keel_enginelookup silicaplugin keelplugin)
+foreach(_case themeProviderFollowsAmbience paletteFindsAmbience privateItemFindsTheme)
+    add_test(NAME keel_silica_enginelookup_${_case} COMMAND tst_keel_enginelookup ${_case})
+    set_tests_properties(keel_silica_enginelookup_${_case} PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime;KEEL_THEME_PIXEL_RATIO=1.5;KEEL_THEME_HIGHLIGHT_COLOR=#00ff00;KEEL_THEME_COLOR_SCHEME=darkonlight"
+        TIMEOUT 60)
+endforeach()
+
 # Theme's values without Keel.Ambience (an engine that cannot import Keel).
 qt_add_executable(tst_keel_themefallback themefallback/tst_themefallback.cpp
     ../plugin/cpp/theme.cpp ../plugin/cpp/theme.h ../plugin/cpp/themerules.h)

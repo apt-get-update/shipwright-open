@@ -61,10 +61,25 @@ private:
     KeelThemeImageProvider *m_provider;
 };
 
+// Keel's Ambience on this engine, or null while Keel cannot be loaded:
+// through the engine's own import paths (qmlTypeId() resolves a type no
+// document has loaded yet with a temporary engine, which misses an -import
+// or addImportPath() one).
+static QObject *keelAmbience(QQmlEngine *engine)
+{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+    return engine->singletonInstance<QObject *>("Keel", "Ambience");
+#else
+    const int id = qmlTypeId("Keel", 1, 0, "Ambience");
+    return id >= 0 ? engine->singletonInstance<QObject *>(id) : nullptr;
+#endif
+}
+
 static void followAmbience(QQmlEngine *engine, KeelThemeImageProvider *provider, int attempt = 0)
 {
-    const int id = qmlTypeId("Keel", 1, 0, "Ambience");
-    if (QObject *ambience = id >= 0 ? engine->singletonInstance<QObject *>(id) : nullptr) {
+    // Not on the first call, from initializeEngine(): a lookup through the
+    // engine's type loader while it imports this module re-enters it.
+    if (QObject *ambience = attempt > 0 ? keelAmbience(engine) : nullptr) {
         new KeelThemeSchemeFollower(ambience, provider);
         return;
     }

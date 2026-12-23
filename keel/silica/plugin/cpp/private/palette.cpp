@@ -218,11 +218,16 @@ QObject *KeelPalette::ambience() const
     // The singleton dies only with its engine: once it is gone, asking again would create
     // one in an engine half destroyed (a crash when an app closes).
     if (!m_ambience && m_engine && !m_hadAmbience) {
-        static int id = -1;
-        if (id < 0)
-            id = qmlTypeId("Keel", 1, 0, "Ambience");
+        // Through the engine's own import paths (qmlTypeId() resolves a type
+        // not loaded yet with a temporary engine, which misses an -import or
+        // addImportPath() one); a failure is not kept.
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+        m_ambience = m_engine->singletonInstance<QObject *>("Keel", "Ambience");
+#else
+        const int id = qmlTypeId("Keel", 1, 0, "Ambience");
         if (id >= 0)
             m_ambience = m_engine->singletonInstance<QObject *>(id);
+#endif
         if (m_ambience) {
             m_hadAmbience = true;
             m_cache = AmbienceCache::of(m_ambience);
