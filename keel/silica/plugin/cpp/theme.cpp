@@ -82,6 +82,8 @@ void KeelTheme::update()
         for (int i = 0; i < 8; ++i)
             set(m_colors[i], toColor(a->property(names[i])));
         set(m_colorScheme, a->property("colorScheme").toInt());
+        const QColor glow = toColor(a->property("backgroundGlowColor"));
+        set(m_backgroundGlow, glow.isValid() ? glow : keel::theme::backgroundGlowColor(m_colorScheme, m_colors[0]));
         set(m_highlightBackgroundOpacity, a->property("highlightBackgroundOpacity").toReal());
         set(m_fontFamily, a->property("fontFamily").toString());
         set(m_fontFamilyHeading, a->property("fontFamilyHeading").toString());
@@ -146,6 +148,10 @@ void KeelTheme::emitChanged()
     emit highlightDimmerColorChanged();
     emit overlayBackgroundColorChanged();
     emit errorColorChanged();
+    emit backgroundGlowColorChanged();
+    emit coverOverlayColorChanged();
+    emit backgroundImageChanged();
+    emit homeBackgroundImageChanged();
     emit highlightBackgroundOpacityChanged();
     emit fontFamilyChanged();
     emit fontFamilyHeadingChanged();
@@ -205,6 +211,16 @@ QUrl KeelTheme::patternImage() const
     if (!m_patternImage.isEmpty())
         return m_patternImage;
     return QUrl(QStringLiteral("qrc:/qt/qml/Sailfish/Silica/ambience/glass-pattern.png"));
+}
+
+// Silica's Theme.backgroundImage: the ambience's app picture, else the file
+// its theme data starts with (3-look.adoc, "Theme.patternImage default").
+QUrl KeelTheme::backgroundImageUrl() const
+{
+    if (m_backgroundImage.isEmpty())
+        return QUrl::fromLocalFile(QStringLiteral("/usr/share/themes/sailfish-default/silica/images/wallpaper.jpg"));
+    const QUrl url(m_backgroundImage);
+    return url.scheme().isEmpty() ? QUrl::fromLocalFile(m_backgroundImage) : url;
 }
 
 // Silica's cover sizes (design/silica-spec/3-look.adoc, "Constants — cover

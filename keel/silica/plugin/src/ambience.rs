@@ -25,6 +25,7 @@ pub mod qobject {
         #[qproperty(QString, highlight_background_color, cxx_name = "highlightBackgroundColor", READ, NOTIFY = ambience_changed)]
         #[qproperty(QString, highlight_dimmer_color, cxx_name = "highlightDimmerColor", READ, NOTIFY = ambience_changed)]
         #[qproperty(QString, overlay_background_color, cxx_name = "overlayBackgroundColor", READ, NOTIFY = ambience_changed)]
+        #[qproperty(QString, background_glow_color, cxx_name = "backgroundGlowColor", READ, NOTIFY = ambience_changed)]
         #[qproperty(QString, error_color, cxx_name = "errorColor", READ, NOTIFY = ambience_changed)]
         #[qproperty(i32, color_scheme, cxx_name = "colorScheme", READ, NOTIFY = ambience_changed)]
         #[qproperty(f64, pixel_ratio, cxx_name = "pixelRatio", READ, NOTIFY = ambience_changed)]
@@ -94,6 +95,7 @@ pub struct AmbienceRust {
     highlight_background_color: QString,
     highlight_dimmer_color: QString,
     overlay_background_color: QString,
+    background_glow_color: QString,
     error_color: QString,
     color_scheme: i32,
     pixel_ratio: f64,
@@ -141,6 +143,7 @@ impl AmbienceRust {
         self.highlight_background_color = c(r.highlight_background);
         self.highlight_dimmer_color = c(r.highlight_dimmer);
         self.overlay_background_color = c(r.overlay_background);
+        self.background_glow_color = c(r.background_glow);
         self.error_color = c(r.error);
         self.color_scheme = r.color_scheme as i32;
         self.pixel_ratio = r.pixel_ratio;
@@ -175,6 +178,7 @@ impl Default for AmbienceRust {
             highlight_background_color: QString::default(),
             highlight_dimmer_color: QString::default(),
             overlay_background_color: QString::default(),
+            background_glow_color: QString::default(),
             error_color: QString::default(),
             color_scheme: 0,
             pixel_ratio: 0.0,

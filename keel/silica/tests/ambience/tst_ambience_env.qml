@@ -49,6 +49,29 @@ TestCase {
         compare(Theme.colorScheme, Theme.DarkOnLight)
     }
 
+    // Silica's DarkOnLight defaults (3-look.adoc B18): overlay background
+    // opaque #eeeeee, background glow the highlight itself (opaque), cover
+    // overlay HSV(highlight hue, 0.5, 1.0) at alpha 0.3; the ambience key
+    // color/backgroundGlow wins over the default.
+    function test_dark_on_light_defaults() {
+        var o = Theme.overlayBackgroundColor
+        compare([o.r, o.g, o.b, o.a], [0xee / 255, 0xee / 255, 0xee / 255, 1])
+        verify(Qt.colorEqual(Theme.backgroundGlowColor, "#ff0055aa"), "glow " + Theme.backgroundGlowColor)
+        var c = Theme._coverOverlayColor
+        var want = Qt.hsva(Qt.lighter("#0055aa", 1.0).hsvHue, 0.5, 1.0, 0.3)
+        verify(Math.abs(c.r - want.r) <= 1.5 / 255 && Math.abs(c.g - want.g) <= 1.5 / 255
+               && Math.abs(c.b - want.b) <= 1.5 / 255 && Math.abs(c.a - 0.3) <= 1.5 / 255,
+               "cover overlay " + [c.r, c.g, c.b, c.a] + " vs " + [want.r, want.g, want.b, 0.3])
+        verify(Qt.colorEqual(Ambience.backgroundGlowColor, "#ff0055aa"))
+        Ambience.applyForwarded("/desktop/jolla/theme/color/backgroundGlow=#40ff0000\n")
+        verify(Qt.colorEqual(Theme.backgroundGlowColor, "#40ff0000"), "key " + Theme.backgroundGlowColor)
+        var p = Qt.createQmlObject("import Sailfish.Silica 1.0; SilicaItem {}", this)
+        verify(Qt.colorEqual(p.palette.backgroundGlowColor, "#40ff0000"), "palette " + p.palette.backgroundGlowColor)
+        p.destroy()
+        Ambience.applyForwarded("")
+        verify(Qt.colorEqual(Theme.backgroundGlowColor, "#ff0055aa"))
+    }
+
     // Settings > Display > Text size (dconf font/sizeCategory) scales
     // Theme.fontSize* as Silica does; the Base sizes stay. Pixel ratio 2 here.
     function test_text_size() {

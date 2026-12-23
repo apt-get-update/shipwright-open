@@ -218,9 +218,11 @@ fn remap(seeds: &[Hsv], color: Rgba) -> Rgba {
     }
     let t = f64::from(h - lower.h) / f64::from(upper.h - lower.h);
     #[allow(clippy::cast_possible_truncation, reason = "0..=255 by construction")]
-    // L + t (U - L): the spec's (1 - t) L + t U, in the form that keeps an
-    // equal pair exact (127 stays 127, not 126.99...).
-    let mix = |a: i32, b: i32| (f64::from(a) + t * f64::from(b - a)) as i32;
+    // Silica's float form (3-look.adoc, B16 Theme Q2): t U rounded first,
+    // then (1 - t) L + t U as one fused multiply-add, truncated. An equal
+    // pair is not always exact: 127/255 give 126/254 at some hues (3, 6, 20,
+    // 224...), as on the phone.
+    let mix = |a: i32, b: i32| (1.0 - t).mul_add(f64::from(a), t * f64::from(b)) as i32;
     from_hsv(h, mix(lower.s, upper.s), mix(lower.v, upper.v))
 }
 
@@ -340,10 +342,22 @@ pub fn secondary_for(scheme: ColorScheme) -> Rgba {
     }
 }
 
+/// Silica's per-scheme defaults (3-look.adoc, B18): opaque black on a dark
+/// ambience (measured on the phone), opaque #eeeeee on a light one.
 pub fn overlay_background_for(scheme: ColorScheme) -> Rgba {
     match scheme {
-        ColorScheme::LightOnDark => Rgba::rgb(0x0a, 0x0a, 0x0f).with_alpha(0.9),
-        ColorScheme::DarkOnLight => Rgba::rgb(0xf5, 0xf5, 0xf5).with_alpha(0.9),
+        ColorScheme::LightOnDark => BLACK,
+        ColorScheme::DarkOnLight => Rgba::rgb(0xee, 0xee, 0xee),
+    }
+}
+
+/// Silica's backgroundGlowColor default (3-look.adoc, B18): transparent
+/// black on a dark ambience (measured on the phone), the highlight itself
+/// on a light one.
+pub fn background_glow_for(scheme: ColorScheme, highlight: Rgba) -> Rgba {
+    match scheme {
+        ColorScheme::LightOnDark => Rgba::from_rgba(0, 0, 0, 0),
+        ColorScheme::DarkOnLight => highlight,
     }
 }
 
@@ -371,6 +385,33 @@ mod tests {
         assert_eq!(Rgba::parse("#12345"), None);
         assert_eq!(Rgba::parse("#gggggg"), None);
         assert_eq!(Rgba::parse("red-ish"), None);
+    }
+
+    #[test]
+    fn dark_overlay_background_is_opaque_black() {
+        assert_eq!(overlay_background_for(ColorScheme::LightOnDark), BLACK);
+        assert_eq!(
+            overlay_background_for(ColorScheme::LightOnDark).to_argb_string(),
+            "#ff000000"
+        );
+    }
+
+    #[test]
+    fn light_overlay_background_is_opaque_eeeeee() {
+        assert_eq!(
+            overlay_background_for(ColorScheme::DarkOnLight).to_argb_string(),
+            "#ffeeeeee"
+        );
+    }
+
+    #[test]
+    fn background_glow_defaults_by_scheme() {
+        let h = Rgba::rgb(0x00, 0x5c, 0xa3);
+        assert_eq!(
+            background_glow_for(ColorScheme::LightOnDark, h).to_argb_string(),
+            "#00000000"
+        );
+        assert_eq!(background_glow_for(ColorScheme::DarkOnLight, h), h);
     }
 
     #[test]
@@ -433,20 +474,34 @@ mod tests {
         assert_eq!(highlight_from_color(grey, dol), grey);
     }
 
+    // Silica's remap float form (3-look.adoc, B16 Theme Q2): per segment
+    // t = (h - L.h) / (U.h - L.h), then trunc(fma(1 - t, L, t U)). Dark
+    // seeds 210/127/255, 210/102/255, 270/127/255: below 210 the segment
+    // runs from 270 - 360 to 210, from 270 it runs to 210 + 360.
+    #[allow(clippy::cast_possible_truncation)]
+    fn native_light_on_dark(h: i32) -> (i32, i32) {
+        let (lh, ls, uh, us) = if h < 210 {
+            (-90, 127, 210, 127)
+        } else if h < 270 {
+            (210, 102, 270, 127)
+        } else {
+            (270, 127, 570, 127)
+        };
+        let t = f64::from(h - lh) / f64::from(uh - lh);
+        let mix = |a: i32, b: i32| (1.0 - t).mul_add(f64::from(a), t * f64::from(b)) as i32;
+        (mix(ls, us), mix(255, 255))
+    }
+
     #[test]
     fn highlight_saturation_follows_the_seeds_at_every_hue() {
         for degrees in 0..360 {
             // The hue the 8-bit colour has (a degree or so off at some hues).
             let c = from_hsv(degrees, 255, 255);
             let h = hue_degrees(c).unwrap();
-            let expected = if (210..270).contains(&h) {
-                102 + 25 * (h - 210) / 60
-            } else {
-                127
-            };
+            let (s, v) = native_light_on_dark(h);
             assert_eq!(
                 highlight_from_color(c, ColorScheme::LightOnDark),
-                from_hsv(h, expected, 255),
+                from_hsv(h, s, v),
                 "hue {h}"
             );
             assert_eq!(
@@ -455,6 +510,35 @@ mod tests {
                 "hue {h}"
             );
         }
+    }
+
+    // The fused form is one below the seed at some hues where L + t (U - L)
+    // keeps it: the spec's examples h 3 -> 126/254, 6 and 20 -> 126/255,
+    // 224 -> 107/254; 21 of the 360 hues in all.
+    #[test]
+    fn remap_rounds_once_like_silica() {
+        for (h, s, v) in [(3, 126, 254), (6, 126, 255), (20, 126, 255), (224, 107, 254)] {
+            let c = from_hsv(h, 255, 255);
+            assert_eq!(hue_degrees(c), Some(h));
+            assert_eq!(
+                highlight_from_color(c, ColorScheme::LightOnDark),
+                from_hsv(h, s, v),
+                "hue {h}"
+            );
+        }
+        // #ff5500 is hue 20 exactly: #ffab81 (L + t (U - L) gave #ffaa80).
+        assert_eq!(
+            highlight_from_color(Rgba::rgb(0xff, 0x55, 0), ColorScheme::LightOnDark),
+            Rgba::rgb(0xff, 0xab, 0x81)
+        );
+        let below = (0..360)
+            .filter(|&h| native_light_on_dark(h) != if (210..270).contains(&h) {
+                (102 + 25 * (h - 210) / 60, 255)
+            } else {
+                (127, 255)
+            })
+            .count();
+        assert_eq!(below, 21);
     }
 
     // Silica's secondaryHighlightFromColor: the input x 197/255, truncated,

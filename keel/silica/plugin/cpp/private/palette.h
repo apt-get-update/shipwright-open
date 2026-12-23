@@ -49,6 +49,9 @@ class KeelPalette : public QObject, public QQmlParserStatus
     // Keel's: colorScheme was set on this palette (ApplicationWindow's
     // BACKGROUND_ATTRIBUTES reports such a scheme to Lipstick).
     Q_PROPERTY(bool _colorSchemeExplicit READ colorSchemeExplicit NOTIFY changed FINAL)
+    // Silica's cover overlay for this palette's highlight and scheme (no
+    // ambience key; colorrules.h, 3-look.adoc B18). Read-only.
+    Q_PROPERTY(QColor _coverOverlayColor READ coverOverlayColor NOTIFY changed FINAL)
     Q_PROPERTY(QColor primaryColor READ primaryColor WRITE setPrimaryColor RESET resetPrimaryColor NOTIFY changed FINAL)
     Q_PROPERTY(QColor secondaryColor READ secondaryColor WRITE setSecondaryColor RESET resetSecondaryColor NOTIFY changed FINAL)
     Q_PROPERTY(QColor highlightColor READ highlightColor WRITE setHighlightColor RESET resetHighlightColor NOTIFY changed FINAL)
@@ -90,6 +93,7 @@ public:
     void resetColorScheme();
     // The colour scheme was set on this palette (not inherited).
     bool colorSchemeExplicit() const { return m_schemeSet; }
+    QColor coverOverlayColor() const;
 
     QColor color(Role role) const;
     void setColor(Role role, const QColor &color);

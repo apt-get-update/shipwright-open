@@ -10,12 +10,14 @@
 
 #include <QQmlEngine>
 
+#include "colorrules.h"
+
 namespace {
 // Keel.Ambience property names, in Role order (null: none of its own).
 const char *const kAmbienceNames[KeelPalette::RoleCount] = {
     "primaryColor",          "secondaryColor",           "highlightColor",
     "secondaryHighlightColor", "highlightBackgroundColor", "highlightDimmerColor",
-    "overlayBackgroundColor", nullptr,                    "errorColor",
+    "overlayBackgroundColor", "backgroundGlowColor",      "errorColor",
 };
 enum { LightOnDark = 0, DarkOnLight = 1 };
 
@@ -244,8 +246,6 @@ int KeelPalette::ambienceScheme() const
 QColor KeelPalette::ambienceColor(Role role) const
 {
     QObject *a = ambience();
-    if (role == BackgroundGlowColor)
-        role = HighlightColor;
     if (!a) {
         // No engine yet: Keel's dark defaults.
         switch (role) {
@@ -253,10 +253,18 @@ QColor KeelPalette::ambienceColor(Role role) const
         case SecondaryColor: return QColor(255, 255, 255, 153);
         case ErrorColor: return QColor(255, 77, 77);
         case OverlayBackgroundColor: return QColor(0, 0, 0);
+        case BackgroundGlowColor: return QColor(0, 0, 0, 0);
         default: return QColor(0, 160, 255);
         }
     }
     return static_cast<AmbienceCache *>(m_cache.data())->colors[role];
+}
+
+// Silica's _coverOverlayColor: no ambience key, so always the scheme default
+// from this palette's highlight (3-look.adoc B18).
+QColor KeelPalette::coverOverlayColor() const
+{
+    return keel::theme::coverOverlayColor(colorScheme(), color(HighlightColor));
 }
 
 QColor KeelPalette::derive(const char *function, const QColor &highlight, int scheme) const
@@ -344,8 +352,10 @@ QColor KeelPalette::color(Role role) const
             return derive("highlightDimmerFromColor", color(HighlightColor), colorScheme());
         break;
     case BackgroundGlowColor:
+        // Scheme or highlight written on this palette: Silica's scheme
+        // default, seeded with this palette's highlight (3-look.adoc B18).
         if (derivesHighlight())
-            return color(HighlightColor);
+            return keel::theme::backgroundGlowColor(colorScheme(), color(HighlightColor));
         break;
     default:
         break;

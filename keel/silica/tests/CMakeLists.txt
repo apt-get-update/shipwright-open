@@ -87,7 +87,7 @@ endforeach()
 
 # Theme's values without Keel.Ambience (an engine that cannot import Keel).
 qt_add_executable(tst_keel_themefallback themefallback/tst_themefallback.cpp
-    ../plugin/cpp/theme.cpp ../plugin/cpp/theme.h ../plugin/cpp/themerules.h)
+    ../plugin/cpp/theme.cpp ../plugin/cpp/theme.h ../plugin/cpp/themerules.h ../plugin/cpp/colorrules.h)
 target_include_directories(tst_keel_themefallback PRIVATE ../plugin/cpp)
 target_link_libraries(tst_keel_themefallback PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Test)
 add_test(NAME keel_silica_themefallback COMMAND tst_keel_themefallback)

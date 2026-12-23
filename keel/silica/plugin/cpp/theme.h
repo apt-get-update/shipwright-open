@@ -30,6 +30,7 @@
 #include <QtQml/qqmlregistration.h>
 
 #include "themerules.h"
+#include "colorrules.h"
 
 class QQmlEngine;
 class QJSEngine;
@@ -51,6 +52,14 @@ class KeelTheme : public QObject
     Q_PROPERTY(QColor highlightDimmerColor READ highlightDimmerColor NOTIFY highlightDimmerColorChanged FINAL)
     Q_PROPERTY(QColor overlayBackgroundColor READ overlayBackgroundColor NOTIFY overlayBackgroundColorChanged FINAL)
     Q_PROPERTY(QColor errorColor READ errorColor NOTIFY errorColorChanged FINAL)
+    Q_PROPERTY(QColor backgroundGlowColor READ backgroundGlowColor NOTIFY backgroundGlowColorChanged FINAL)
+    Q_PROPERTY(QColor _coverOverlayColor READ coverOverlayColor NOTIFY coverOverlayColorChanged FINAL)
+    // Silica's ambience pictures (Theme::backgroundImage,
+    // Theme::homeBackgroundImage; 3-look.adoc "Theme.patternImage default"):
+    // the ambience's app picture, else Silica's default wallpaper file; the
+    // home picture, else empty (Keel.Ambience has no home picture).
+    Q_PROPERTY(QUrl backgroundImage READ backgroundImageUrl NOTIFY backgroundImageChanged FINAL)
+    Q_PROPERTY(QUrl _homeBackgroundImage READ homeBackgroundImage NOTIFY homeBackgroundImageChanged FINAL)
     // Documented as "color" but used as an opacity (see the Theme docs example).
     Q_PROPERTY(qreal highlightBackgroundOpacity READ highlightBackgroundOpacity NOTIFY highlightBackgroundOpacityChanged FINAL)
     Q_PROPERTY(QColor lightPrimaryColor READ lightPrimaryColor CONSTANT FINAL)
@@ -156,6 +165,15 @@ public:
     QColor highlightDimmerColor() const { return m_colors[5]; }
     QColor overlayBackgroundColor() const { return m_colors[6]; }
     QColor errorColor() const { return m_colors[7]; }
+    // Transparent black on a dark ambience (measured on the phone), the
+    // highlight on a light one, unless the ambience sets color/backgroundGlow
+    // (3-look.adoc B18; Keel.Ambience resolves it).
+    QColor backgroundGlowColor() const { return m_backgroundGlow; }
+    // Silica's cover overlay: from the highlight's hue, by scheme (no
+    // ambience key; colorrules.h).
+    QColor coverOverlayColor() const { return keel::theme::coverOverlayColor(m_colorScheme, m_colors[0]); }
+    QUrl backgroundImageUrl() const;
+    QUrl homeBackgroundImage() const { return QUrl(); }
     qreal highlightBackgroundOpacity() const { return m_highlightBackgroundOpacity; }
     QColor lightPrimaryColor() const { return QColor(0xff, 0xff, 0xff, 0xff); }
     QColor lightSecondaryColor() const { return QColor(0xba, 0xba, 0xba); }
@@ -299,6 +317,10 @@ signals:
     void highlightDimmerColorChanged();
     void overlayBackgroundColorChanged();
     void errorColorChanged();
+    void backgroundGlowColorChanged();
+    void coverOverlayColorChanged();
+    void backgroundImageChanged();
+    void homeBackgroundImageChanged();
     void highlightBackgroundOpacityChanged();
     void fontFamilyChanged();
     void fontFamilyHeadingChanged();
@@ -386,6 +408,7 @@ private:
     bool m_shellPhone = false;
 
     QColor m_colors[8];
+    QColor m_backgroundGlow = QColor(0, 0, 0, 0);
     int m_colorScheme = LightOnDark;
     qreal m_highlightBackgroundOpacity = 0.3;  // Silica's, without an ambience
     QString m_fontFamily;

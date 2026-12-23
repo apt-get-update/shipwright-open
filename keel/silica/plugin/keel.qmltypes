@@ -23,6 +23,7 @@ Module {
         Property { name: "highlightBackgroundColor"; type: "QString"; isReadonly: true }
         Property { name: "highlightDimmerColor"; type: "QString"; isReadonly: true }
         Property { name: "overlayBackgroundColor"; type: "QString"; isReadonly: true }
+        Property { name: "backgroundGlowColor"; type: "QString"; isReadonly: true }
         Property { name: "errorColor"; type: "QString"; isReadonly: true }
         Property { name: "colorScheme"; type: "int"; isReadonly: true }
         Property { name: "pixelRatio"; type: "double"; isReadonly: true }

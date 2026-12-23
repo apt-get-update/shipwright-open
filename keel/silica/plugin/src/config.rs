@@ -40,6 +40,7 @@ pub enum Prop {
     HighlightBackground,
     HighlightDimmer,
     OverlayBackground,
+    BackgroundGlow,
     Error,
     ColorScheme,
     PixelRatio,
@@ -80,6 +81,8 @@ pub fn property_for_key(key: &str) -> Option<Prop> {
         "highlightbackgroundcolor" | "colorhighlightbackground" => Prop::HighlightBackground,
         "highlightdimmercolor" | "colorhighlightdimmer" => Prop::HighlightDimmer,
         "overlaybackgroundcolor" | "coloroverlaybackground" => Prop::OverlayBackground,
+        // Silica's key: /desktop/jolla/theme/color/backgroundGlow (3-look.adoc B18).
+        "backgroundglowcolor" | "colorbackgroundglow" => Prop::BackgroundGlow,
         "errorcolor" | "colorerror" => Prop::Error,
         "colorscheme" => Prop::ColorScheme,
         "pixelratio" | "themepixelratio" => Prop::PixelRatio,
@@ -126,6 +129,7 @@ pub struct Layer {
     pub highlight_background: Option<Rgba>,
     pub highlight_dimmer: Option<Rgba>,
     pub overlay_background: Option<Rgba>,
+    pub background_glow: Option<Rgba>,
     pub error: Option<Rgba>,
     pub color_scheme: Option<ColorScheme>,
     pub pixel_ratio: Option<f64>,
@@ -166,6 +170,7 @@ impl Layer {
             Prop::HighlightBackground => self.highlight_background = colour(),
             Prop::HighlightDimmer => self.highlight_dimmer = colour(),
             Prop::OverlayBackground => self.overlay_background = colour(),
+            Prop::BackgroundGlow => self.background_glow = colour(),
             Prop::Error => self.error = colour(),
             Prop::ColorScheme => self.color_scheme = ColorScheme::parse(value),
             Prop::PixelRatio => self.pixel_ratio = parse_number(value).filter(|v| *v > 0.0),
@@ -248,6 +253,7 @@ impl Layer {
             highlight_background: pick!(highlight_background),
             highlight_dimmer: pick!(highlight_dimmer),
             overlay_background: pick!(overlay_background),
+            background_glow: pick!(background_glow),
             error: pick!(error),
             color_scheme: pick!(color_scheme),
             pixel_ratio: pick!(pixel_ratio),
@@ -273,6 +279,7 @@ pub struct Resolved {
     pub highlight_background: Rgba,
     pub highlight_dimmer: Rgba,
     pub overlay_background: Rgba,
+    pub background_glow: Rgba,
     pub error: Rgba,
     pub color_scheme: ColorScheme,
     pub pixel_ratio: f64,
@@ -367,6 +374,9 @@ impl Layer {
             overlay_background: self
                 .overlay_background
                 .unwrap_or_else(|| palette::overlay_background_for(scheme)),
+            background_glow: self
+                .background_glow
+                .unwrap_or_else(|| palette::background_glow_for(scheme, highlight)),
             error: self.error.unwrap_or_else(|| palette::error_for(scheme)),
             color_scheme: scheme,
             // 0 = not provided: the QML Theme then derives it from the screen.
@@ -435,6 +445,25 @@ mod tests {
             Some(Prop::PixelRatio)
         );
         assert_eq!(property_for_key("/desktop/jolla/theme/version"), None);
+    }
+
+    // Silica's ninth colour key (3-look.adoc B18): color/backgroundGlow; unset,
+    // transparent black on a dark ambience and the highlight on a light one.
+    #[test]
+    fn background_glow_key_and_defaults() {
+        assert_eq!(
+            property_for_key("/desktop/jolla/theme/color/backgroundGlow"),
+            Some(Prop::BackgroundGlow)
+        );
+        assert_eq!(property_for_key("backgroundGlowColor"), Some(Prop::BackgroundGlow));
+        let dark = Layer::default().resolve();
+        assert_eq!(dark.background_glow, Rgba::from_rgba(0, 0, 0, 0));
+        assert_eq!(dark.overlay_background, Rgba::rgb(0, 0, 0));
+        let light = Layer::from_lines("colorScheme=darkonlight\nhighlightColor=#004c99").resolve();
+        assert_eq!(light.background_glow, Rgba::rgb(0x00, 0x4c, 0x99));
+        assert_eq!(light.overlay_background, Rgba::rgb(0xee, 0xee, 0xee));
+        let set = Layer::from_lines("color/backgroundGlow=#80ff0000").resolve();
+        assert_eq!(set.background_glow, Rgba::from_rgba(0xff, 0, 0, 0x80));
     }
 
     #[test]

@@ -235,6 +235,144 @@ TestCase {
         compare(String(Theme.highlightBackgroundFromColor("#00c8c8c8", Theme.LightOnDark)), "#e6e6e6")
     }
 
+    // Measured on the phone (Jolla ambience, LightOnDark; design/silica-spec/
+    // phone-values.adoc "Probe theme"): the overlay background is opaque
+    // black, and Theme has a backgroundGlowColor, transparent black.
+    function test_overlay_background_native() {
+        var o = Theme.overlayBackgroundColor
+        compare([o.r, o.g, o.b, o.a], [0, 0, 0, 1])
+    }
+
+    function test_background_glow_native() {
+        var g = Theme.backgroundGlowColor
+        verify(g !== undefined, "Theme.backgroundGlowColor is undefined")
+        compare([g.r, g.g, g.b, g.a], [0, 0, 0, 0])
+    }
+
+    // Silica's ambience pictures on Theme (0-api-reference Silica::Theme;
+    // 3-look.adoc "Theme.patternImage default"): backgroundImage is the
+    // ambience's app picture, else Silica's default wallpaper file;
+    // _homeBackgroundImage the home picture, else empty.
+    function test_background_image_properties() {
+        compare(Theme._backgroundImage, "")
+        compare(String(Theme.backgroundImage),
+                "file:///usr/share/themes/sailfish-default/silica/images/wallpaper.jpg")
+        verify(Theme._homeBackgroundImage !== undefined, "Theme._homeBackgroundImage is undefined")
+        compare(String(Theme._homeBackgroundImage), "")
+    }
+
+    // Palette.backgroundGlowColor is an ambience role (3-look.adoc,
+    // Silica::Palette: only secondaryHighlight, highlightBackground and
+    // highlightDimmer derive from the highlight): transparent black like
+    // Theme's, also on a palette with a highlight of its own (it was the
+    // highlight: Switch/TextSwitch/page-stack glows got a highlight halo).
+    function test_palette_background_glow_native() {
+        var o = Qt.createQmlObject("import Sailfish.Silica 1.0; SilicaItem { "
+                                   + "property alias inner: inner; "
+                                   + "SilicaItem { id: inner; palette.highlightColor: \"#ff0000\" } }",
+                                   themeTest, "glowprobe")
+        var g = o.palette.backgroundGlowColor
+        compare([g.r, g.g, g.b, g.a], [0, 0, 0, 0])
+        g = o.inner.palette.backgroundGlowColor
+        compare([g.r, g.g, g.b, g.a], [0, 0, 0, 0])
+        // Still a writable role, inherited by the children.
+        o.palette.backgroundGlowColor = "#00ff00"
+        verify(Qt.colorEqual(o.inner.palette.backgroundGlowColor, "#00ff00"))
+        o.palette.backgroundGlowColor = undefined
+        g = o.palette.backgroundGlowColor
+        compare(g.a, 0)
+        o.destroy()
+    }
+
+    // DarkOnLight: the glow default is the highlight itself, opaque
+    // (3-look.adoc B18); here seeded with the palette's own highlight.
+    function test_palette_background_glow_dark_on_light() {
+        var o = Qt.createQmlObject("import Sailfish.Silica 1.0; SilicaItem { "
+                                   + "palette.colorScheme: Theme.DarkOnLight; palette.highlightColor: \"#80ff0000\" }",
+                                   themeTest, "glowlightprobe")
+        var g = o.palette.backgroundGlowColor
+        compare([g.r, g.g, g.b, g.a], [1, 0, 0, 1])
+        o.destroy()
+    }
+
+    function nearRgba(got, want, what) {
+        var d = Math.max(Math.abs(got.r - want[0]), Math.abs(got.g - want[1]), Math.abs(got.b - want[2]),
+                         Math.abs(got.a - want[3]))
+        verify(d <= 1.5 / 255, what + ": " + [got.r, got.g, got.b, got.a] + " vs " + want)
+    }
+
+    // _coverOverlayColor (3-look.adoc B18): HSV(highlight hue, 1.0, 0.4) at
+    // alpha 0.5 on LightOnDark, HSV(hue, 0.5, 1.0) at alpha 0.3 on
+    // DarkOnLight; a grey highlight gives a grey of that value.
+    function test_cover_overlay_color() {
+        verify(Theme._coverOverlayColor !== undefined, "Theme._coverOverlayColor is undefined")
+        var h = Qt.lighter(Theme.highlightColor, 1.0)
+        var want = Qt.hsva(h.hsvHue, 1.0, 0.4, 0.5)
+        nearRgba(Theme._coverOverlayColor, [want.r, want.g, want.b, 0.5], "Theme")
+        var o = Qt.createQmlObject("import Sailfish.Silica 1.0; SilicaItem { "
+                                   + "property alias dark: dark; property alias light: light; property alias grey: grey; "
+                                   + "SilicaItem { id: dark; palette.highlightColor: \"#ff0000\" } "
+                                   + "SilicaItem { id: light; palette.colorScheme: Theme.DarkOnLight; palette.highlightColor: \"#ff0000\" } "
+                                   + "SilicaItem { id: grey; palette.highlightColor: \"#808080\" } }",
+                                   themeTest, "coverprobe")
+        nearRgba(o.palette._coverOverlayColor, [want.r, want.g, want.b, 0.5], "inherited palette")
+        nearRgba(o.dark.palette._coverOverlayColor, [0.4, 0, 0, 0.5], "red LightOnDark")
+        nearRgba(o.light.palette._coverOverlayColor, [1, 0.5, 0.5, 0.3], "red DarkOnLight")
+        nearRgba(o.grey.palette._coverOverlayColor, [0.4, 0.4, 0.4, 0.5], "grey LightOnDark")
+        o.destroy()
+    }
+
+    // Silica's ColorLookup remap rounds once (fused multiply-add, 3-look.adoc
+    // B16 Theme Q2): one below the seed at some hues, e.g. 3 (126/254),
+    // 20 (126/255) and 224 (107/254), where L + t (U - L) kept 127/255.
+    function test_highlight_from_color_fused_rounding() {
+        compare(String(Theme.highlightFromColor("#ff5500", Theme.LightOnDark)), "#ffab81")
+        compare(String(Theme.highlightFromColor("#ff0d00", Theme.LightOnDark)), "#fe8780")
+        compare(String(Theme.highlightFromColor("#0044ff", Theme.LightOnDark)), "#93b0fe")
+        // Hue 197 (the phone probe's #80d9ff) is the same in both forms.
+        compare(String(Theme.highlightFromColor("#80d9ff", Theme.LightOnDark)), "#80dbff")
+    }
+
+    // The phone probe's *FromColor table (theme-native-1.json), within
+    // 0.003 per channel: opaque test colours, and the same at alpha 0.5
+    // (alpha 1 out, except a grey through highlight/secondaryHighlight,
+    // which keeps 0.5).
+    function test_from_color_phone_table_data() {
+        var L = Theme.LightOnDark, D = Theme.DarkOnLight
+        var rows = [
+            ["#80d9ff", L, [0.502, 0.8589, 1], [0.3843, 0.6549, 0.7725], [0, 0.6308, 0.9], [0, 0.1402, 0.2], false],
+            ["#80d9ff", D, [0, 0.43, 0.6], [0.6118, 0.8824, 1], [0, 0.7008, 1], [0.36, 0.7385, 0.9], false],
+            ["#ff0000", L, [1, 0.502, 0.502], [0.7725, 0, 0], [0.9, 0, 0], [0.2, 0, 0], false],
+            ["#ff0000", D, [0.6, 0, 0], [1, 0.2275, 0.2275], [1, 0, 0], [0.9, 0.36, 0.36], false],
+            ["#808080", L, [0.502, 0.502, 0.502], [0.3843, 0.3843, 0.3843], [0.9, 0.9, 0.9], [0.2, 0.2, 0.2], true],
+            ["#808080", D, [0.502, 0.502, 0.502], [0.6118, 0.6118, 0.6118], [1, 1, 1], [0.9, 0.9, 0.9], true],
+        ]
+        var out = []
+        for (var i = 0; i < rows.length; ++i) {
+            var r = rows[i]
+            var c = Qt.lighter(r[0], 1.0)
+            var tag = r[0] + (r[1] === D ? " DarkOnLight" : " LightOnDark")
+            out.push({ tag: tag, color: c, scheme: r[1], h: r[2], s: r[3], b: r[4], d: r[5], grey: r[6], half: false })
+            out.push({ tag: tag + " @0.5", color: Qt.rgba(c.r, c.g, c.b, 0.5), scheme: r[1],
+                       h: r[2], s: r[3], b: r[4], d: r[5], grey: r[6], half: true })
+        }
+        return out
+    }
+
+    function near(got, rgb, a, what) {
+        var d = Math.max(Math.abs(got.r - rgb[0]), Math.abs(got.g - rgb[1]), Math.abs(got.b - rgb[2]),
+                         Math.abs(got.a - a))
+        verify(d <= 0.003, what + ": " + [got.r, got.g, got.b, got.a] + " vs " + rgb + "," + a)
+    }
+
+    function test_from_color_phone_table(data) {
+        var keptAlpha = data.half && data.grey ? 0.5 : 1
+        near(Theme.highlightFromColor(data.color, data.scheme), data.h, keptAlpha, "highlight")
+        near(Theme.secondaryHighlightFromColor(data.color, data.scheme), data.s, keptAlpha, "secondaryHighlight")
+        near(Theme.highlightBackgroundFromColor(data.color, data.scheme), data.b, 1, "highlightBackground")
+        near(Theme.highlightDimmerFromColor(data.color, data.scheme), data.d, 1, "highlightDimmer")
+    }
+
     // A palette with its own highlight colour and scheme derives the other
     // highlight colours through Keel.Ambience's helpers (whose scheme argument
     // the Rust bridge declares as ::std::int32_t: looked up by signature
