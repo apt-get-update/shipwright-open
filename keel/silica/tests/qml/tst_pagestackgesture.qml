@@ -254,5 +254,55 @@ Item {
             mouseMove(win, 100 + 3 * d, 300, 10)
             verify(!page.pressed, "a new press is not blocked")
         }
+
+        // As in Silica: before the take-over, every move towards a
+        // direction the page cannot go (here forward, the pointer moving
+        // left) moves the origin to the pointer, however short, on both
+        // axes. 1 px left with T down rebases, so the next move is not
+        // across the axis from there (it was from the press) and takes over.
+        function test_disabled_direction_reset_has_no_threshold() {
+            verify(win.pageStack.backNavigation && !win.pageStack.forwardNavigation)
+            var t = Math.floor(Theme.startDragDistance * 1.5)
+            var page = win.pageStack.currentPage
+            mousePress(win, 300, 400)
+            mouseMove(win, 299, 400 + t, 10)
+            mouseMove(win, 299 + t + 1, 400 + t + 5, 10)
+            mouseMove(win, 299 + t + 11, 400 + t + 5, 10)
+            verify(!page.pressed, "taken over, counted from the rebased origin")
+            mouseMove(win, 299 + t + 41, 400 + t + 5, 10)
+            compare(win.pageStack._leftFlickDifference, 30)
+        }
+
+        // Vertical style has no block across its axis: far sideways first,
+        // the swipe still takes over once it goes far enough down.
+        function test_vertical_style_has_no_cross_block() {
+            var stack = createTemporaryObject(bareComponent, win.contentItem,
+                                              { navigationStyle: PageNavigation.Vertical })
+            var t = Math.floor(Theme.startDragDistance * 1.5)
+            stack.handlePress(Qt.point(0, 0))
+            stack.handleMove(Qt.point(t + 5, 0))
+            stack.handleMove(Qt.point(t + 5, t + 6))
+            stack.handleMove(Qt.point(t + 5, t + 16))
+            stack.handleMove(Qt.point(t + 5, t + 46))
+            compare(stack._upFlickDifference, 30)
+            stack.handleRelease()
+        }
+
+        // Vertical style with forward navigation: a swipe left past the
+        // threshold takes over sideways (a forward flick).
+        function test_vertical_style_forward_captures_sideways() {
+            var stack = createTemporaryObject(bareComponent, win.contentItem,
+                                              { navigationStyle: PageNavigation.Vertical,
+                                                forwardNavigation: true })
+            var t = Math.floor(Theme.startDragDistance * 1.5)
+            stack.handlePress(Qt.point(0, 0))
+            stack.handleMove(Qt.point(-(t + 1), 0))
+            stack.handleMove(Qt.point(-(t + 11), 0))
+            stack.handleMove(Qt.point(-(t + 41), 0))
+            verify(stack._rightFlickDifference > 0, "forward flick")
+            compare(stack._upFlickDifference, 0)
+            compare(stack._downFlickDifference, 0)
+            stack.handleRelease()
+        }
     }
 }

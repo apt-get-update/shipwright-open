@@ -44,10 +44,12 @@
 // - Moves: one and a half times the start drag distance along the
 //   navigation axis, in a direction the page can go (horizontal: right is
 //   back, left is forward; vertical: both ways are back), takes the pointer
-//   over (the child that had it is cancelled). A drag that far across the
-//   axis first leaves the rest of the press to the view below (a list
-//   scrolls). A drag that far towards a direction the page cannot go moves
-//   the origin to the pointer. Another item that takes the pointer and keeps
+//   over (the child that had it is cancelled). In the horizontal style a
+//   drag that far across the axis first leaves the rest of the press to the
+//   view below (a list scrolls). Every move towards a direction the page
+//   cannot go moves the origin to the pointer. In the vertical style a
+//   forward swipe (left) takes over sideways. Another item that takes the
+//   pointer and keeps
 //   it (a Flickable dragging, MouseArea.preventStealing) cancels the press.
 // - After the take-over the flick differences follow the pointer, each
 //   direction from where the pointer is on the first move after the
