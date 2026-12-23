@@ -128,6 +128,18 @@ set_tests_properties(keel_silica_screencutouts PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_BINARY_DIR}/jollaphone-screen.json;QML_IMPORT_PATH=${KEEL_QML_OUTPUT_DIR};QML2_IMPORT_PATH=${KEEL_QML_OUTPUT_DIR};XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime;KEEL_SCREEN_CUTOUTS=[[310, 0, 414, 66]];KEEL_SCREEN_ROUNDED_CORNERS=[[35, 35, 35], [-35, 35, 35], [40, -40, 40], [-40, -40, 40]];KEEL_THEME_PIXEL_RATIO=1.5;KEEL_SCREEN_DIAGONAL=6.36"
     TIMEOUT 60)
 
+# PagedView's moveDragThreshold on a screen of invalid size (-1 x -1): Silica's
+# 540 px fallback, 540 / 6. (Qt's offscreen platform with no screen at all
+# aborts qmltestrunner, so that case is not run.)
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/invalid-screen.json"
+    "{\"screens\":[{\"name\":\"invalid\",\"x\":0,\"y\":0,\"width\":-1,\"height\":-1,\"logicalDpi\":96,\"logicalBaseDpi\":96,\"dpr\":1}]}\n")
+add_test(NAME keel_silica_pagedviewscreen
+    COMMAND ${KEEL_QMLTESTRUNNER} -import "${KEEL_QML_OUTPUT_DIR}"
+            -input "${CMAKE_CURRENT_SOURCE_DIR}/pagedviewscreen")
+set_tests_properties(keel_silica_pagedviewscreen PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_BINARY_DIR}/invalid-screen.json;QML_IMPORT_PATH=${KEEL_QML_OUTPUT_DIR};QML2_IMPORT_PATH=${KEEL_QML_OUTPUT_DIR};XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime"
+    TIMEOUT 60)
+
 # Look fidelity (Theme values, colours, ambience background, glass glow) on
 # an Xperia 10 profile: a 1080x2520 offscreen screen of 6.0", pixelRatio 1.75.
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/xperia10-screen.json"

@@ -414,6 +414,31 @@ Item {
             tryCompare(v, "moving", false)
         }
 
+        // The contentItem is a focus scope that has the focus
+        // (1-page-stack.adoc, PagedView "Defaults").
+        function test_content_item_is_a_focus_scope_with_focus() {
+            var v = create()
+            verify(v.contentItem.focus, "contentItem has the focus in the view")
+            v.forceActiveFocus()
+            tryVerify(function() { return v.activeFocus })
+            verify(v.contentItem.activeFocus, "a focus scope in the focus chain")
+        }
+
+        // The left button only (1-page-stack.adoc, PagedView "Defaults"): a
+        // right-button drag moves nothing. (The view has no mouse handlers of
+        // its own, so its accepted buttons show nowhere else on the host.)
+        function test_left_button_only() {
+            var v = create()
+            mousePress(v, 300, 300, Qt.RightButton)
+            mouseMove(v, 250, 300, -1, Qt.RightButton)
+            mouseMove(v, 200, 300, -1, Qt.RightButton)
+            mouseMove(v, 150, 300, -1, Qt.RightButton)
+            verify(!v.dragging)
+            mouseRelease(v, 150, 300, Qt.RightButton)
+            compare(v.currentIndex, 0)
+            compare(v.currentItem.x, 0)
+        }
+
         function test_current_page_direction_drives_the_axis() {
             var v = create({ "verticalAlignment": PagedView.AlignTop })
             v.currentItem.PagedView.direction = PagedView.TopToBottom

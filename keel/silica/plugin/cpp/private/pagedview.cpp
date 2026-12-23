@@ -43,16 +43,22 @@ KeelPagedView::KeelPagedView(QQuickItem *parent)
     // Both thresholds read once, here: they follow no later style-hint or
     // screen change. moveDragThreshold is Screen.width / 6, Silica's Screen
     // width being the primary screen's shorter side (screen.cpp).
+    // 540 without a primary screen or with an invalid size (1-page-stack.adoc,
+    // PagedView "Defaults").
     m_dragThreshold = QGuiApplication::styleHints()->startDragDistance();
-    if (const QScreen *screen = QGuiApplication::primaryScreen())
-        m_moveDragThreshold = qMin(screen->size().width(), screen->size().height()) / 6;
-    else
-        m_moveDragThreshold = 540 / 6;
-    // Child presses seen first (childMouseEventFilter).
+    const QScreen *screen = QGuiApplication::primaryScreen();
+    const QSize screenSize = screen ? screen->size() : QSize();
+    m_moveDragThreshold = (screenSize.isValid() ? qMin(screenSize.width(), screenSize.height()) : 540) / 6;
+    // The left button only (Silica's Control base takes them all), and child
+    // presses seen first (childMouseEventFilter).
+    setAcceptedMouseButtons(Qt::LeftButton);
     setFiltersChildMouseEvents(true);
     // The view's size, bound: a view may lay its contentItem out itself
     // (Silica's TabView binds contentItem.y and .height).
     m_content = new QQuickItem(this);
+    // A focus scope that has the focus inside the view's own.
+    m_content->setFlag(QQuickItem::ItemIsFocusScope);
+    m_content->setFocus(true);
     m_content->bindableWidth().setBinding([this] { return bindableWidth().value(); });
     m_content->bindableHeight().setBinding([this] { return bindableHeight().value(); });
     connect(m_content, &QQuickItem::widthChanged, this, &KeelPagedView::contentResized);
