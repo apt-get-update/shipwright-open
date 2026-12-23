@@ -15,7 +15,7 @@
 //   _ongoingTransitionCount    PageStack.qml counts its running transitions
 //   _currentContainer          the current page's container
 //   currentPage                the current page
-//   _noGrabbing                read-only
+//   _noGrabbing                the gesture runs without taking the pointer
 //   backNavigation, forwardNavigation
 //   navigationStyle            PageNavigation.Style: Horizontal 0 / Vertical 1
 //                              (pagenavigation.h)
@@ -108,7 +108,7 @@ class KeelPageStackBase : public KeelSilicaControl
     Q_PROPERTY(QQuickItem *_currentContainer READ currentContainer WRITE setCurrentContainer
                        NOTIFY currentContainerChanged)
     Q_PROPERTY(QQuickItem *currentPage READ currentPage WRITE setCurrentPage NOTIFY currentPageChanged)
-    Q_PROPERTY(bool _noGrabbing READ noGrabbing NOTIFY noGrabbingChanged)
+    Q_PROPERTY(bool _noGrabbing READ noGrabbing WRITE setNoGrabbing NOTIFY noGrabbingChanged)
 
 public:
     explicit KeelPageStackBase(QQuickItem *parent = nullptr);
@@ -135,6 +135,7 @@ public:
     QQuickItem *currentPage() const { return m_page.data(); }
     void setCurrentPage(QQuickItem *page);
     bool noGrabbing() const { return m_noGrabbing; }
+    void setNoGrabbing(bool noGrabbing);
 
     // The pointer in the current page's coordinates.
     Q_INVOKABLE bool handlePress(const QPointF &pos);

@@ -62,6 +62,14 @@ void KeelPageStackBase::setNavigationStyle(KeelPageNavigation::Style style)
         emit horizontalNavigationStyleChanged();
 }
 
+void KeelPageStackBase::setNoGrabbing(bool noGrabbing)
+{
+    if (noGrabbing == m_noGrabbing)
+        return;
+    m_noGrabbing = noGrabbing;
+    emit noGrabbingChanged();
+}
+
 void KeelPageStackBase::setOngoingTransitionCount(int count)
 {
     if (count == m_transitionCount)
@@ -217,6 +225,13 @@ bool KeelPageStackBase::handleMove(const QPointF &pos)
     if (latched && delta == m_delta)
         updateDifferences();
     setDelta(delta);
+    // As in Silica: without the pointer, a press that did not latch (another
+    // item held it) latches on the first move that gets here.
+    if (m_noGrabbing && !m_pressed) {
+        m_pressed = true;
+        emit pressed();
+        emit pressedChanged();
+    }
     return m_grabbing;
 }
 
