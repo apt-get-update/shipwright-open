@@ -180,7 +180,9 @@ Private.Window {
             t.press(0, middle, 270, 50).commit()
             t.move(0, middle, 270 + threshold / 2, 50).commit()
             t.move(0, middle, 271 + threshold, 50).commit()
-            verify(middle.DragFilter.canceled)
+            // Qt Quick delivers a held-back (compressed) touch move with
+            // the next frame.
+            tryCompare(middle.DragFilter, "canceled", true)
             t.release(0, middle, 271 + threshold, 50).commit()
             compare(clicks.count, 0)
             verify(!middle.DragFilter.canceled)

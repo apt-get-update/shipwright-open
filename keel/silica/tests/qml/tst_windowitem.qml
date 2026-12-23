@@ -13,9 +13,14 @@
 //  - with nested window items the nearest one owns the DragFilter (its
 //    edges are the ones tested, and it forwards the moves);
 //  - the window item takes no touch: a finger reaches the filter only as
-//    the mouse Qt Quick makes from a single touch point, also when the
-//    target takes touch itself; a two-point touch gives no mouse, and the
-//    touch events themselves reach no filter.
+//    the mouse Qt Quick makes from a touch point, also when the target
+//    takes touch itself. With two points Qt 6 makes the mouse from the
+//    first one only: the second point's moves, and the touch events
+//    themselves, reach no filter.
+// Qt Quick holds a touch move back (touch compression) and delivers it with
+// the next frame, or before the next press/release: so every touch move
+// here waits for a frame (moveTouch), and a cancel that a move makes is
+// awaited with tryCompare.
 import QtQuick 2.6
 import QtTest 1.0
 import Sailfish.Silica 1.0
@@ -117,6 +122,13 @@ Item {
             touchArea.begun = false
         }
 
+        // A touch move, then a frame: Qt Quick delivers a held-back
+        // (compressed) touch move with the next frame.
+        function moveTouch(t) {
+            t.commit()
+            wait(20)
+        }
+
         function test_noWindowItemNoFilter() {
             mousePress(outside, 100, 50)
             mouseMove(outside, 100 + threshold / 2, 50)
@@ -128,8 +140,9 @@ Item {
         function test_noWindowItemNoFilterTouch() {
             var t = touchEvent(outside)
             t.press(0, outside, 100, 50).commit()
-            t.move(0, outside, 100 + threshold / 2, 50).commit()
-            t.move(0, outside, 101 + threshold, 50).commit()
+            moveTouch(t.move(0, outside, 100 + threshold / 2, 50))
+            moveTouch(t.move(0, outside, 101 + threshold, 50))
+            wait(50)
             verify(!outside.DragFilter.canceled)
             t.release(0, outside, 101 + threshold, 50).commit()
         }
@@ -175,23 +188,26 @@ Item {
             mouseRelease(pressArea, 100, y)
         }
 
+        // Every step waits until the MouseArea has the move (or lost the
+        // press), so the filter has seen no more than the Flickable took.
         function test_movesAfterAStealTouch() {
             var t = touchEvent(pressArea)
             t.press(0, pressArea, 100, 150).commit()
             var y = 150
             for (var i = 0; i < 12 && pressArea.pressed; ++i) {
                 y -= 4
-                t.move(0, pressArea, 100, y).commit()
+                moveTouch(t.move(0, pressArea, 100, y))
+                tryVerify(function() { return !pressArea.pressed || pressArea.mouseY === y })
             }
             verify(!pressArea.pressed)
             verify(flick.moving || flick.dragging)
             verify(!pressArea.DragFilter.canceled)
             for (var j = 0; j < 40; ++j) {
                 y -= 4
-                t.move(0, pressArea, 100, y).commit()
+                moveTouch(t.move(0, pressArea, 100, y))
             }
             verify(150 - y > threshold)
-            verify(pressArea.DragFilter.canceled)
+            tryCompare(pressArea.DragFilter, "canceled", true)
             t.release(0, pressArea, 100, y).commit()
             verify(!pressArea.DragFilter.canceled)
         }
@@ -218,9 +234,10 @@ Item {
         function test_nestedTouch() {
             var t = touchEvent(innerArea)
             t.press(0, innerArea, 170, 100).commit()
-            t.move(0, innerArea, 170 - threshold / 2, 100).commit()
-            t.move(0, innerArea, 169 - threshold, 100).commit()
-            verify(innerArea.DragFilter.canceled)
+            moveTouch(t.move(0, innerArea, 170 - threshold / 2, 100))
+            verify(!innerArea.DragFilter.canceled)
+            moveTouch(t.move(0, innerArea, 169 - threshold, 100))
+            tryCompare(innerArea.DragFilter, "canceled", true)
             t.release(0, innerArea, 169 - threshold, 100).commit()
             verify(!innerArea.DragFilter.canceled)
         }
@@ -233,23 +250,30 @@ Item {
             t.press(0, touchArea, 170, 40).commit()
             verify(touchArea.begun)
             verify(!touchArea.DragFilter.canceled)
-            t.move(0, touchArea, 170 + threshold / 2, 40).commit()
-            t.move(0, touchArea, 171 + threshold, 40).commit()
-            verify(touchArea.DragFilter.canceled)
+            moveTouch(t.move(0, touchArea, 170 + threshold / 2, 40))
+            verify(!touchArea.DragFilter.canceled)
+            moveTouch(t.move(0, touchArea, 171 + threshold, 40))
+            tryCompare(touchArea.DragFilter, "canceled", true)
             t.release(0, touchArea, 171 + threshold, 40).commit()
             verify(!touchArea.DragFilter.canceled)
         }
 
-        // Two points: no mouse is made and the touch events are not
-        // forwarded, so the filter sees no move.
-        function test_twoPointTouchReachesNoFilter() {
+        // Two points: Qt 6 makes the mouse from the first point only. The
+        // second point's moves (and the touch events) reach no filter; the
+        // first point's do, as the mouse made from it.
+        function test_twoPointTouchOnlyTheFirstPointReachesTheFilter() {
             var t = touchEvent(touchArea)
             t.press(0, touchArea, 120, 40).press(1, touchArea, 220, 40).commit()
             verify(touchArea.begun)
-            t.move(0, touchArea, 120 + threshold / 2, 40).move(1, touchArea, 220 + threshold / 2, 40).commit()
-            t.move(0, touchArea, 121 + threshold, 40).move(1, touchArea, 221 + threshold, 40).commit()
+            moveTouch(t.move(1, touchArea, 220 + threshold / 2, 40))
+            moveTouch(t.move(1, touchArea, 221 + threshold, 40))
+            moveTouch(t.move(1, touchArea, 231 + threshold, 40))
+            wait(50)
             verify(!touchArea.DragFilter.canceled)
-            t.release(0, touchArea, 121 + threshold, 40).release(1, touchArea, 221 + threshold, 40).commit()
+            moveTouch(t.move(0, touchArea, 121 + threshold, 40))
+            tryCompare(touchArea.DragFilter, "canceled", true)
+            t.release(0, touchArea, 121 + threshold, 40).release(1, touchArea, 231 + threshold, 40).commit()
+            verify(!touchArea.DragFilter.canceled)
         }
     }
 }
