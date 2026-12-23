@@ -517,8 +517,14 @@ mod tests {
     // 224 -> 107/254; 21 of the 360 hues in all.
     #[test]
     fn remap_rounds_once_like_silica() {
-        for (h, s, v) in [(3, 126, 254), (6, 126, 255), (20, 126, 255), (224, 107, 254)] {
-            let c = from_hsv(h, 255, 255);
+        // Inputs whose 8-bit hue is exactly h (from_hsv(6, 255, 255) is
+        // #ff1900, hue 5.88: whole degree 5).
+        for (c, h, s, v) in [
+            (Rgba::rgb(0xff, 0x0d, 0), 3, 126, 254),
+            (Rgba::rgb(0xff, 0x1a, 0), 6, 126, 255),
+            (Rgba::rgb(0xff, 0x55, 0), 20, 126, 255),
+            (Rgba::rgb(0, 0x44, 0xff), 224, 107, 254),
+        ] {
             assert_eq!(hue_degrees(c), Some(h));
             assert_eq!(
                 highlight_from_color(c, ColorScheme::LightOnDark),

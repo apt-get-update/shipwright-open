@@ -261,23 +261,28 @@ TestCase {
         compare(String(Theme._homeBackgroundImage), "")
     }
 
-    // Palette.backgroundGlowColor is an ambience role (3-look.adoc,
-    // Silica::Palette: only secondaryHighlight, highlightBackground and
-    // highlightDimmer derive from the highlight): transparent black like
-    // Theme's, also on a palette with a highlight of its own (it was the
-    // highlight: Switch/TextSwitch/page-stack glows got a highlight halo).
+    // Palette.backgroundGlowColor on a dark ambience (3-look.adoc B18):
+    // transparent black like Theme's, also on a palette with a highlight of
+    // its own (it was the highlight: Switch/TextSwitch/page-stack glows got a
+    // highlight halo). A written glow is copied by children that write
+    // neither scheme nor highlight; one that writes its highlight takes the
+    // scheme default instead (B18 Palette role values).
     function test_palette_background_glow_native() {
         var o = Qt.createQmlObject("import Sailfish.Silica 1.0; SilicaItem { "
-                                   + "property alias inner: inner; "
-                                   + "SilicaItem { id: inner; palette.highlightColor: \"#ff0000\" } }",
+                                   + "property alias inner: inner; property alias plain: plain; "
+                                   + "SilicaItem { id: inner; palette.highlightColor: \"#ff0000\" } "
+                                   + "SilicaItem { id: plain } }",
                                    themeTest, "glowprobe")
         var g = o.palette.backgroundGlowColor
         compare([g.r, g.g, g.b, g.a], [0, 0, 0, 0])
         g = o.inner.palette.backgroundGlowColor
         compare([g.r, g.g, g.b, g.a], [0, 0, 0, 0])
-        // Still a writable role, inherited by the children.
+        // Still a writable role, inherited as is by a plain child.
         o.palette.backgroundGlowColor = "#00ff00"
-        verify(Qt.colorEqual(o.inner.palette.backgroundGlowColor, "#00ff00"))
+        verify(Qt.colorEqual(o.plain.palette.backgroundGlowColor, "#00ff00"),
+               "plain " + o.plain.palette.backgroundGlowColor)
+        g = o.inner.palette.backgroundGlowColor
+        compare([g.r, g.g, g.b, g.a], [0, 0, 0, 0])
         o.palette.backgroundGlowColor = undefined
         g = o.palette.backgroundGlowColor
         compare(g.a, 0)
