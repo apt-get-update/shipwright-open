@@ -61,6 +61,7 @@ signals:
     void screenMarginChanged();
     void orientationsChanged();
 
+public:
     // Called by the window item (KeelWindowItem) between begin() and end().
     bool eventFilter(QObject *watched, QEvent *event) override;
 
