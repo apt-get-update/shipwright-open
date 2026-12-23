@@ -19,7 +19,7 @@
 
 Name:       shipwright-keel-silica
 Version:    0.1.0
-Release:    36.13
+Release:    36.14
 Summary:    Sailfish.Silica compatibility module for Qt6 apps (Keel)
 # Clean-room QML and C++ are Shipwright's; most QML files are Silica's own
 # BSD-3-Clause QML (Jolla Ltd), ported to Qt 6: keel/silica/PROVENANCE.md
@@ -152,6 +152,12 @@ systemctl-user try-restart 'booster-keel@*.service' >/dev/null 2>&1 || :
 %{_datadir}/doc/%{name}
 
 %changelog
+* Wed Dec 23 2026 apt-get-update <spam@neptune.one> - 0.1.0-36.14
+- Pulley menus open, snap and bounce as in Silica, also with a finger; switches lose the coloured halo.
+- Context menu items are white again; theme icons follow the ambience colour as it changes.
+- The page stack, PagedView and AnimatedLoader follow Silica's press, page and load rules.
+- App wallpapers with Silica's glass blur and cross-fade; DragFilter on a window item.
+- Lighter on the phone: one link parser thread, fewer repaints and shared textures.
 * Tue Dec 22 2026 apt-get-update <spam@neptune.one> - 0.1.0-36.13
 - PagedView, TouchBlocker, TextBaseItem and PageStackBase are native items, and every control builds on a Silica Control base.
 - The keyboard background and glass, OverlayGradient, rounded window corners and single-drawn corners look as in Silica.
