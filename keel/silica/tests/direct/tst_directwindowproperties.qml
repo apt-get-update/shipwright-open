@@ -67,4 +67,24 @@ TestCase {
         app._opaque = false
         compare(Shell.opaqueRect(win), Qt.rect(0, 0, 0, 0))
     }
+
+    function test_windowOpacity() {
+        // Sent as a number, Lipstick fades the surface (Silica's
+        // WINDOW_OPACITY); the app does not fade its content for it too.
+        compare(prop("WINDOW_OPACITY"), 1.0)
+        app._windowOpacity = 0.25
+        compare(prop("WINDOW_OPACITY"), 0.25)
+        compare(app.contentItem.parent.opacity, 1.0)
+        app._windowOpacity = 1.0
+        compare(prop("WINDOW_OPACITY"), 1.0)
+    }
+
+    function test_zcategorySilica() {
+        // Only a window whose cover is the primary Lipstick window says
+        // CATEGORY=silica; by default no CATEGORY at all.
+        compare(app._coverIsPrimaryWindow, false)
+        compare(prop("CATEGORY"), undefined)
+        app._coverIsPrimaryWindow = true
+        compare(prop("CATEGORY"), "silica")
+    }
 }

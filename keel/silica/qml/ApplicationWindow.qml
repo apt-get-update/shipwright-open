@@ -79,8 +79,12 @@ Item {
     readonly property color _backgroundColor: window.background.color.a > 0 ? window.background.color
                                                                            : Theme.rgba(Theme.overlayBackgroundColor, 0)
     property color dimmedRegionColor: Theme.highlightDimmerColor
-    // Faded out and in by Silica's page orientation transition.
+    // Faded out and in by Silica's page orientation transition. In direct
+    // mode Lipstick fades the window (WINDOW_OPACITY); else the content does.
     property real _windowOpacity: 1.0
+    // The cover is the app's primary Lipstick window (Silica's
+    // _coverIsPrimaryWindow): CATEGORY=silica here, silica-cover on the cover.
+    property bool _coverIsPrimaryWindow: false
     // The window is cut round where the screen's corners are (Silica's
     // RoundedWindowCorners; BSD ApplicationWindow: true).
     property bool _roundedCorners: true
@@ -264,7 +268,7 @@ Item {
             fill: parent
             bottomMargin: Math.max(window.bottomMargin, stack.imSize)
         }
-        opacity: window._windowOpacity * dimming
+        opacity: (Shell.direct ? 1.0 : window._windowOpacity) * dimming
         property real dimming: window._dimScreen ? Theme.opacityLow : 1.0
         Behavior on dimming { FadeAnimation { id: dimAnimation } }
         // Text selection handles zoom the content (Silica's BSD TextBase.qml).
@@ -482,6 +486,11 @@ Item {
             // prepared: in direct mode it must carry CATEGORY=cover before
             // its first buffer reaches Lipstick.
             property bool _prepared: false
+            readonly property bool _primary: window._coverIsPrimaryWindow
+            function _link(): void {
+                Shell.setCoverPrimary(coverWindow, window.QtWindow.Window.window, _primary)
+            }
+            on_PrimaryChanged: _link()
             title: Shell.coverTitle + (Qt.application.name !== "" ? ":" + Qt.application.name : "")
             transientParent: null
             width: Theme.coverSizeLarge.width
@@ -490,6 +499,7 @@ Item {
             visible: _prepared
             Component.onCompleted: {
                 Shell.prepareCoverWindow(coverWindow)
+                coverWindow._link()
                 var item = window._loadCover()
                 if (item) {
                     item.parent = coverWindow.contentItem
@@ -526,9 +536,17 @@ Item {
         readonly property bool haveCover: window._haveCoverHint
         readonly property rect backgroundRect: window._backgroundRect
         readonly property rect opaqueRect: window._opaque ? window._backgroundRect : Qt.rect(0, 0, 0, 0)
+        readonly property real windowOpacity: window._windowOpacity
+        readonly property bool coverIsPrimary: window._coverIsPrimaryWindow
         function send(name: string, value: var): void {
             if (qtWindow)
                 Shell.setAppWindowProperty(qtWindow, name, value)
+        }
+        // CATEGORY=silica only for a primary-window cover; never cleared
+        // (Silica writes no CATEGORY otherwise).
+        function sendCategory(): void {
+            if (coverIsPrimary)
+                send("CATEGORY", "silica")
         }
         // Only a non-empty rect is sent, as Silica.
         function sendRect(): void {
@@ -542,12 +560,16 @@ Item {
         onQtWindowChanged: {
             send("BACKGROUND_VISIBLE", backgroundVisible)
             send("SAILFISH_HAVE_COVER", haveCover)
+            sendCategory()
+            send("WINDOW_OPACITY", windowOpacity)
             sendRect()
             sendOpaque()
             sendAttributes()
         }
         onBackgroundVisibleChanged: send("BACKGROUND_VISIBLE", backgroundVisible)
         onHaveCoverChanged: send("SAILFISH_HAVE_COVER", haveCover)
+        onCoverIsPrimaryChanged: sendCategory()
+        onWindowOpacityChanged: send("WINDOW_OPACITY", windowOpacity)
         onBackgroundRectChanged: sendRect()
         onOpaqueRectChanged: sendOpaque()
 

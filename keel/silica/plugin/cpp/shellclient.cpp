@@ -467,6 +467,23 @@ void ShellClient::prepareCoverWindow(QObject *object)
     updateCoverStatus();
 }
 
+void ShellClient::setCoverPrimary(QObject *coverObject, QObject *mainObject, bool primary)
+{
+    auto *cover = qobject_cast<QWindow *>(coverObject);
+    auto *main = qobject_cast<QWindow *>(mainObject);
+    if (!m_direct || !cover)
+        return;
+    if (!primary || !main) {
+        setWindowProperty(cover, QStringLiteral("CATEGORY"), QStringLiteral("cover"));
+        return;
+    }
+    setWindowProperty(cover, QStringLiteral("CATEGORY"), QStringLiteral("silica-cover"));
+    setWindowProperty(cover, QStringLiteral("SAILFISH_COVER_WINDOW"),
+                      QStringLiteral("__winref:%1").arg(windowLinkId(cover)));
+    setWindowProperty(cover, QStringLiteral("SAILFISH_APPLICATION_WINDOW"),
+                      QStringLiteral("__winref:%1").arg(windowLinkId(main)));
+}
+
 void ShellClient::onWindowVisibleChanged(bool visible)
 {
     if (!visible)

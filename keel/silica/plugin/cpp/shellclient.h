@@ -120,6 +120,12 @@ public:
     // cover: creates its platform window and sets CATEGORY=cover, which Qt's
     // wl-shell integration sends before the first buffer. No-op otherwise.
     Q_INVOKABLE void prepareCoverWindow(QObject *object);
+    // Direct mode: the cover window `cover`'s link to the app window `main`
+    // (QWindows), as Silica's cover window: with `primary` (the app's
+    // _coverIsPrimaryWindow) the cover is the app's primary Lipstick window,
+    // CATEGORY=silica-cover with SAILFISH_COVER_WINDOW and
+    // SAILFISH_APPLICATION_WINDOW linking both; else CATEGORY=cover.
+    Q_INVOKABLE void setCoverPrimary(QObject *cover, QObject *main, bool primary);
     // Direct mode: a Lipstick window property on `object` (a QWindow), for
     // QML (the cover's TRANSPARENT). No-op otherwise.
     Q_INVOKABLE void setLipstickProperty(QObject *object, const QString &name, const QVariant &value) const;
