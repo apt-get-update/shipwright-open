@@ -446,14 +446,30 @@ Item {
             mouseRelease(v, 150, 300)
             tryCompare(v, "moving", false)
             compare(v.currentIndex, 1)
-            // The page slid from stays the alternate; page 2, cached, is not.
+            // At rest there is no alternate: the page slid from, kept, is
+            // not given (phone-values.adoc, probe pagedview), nor page 2.
             compare(v.itemAt(1), v.currentItem)
-            compare(v.itemAt(0).pageIndex, 0)
+            compare(v.itemAt(0), null, "slid from, at rest")
             compare(v.itemAt(2), null)
+            // During an animated move the page slid from is the alternate,
+            // until the move ends.
             v.moveTo(3)
             compare(v.itemAt(1).pageIndex, 1, "slid from")
             compare(v.itemAt(0), null)
             tryCompare(v, "moving", false)
+            compare(v.itemAt(3), v.currentItem)
+            compare(v.itemAt(1), null, "slid from, after the move")
+            // A drag that springs back leaves no alternate either.
+            mousePress(v, 300, 300)
+            mouseMove(v, 280, 300, 100, Qt.LeftButton)
+            mouseMove(v, 260, 300, 100, Qt.LeftButton)
+            mouseMove(v, 240, 300, 100, Qt.LeftButton)
+            verify(v.dragging)
+            compare(v.itemAt(4).pageIndex, 4, "pulled in")
+            mouseRelease(v, 240, 300)
+            tryCompare(v, "moving", false)
+            compare(v.currentIndex, 3)
+            compare(v.itemAt(4), null, "sprung back")
         }
 
         function test_move_to() {

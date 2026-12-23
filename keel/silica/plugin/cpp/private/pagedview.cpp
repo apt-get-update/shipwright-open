@@ -416,6 +416,7 @@ void KeelPagedView::moveTo(int index, Transition transition)
     if (transition == Immediate) {
         m_animation->stop();
         m_transitionFrom = -1;
+        m_alternateIndex = -1;
         setOffset(0);
         setCurrent(index);
         layout();
@@ -424,8 +425,8 @@ void KeelPagedView::moveTo(int index, Transition transition)
     }
 }
 
-// The current or the alternate page, else null (even for a cached page);
-// nothing is made.
+// The current or the alternate page (the one a drag or a move slides in or
+// out, none at rest), else null (even for a cached page); nothing is made.
 QQuickItem *KeelPagedView::itemAt(int index) const
 {
     if (index < 0 || (index != m_currentIndex && index != m_alternateIndex))
@@ -759,6 +760,12 @@ void KeelPagedView::setCurrentItem(QQuickItem *item)
 
 void KeelPagedView::setOffset(qreal offset)
 {
+    // At rest there is no alternate page: itemAt() gives the current page
+    // only (phone-values.adoc, probe pagedview). Cleared before the pages
+    // and exposedItems change, so a binding on them (TabButton's
+    // itemAt(tabIndex)) sees it.
+    if (offset == 0)
+        m_alternateIndex = -1;
     if (offset == m_offset)
         return;
     m_offset = offset;
