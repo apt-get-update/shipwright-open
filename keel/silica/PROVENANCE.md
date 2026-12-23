@@ -971,6 +971,7 @@ says where its names come from.
 | Silica translations | - | C++ `plugin/cpp/private/translator.*` | `qsTrId()` in BSD QML |
 | `Screen` | public | C++ `plugin/cpp/screen.*` | Silica documentation; BSD QML (`topCutout`, corners) |
 | `Format`, `Formatter` | public | C++ `plugin/cpp/format.*` | public API listing (2014) |
+| `PageNavigation` (enums) | public | C++ `plugin/cpp/private/pagenavigation.h` (`plugin/cpp/pagenavigationtype.h` exports it; Sailfish.Silica.private has it anonymous, the type of `PageStackBase.navigationStyle`) | Keel's Silica specification (1-page-stack.adoc, enum holders: values and the `None` alias) |
 | `Clipboard`, `StandardPaths`, `EnterKey`, `ButtonLayout` | public | C++ `plugin/cpp/*.h` | Silica documentation |
 | `Theme` | public | C++ `plugin/cpp/theme.h`, `theme.cpp`, colours from Rust `plugin/src/ambience.rs`, `config.rs`, `palette.rs` | Silica documentation; BSD QML |
 | `image://theme` | public | C++ `plugin/cpp/themeimageprovider.*` | Silica documentation |
@@ -1003,7 +1004,7 @@ BSD QML uses; Silica's own files are proprietary or native.
   `SilicaItem`, `SilicaControl`, `Theme`, `TouchBlocker`, `TextEditor` and
   the enum holders (`BusyIndicatorSize`, `CutoutMode`, `DateTime`,
   `DialogResult`, `DialogStatus`, `Dock`, `FocusBehavior`, `OpacityRamp`,
-  `Orientation`, `PageNavigation`, `PageStackAction`, `PageStatus`,
+  `Orientation`, `PageStackAction`, `PageStatus`,
   `TouchInteraction`, `TruncationMode`), from the public documentation; enum
   values are Keel's unless the public API listing gives them.
 - `SilicaWebView` (`qml/SilicaWebView.qml`, `qml/private/WebKitExperimental.qml`):

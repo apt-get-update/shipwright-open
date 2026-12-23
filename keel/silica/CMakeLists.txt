@@ -293,6 +293,7 @@ qt_add_qml_module(silicaprivateplugin
         plugin/cpp/private/misc.cpp plugin/cpp/private/misc.h
         plugin/cpp/private/windowbackground.cpp plugin/cpp/private/windowbackground.h
         plugin/cpp/private/animatedloader.cpp plugin/cpp/private/animatedloader.h
+        plugin/cpp/private/pagenavigation.h
         plugin/cpp/private/pagestackgesture.cpp plugin/cpp/private/pagestackgesture.h
         plugin/cpp/private/pagedview.cpp plugin/cpp/private/pagedview.h
         plugin/cpp/private/swipegesturearea.cpp plugin/cpp/private/swipegesturearea.h
@@ -353,6 +354,7 @@ qt_add_qml_module(silicaplugin
         plugin/cpp/format.cpp plugin/cpp/format.h
         plugin/cpp/urlresolver.cpp plugin/cpp/urlresolver.h
         plugin/cpp/windowdefaults.h
+        plugin/cpp/pagenavigationtype.h plugin/cpp/private/pagenavigation.h
         plugin/cpp/private/translator.cpp plugin/cpp/private/translator.h
         plugin/cpp/private/touchblocker.cpp plugin/cpp/private/touchblocker.h
 )
