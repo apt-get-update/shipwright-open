@@ -19,6 +19,8 @@ Item {
 
     Component { id: pageComponent; Page { } }
     Component { id: verticalPageComponent; Page { navigationStyle: PageNavigation.Vertical } }
+    Component { id: forwardOnlyComponent; Page { forwardNavigation: true } }
+    Component { id: blockedDialogComponent; Dialog { canAccept: false } }
 
     // A bare PageStackBase whose page is not inside its container: the
     // container's position counts on its own.
@@ -185,6 +187,41 @@ Item {
             mouseRelease(win, 100 + capture + 30, 400)
             tryCompare(win.pageStack, "busy", false)
             compare(win.pageStack.depth, 2, "a swipe that went back is no back navigation")
+        }
+
+        // A forward flick with no attached or pending page: the page below
+        // never peeks in from the right.
+        function test_forward_flick_does_not_peek_the_page_below() {
+            win.pageStack.push(forwardOnlyComponent, {}, PageStackAction.Immediate)
+            var below = win.pageStack.previousPage()
+            mousePress(win, 500, 400)
+            for (var x = 480; x >= 100; x -= 20)
+                mouseMove(win, x, 400, 10)
+            verify(win.pageStack._rightFlickDifference > win.pageStack._flickThreshold, "forward flick past the threshold")
+            verify(!below.visible, "no peek at the page below on a forward flick")
+            mouseRelease(win, 100, 400)
+        }
+
+        // A forward flick past the threshold that opens no page (a dialog
+        // that cannot accept) slides the page back, the page below unseen.
+        function test_forward_flick_that_opens_no_page_snaps_back() {
+            win.pageStack.push(blockedDialogComponent, {}, PageStackAction.Immediate)
+            var below = win.pageStack.previousPage()
+            var page = win.pageStack.currentPage
+            var depth = win.pageStack.depth
+            mousePress(win, 500, 400)
+            for (var x = 480; x >= 100; x -= 20)
+                mouseMove(win, x, 400, 10)
+            verify(win.pageStack._rightFlickDifference > win.pageStack._flickThreshold, "forward flick past the threshold")
+            var container = page.__stack_container
+            verify(container.dragOffset !== undefined && container.dragOffset !== 0, "the page follows the flick")
+            verify(!below.visible, "no peek at the page below")
+            mouseRelease(win, 100, 400)
+            tryCompare(win.pageStack, "busy", false)
+            compare(win.pageStack.depth, depth, "no page opened")
+            compare(win.pageStack.currentPage, page)
+            tryCompare(container, "dragOffset", 0, 2000, "the page slides back")
+            verify(!below.visible, "the page below stays hidden")
         }
 
         // Only the navigation axis takes the later origin; the other
