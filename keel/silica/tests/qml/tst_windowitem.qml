@@ -14,9 +14,9 @@
 //    edges are the ones tested, and it forwards the moves);
 //  - the window item takes no touch: a finger reaches the filter only as
 //    the mouse Qt Quick makes from a touch point, also when the target
-//    takes touch itself. With two points Qt 6 makes the mouse from the
-//    first one only: the second point's moves, and the touch events
-//    themselves, reach no filter.
+//    takes touch itself. With two points on a MouseArea the first point is
+//    the mouse; on a target that takes touch, each point that moves makes
+//    one. The touch events themselves reach no filter.
 // Qt Quick holds a touch move back (touch compression) and delivers it with
 // the next frame, or before the next press/release: so every touch move
 // here waits for a frame (moveTouch), and a cancel that a move makes is
@@ -258,21 +258,37 @@ Item {
             verify(!touchArea.DragFilter.canceled)
         }
 
-        // Two points: Qt 6 makes the mouse from the first point only. The
-        // second point's moves (and the touch events) reach no filter; the
-        // first point's do, as the mouse made from it.
-        function test_twoPointTouchOnlyTheFirstPointReachesTheFilter() {
+        // Two points, two cases (Qt 6's mouse made from touch, for a window
+        // item that takes no touch; the touch events reach no filter).
+        // On a MouseArea (it takes no touch) the first point is the mouse
+        // for the whole touch: the second point's moves reach no filter.
+        function test_twoPointTouchOnAMouseAreaOnlyTheFirstPoint() {
+            var t = touchEvent(innerArea)
+            t.press(0, innerArea, 100, 100).press(1, innerArea, 200, 100).commit()
+            verify(innerArea.pressed)
+            moveTouch(t.move(1, innerArea, 200 + threshold / 2, 100))
+            moveTouch(t.move(1, innerArea, 201 + threshold, 100))
+            moveTouch(t.move(1, innerArea, 211 + threshold, 100))
+            wait(50)
+            verify(!innerArea.DragFilter.canceled)
+            moveTouch(t.move(0, innerArea, 101 + threshold, 100))
+            tryCompare(innerArea.DragFilter, "canceled", true)
+            t.release(0, innerArea, 101 + threshold, 100).release(1, innerArea, 211 + threshold, 100).commit()
+            verify(!innerArea.DragFilter.canceled)
+        }
+
+        // On a target that takes touch no point stays the mouse: Qt 6 offers
+        // the window item a mouse made from each point that moves, at that
+        // point's position. So the second finger alone (100 px from the
+        // first's press) cancels.
+        function test_twoPointTouchOnATouchTargetTheMovedPoint() {
             var t = touchEvent(touchArea)
             t.press(0, touchArea, 120, 40).press(1, touchArea, 220, 40).commit()
             verify(touchArea.begun)
-            moveTouch(t.move(1, touchArea, 220 + threshold / 2, 40))
-            moveTouch(t.move(1, touchArea, 221 + threshold, 40))
-            moveTouch(t.move(1, touchArea, 231 + threshold, 40))
-            wait(50)
             verify(!touchArea.DragFilter.canceled)
-            moveTouch(t.move(0, touchArea, 121 + threshold, 40))
+            moveTouch(t.move(1, touchArea, 221, 40))
             tryCompare(touchArea.DragFilter, "canceled", true)
-            t.release(0, touchArea, 121 + threshold, 40).release(1, touchArea, 231 + threshold, 40).commit()
+            t.release(0, touchArea, 120, 40).release(1, touchArea, 221, 40).commit()
             verify(!touchArea.DragFilter.canceled)
         }
     }
