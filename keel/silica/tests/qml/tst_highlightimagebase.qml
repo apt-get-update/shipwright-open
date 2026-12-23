@@ -6,8 +6,7 @@
 // and 3-look.adoc: Silica's 9 properties (palette, highlighted, color,
 // highlightColor, colorWeight, monochromeWeight, fillMode,
 // horizontalAlignment, verticalAlignment) with their change signals. The
-// native colorWeight/monochromeWeight blend is an open spec question: only
-// the API is checked here.
+// colorWeight/monochromeWeight blend itself: tst_highlightimagetint.qml.
 import QtQuick 2.6
 import QtTest 1.0
 import Sailfish.Silica 1.0
