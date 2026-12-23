@@ -285,6 +285,26 @@ if(KEEL_XVFB_RUN)
         TIMEOUT 120)
 endif()
 
+# Performance fixes seen as counts (tests/perf/tst_perf.cpp): GlassItem and
+# OverlayGradientBase share their textures, shaders found after the first
+# frame, one RoundedWindowCorners connection, the page stack's drag distance
+# read at the press. The GPU cases skip on the offscreen software scene graph
+# and run as keel_silica_perf_gl under Xvfb.
+qt_add_executable(tst_keel_perf perf/tst_perf.cpp)
+target_include_directories(tst_keel_perf PRIVATE ../plugin/cpp/private)
+target_compile_definitions(tst_keel_perf PRIVATE KEEL_QML_DIR="${KEEL_QML_OUTPUT_DIR}")
+target_link_libraries(tst_keel_perf PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickPrivate Qt6::Test)
+add_dependencies(tst_keel_perf silicaplugin silicaprivateplugin silicacoreplugin keelplugin)
+add_test(NAME keel_silica_perf COMMAND tst_keel_perf)
+set_tests_properties(keel_silica_perf PROPERTIES
+    ENVIRONMENT "${_keel_test_env};QSG_RENDER_LOOP=basic" TIMEOUT 120)
+if(KEEL_XVFB_RUN)
+    add_test(NAME keel_silica_perf_gl COMMAND ${KEEL_XVFB_RUN} -a $<TARGET_FILE:tst_keel_perf>)
+    set_tests_properties(keel_silica_perf_gl PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=xcb;QT_QUICK_BACKEND=rhi;QSG_RHI_BACKEND=opengl;QSG_RENDER_LOOP=basic;QML_IMPORT_PATH=${KEEL_QML_OUTPUT_DIR};XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime"
+        TIMEOUT 120)
+endif()
+
 # Label text format: markup in a PlainText Label (or under a window's
 # _defaultLabelFormat: Text.PlainText) loads no images, remote or local.
 find_package(Qt6 REQUIRED COMPONENTS Network)
