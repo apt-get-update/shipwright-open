@@ -108,6 +108,20 @@ if(TARGET Qt6::QuickPrivate)
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
 endif()
 
+# WallpaperWindow (plugin/cpp/private/wallpaperwindow.cpp): when it is shown
+# and the CATEGORY window property it sets on its surface.
+if(TARGET Qt6::GuiPrivate)
+    qt_add_executable(tst_keel_wallpaperwindow wallpaperwindow/tst_wallpaperwindow.cpp
+        ../plugin/cpp/private/wallpaperwindow.cpp ../plugin/cpp/private/wallpaperwindow.h)
+    target_compile_definitions(tst_keel_wallpaperwindow PRIVATE KEEL_HAVE_QPA)
+    target_include_directories(tst_keel_wallpaperwindow PRIVATE ../plugin/cpp/private)
+    target_link_libraries(tst_keel_wallpaperwindow PRIVATE
+        Qt6::Core Qt6::Gui Qt6::GuiPrivate Qt6::Qml Qt6::Quick Qt6::Test)
+    add_test(NAME keel_silica_wallpaperwindow COMMAND tst_keel_wallpaperwindow)
+    set_tests_properties(keel_silica_wallpaperwindow PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+endif()
+
 # PreeditText's preedit from the platform input context (textsupport.cpp),
 # with a fake input context plugin (QT_IM_MODULE=keelfake).
 if(TARGET Qt6::GuiPrivate)

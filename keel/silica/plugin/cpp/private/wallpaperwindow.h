@@ -11,15 +11,24 @@
 // * windowVisible (default false); parentWindow (weak, default null);
 //   windowWidth / windowHeight read the window's geometry; writes <= 0 are
 //   ignored, others resize the window.
-// * parentWindow becomes the transient parent; its events are filtered (its
-//   platform surface being created) and its visibility followed.
-// * Shown iff windowVisible, width >= 0, height >= 0, and the parent exists
-//   and is visible; re-evaluated through one posted event (several changes
-//   coalesce) after windowVisible or size changes, when the parent's
-//   visibility changes and when the parent's platform surface is created.
-//
-// Not in Keel: the platform window property native sets on its own surface
-// creation (a Wayland surface hint for Lipstick, name not in the spec).
+// * parentWindow becomes the transient parent (set before the window is ever
+//   shown, so the shell creates its surface as a transient of the app's);
+//   its events are filtered (its platform surface being created) and its
+//   visibility followed. Never a child window: no QWindow parent, no flags.
+// * Shown iff windowVisible, width >= 1, height >= 1, and the parent exists,
+//   is visible and already has a platform window (native handle);
+//   re-evaluated through one posted event (several changes coalesce) after
+//   windowVisible or size changes, when the parent's visibility changes and
+//   when the parent's platform surface is created, and at once at the end of
+//   a parent change. setVisible is called with the result every time.
+// * On its own platform surface creation (with a native handle) it sets the
+//   platform window property CATEGORY = "wallpaper": Lipstick then takes the
+//   surface as the app's wallpaper (drawn under the app window instead of the
+//   ambience), not as an app window. Recorded in the dynamic property
+//   keelLipstickSent like ShellClient::setWindowProperty (Shell.lipstickProperty
+//   reads it back), since not every platform reads window properties back.
+// * Nothing else: no colour, flags, content orientation or
+//   BACKGROUND_ATTRIBUTES on this window.
 #ifndef KEEL_WALLPAPERWINDOW_H
 #define KEEL_WALLPAPERWINDOW_H
 
@@ -61,6 +70,7 @@ protected:
 private:
     void scheduleVisibility();
     void updateVisibility();
+    void setCategory();
 
     bool m_windowVisible = false;
     bool m_visibilityPending = false;
