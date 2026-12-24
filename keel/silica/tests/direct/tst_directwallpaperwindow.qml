@@ -4,7 +4,8 @@
 // it has the app window as transient parent and is no app window for
 // Lipstick, so ApplicationWindow.activate() (Shell.activate()) raises and
 // activates the app window, never the wallpaper window; and it gets no
-// content orientation (Lipstick turns it with the app window).
+// content orientation (Lipstick turns it with the app window), not even
+// while it has no transient parent yet.
 import QtQuick
 import QtQuick.Window
 import QtTest
@@ -57,16 +58,25 @@ TestCase {
         return { wallpaper: wallpaper, appWindow: appWindow }
     }
 
+    // Which window has the focus: its root item has active focus.
+    // (QWindow.active is true for a window and its transient children as
+    // soon as either of them has the focus, so it cannot tell them apart.)
+    function focused(window) {
+        return window.contentItem.activeFocus
+    }
+
     function test_activateSkipsTheWallpaperWindow() {
         var w = wallpaperUnder()
         // Only these two are visible top-level windows now.
         test.Window.window.visible = false
-        // Shown last: the offscreen platform focused it.
-        tryVerify(function() { return w.wallpaper.active })
-        verify(!w.appWindow.active)
+        // The wallpaper window has the focus, not the app window.
+        w.wallpaper.requestActivate()
+        tryVerify(function() { return focused(w.wallpaper) })
+        verify(!focused(w.appWindow))
         Shell.activate()
-        tryCompare(w.appWindow, "active", true)
-        compare(w.wallpaper.active, false)
+        tryVerify(function() { return focused(w.appWindow) })
+        compare(focused(w.wallpaper), false)
+        compare(w.appWindow.active, true)
     }
 
     function test_noContentOrientationOnTheWallpaperWindow() {

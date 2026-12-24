@@ -833,9 +833,11 @@ void ShellClient::applyContentOrientation()
     const QWindowList windows = QGuiApplication::topLevelWindows();
     for (QWindow *w : windows) {
         // Covers are drawn by Lipstick in its own orientation; a window with
-        // a transient parent (the app's WallpaperWindow) sets none: Lipstick
-        // turns it with the app window.
-        if (!isCoverWindow(w) && !w->transientParent() && w->contentOrientation() != o)
+        // a transient parent sets none, and a WallpaperWindow never does,
+        // even before it has its parent (Lipstick turns it with the app
+        // window).
+        if (!isCoverWindow(w) && !w->transientParent() && !w->inherits("KeelWallpaperWindow")
+                && w->contentOrientation() != o)
             w->reportContentOrientationChange(o);
     }
 }
