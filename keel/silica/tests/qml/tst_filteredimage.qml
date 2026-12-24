@@ -724,13 +724,14 @@ Item {
         }
 
         function test_internal_types() {
-            // Public names: GlassBlur and the Filters singleton. GlassBlurDark,
-            // GlassBlurLight, CommonFilters and PlatformFilters are internal
-            // to the module (spec section 9 B18 Q14): only its files name them.
+            // Public names: GlassBlur, PlatformFilters and the Filters
+            // singleton. GlassBlurDark, GlassBlurLight and CommonFilters are
+            // internal to the module (spec section 9 B18 Q14, section 1 24/12
+            // list): only its files name them.
             var pub = Qt.createQmlObject("import Sailfish.Silica.Background 1.0; GlassBlur {}", root, "public")
             verify(pub, "GlassBlur is public")
             pub.destroy()
-            var internal = ["GlassBlurDark", "GlassBlurLight", "CommonFilters", "PlatformFilters"]
+            var internal = ["GlassBlurDark", "GlassBlurLight", "CommonFilters"]
             for (var i = 0; i < internal.length; ++i) {
                 var threw = false
                 try {

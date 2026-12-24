@@ -409,14 +409,19 @@ set(_silica_background_qml background/ColorBackground.qml background/Corners.qml
     background/PlatformKeyboardMaterials.qml background/CommonKeyboardMaterials.qml
     background/FilteredImage.qml background/GlassBlur.qml background/GlassBlurDark.qml
     background/GlassBlurLight.qml background/CommonFilters.qml
-    background/PlatformFilters.qml background/Filters.qml)
+    background/PlatformFilters.qml background/Filters.qml
+    background/ConvolutionFilter.qml background/RepeatFilter.qml background/ResizeFilter.qml
+    background/SequenceFilter.qml background/ShaderFilter.qml background/ThemeWallpaper.qml)
 keel_qml_overrides(_silica_background_qml)
 set_source_files_properties(background/KeyboardMaterials.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(background/Filters.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
-# Internal in the module's qmldir (spec section 9 B18 Q14): only the module's
-# files name them; the public names are GlassBlur and the Filters singleton.
+# Internal in the module's qmldir (spec section 1, 24/12 list, and section 9
+# B18 Q14): only the module's files name them. PlatformFilters is public
+# (beside GlassBlur and the Filters singleton); the keyboard materials are
+# public only as the KeyboardMaterials singleton.
 set_source_files_properties(background/GlassBlurDark.qml background/GlassBlurLight.qml
-    background/CommonFilters.qml background/PlatformFilters.qml PROPERTIES QT_QML_INTERNAL_TYPE TRUE)
+    background/CommonFilters.qml background/CommonKeyboardMaterials.qml
+    background/PlatformKeyboardMaterials.qml PROPERTIES QT_QML_INTERNAL_TYPE TRUE)
 foreach(_f IN LISTS _silica_background_qml)
     get_filename_component(_name "${_f}" NAME)
     set_source_files_properties(${_f} PROPERTIES QT_RESOURCE_ALIAS "${_name}")
