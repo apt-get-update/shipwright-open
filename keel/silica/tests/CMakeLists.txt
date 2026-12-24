@@ -361,6 +361,11 @@ keel_use_dconf(tst_keel_themeicons)
 target_include_directories(tst_keel_themeicons PRIVATE ../plugin/cpp)
 target_compile_definitions(tst_keel_themeicons PRIVATE KEEL_QML_DIR="${KEEL_QML_OUTPUT_DIR}")
 target_link_libraries(tst_keel_themeicons PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickPrivate Qt6::Test)
+# Keel's glass pattern tile at the Silica plugin's resource path, for the
+# graphic-shader-texture stand-in (the test links the provider, not the plugin).
+set_source_files_properties(../ambience/glass-pattern.png PROPERTIES QT_RESOURCE_ALIAS "ambience/glass-pattern.png")
+qt_add_resources(tst_keel_themeicons "keel_themeicons_tile" PREFIX "/qt/qml/Sailfish/Silica"
+    FILES ../ambience/glass-pattern.png)
 add_dependencies(tst_keel_themeicons silicaplugin keelplugin)
 add_test(NAME keel_silica_themeicons COMMAND tst_keel_themeicons)
 set_tests_properties(keel_silica_themeicons PROPERTIES ENVIRONMENT "${_keel_test_env}" TIMEOUT 60)

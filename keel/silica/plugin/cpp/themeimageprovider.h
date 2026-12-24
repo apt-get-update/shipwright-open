@@ -26,7 +26,13 @@
 //      .../icons
 //   3. /usr/share/themes/sailfish-default/meegotouch/z<ratio>/icons
 //   4. the freedesktop hicolor theme under /usr/share/icons
-// where <ratio> is Theme.pixelRatio formatted like "1.0", "1.5", "2.0". If
+// where <ratio> is Theme.pixelRatio formatted like "1.0", "1.5", "2.0".
+// graphic-shader-texture (the glass pattern tile, Theme._patternImage's
+// default) is taken, after KEEL_THEME_ICON_DIRS, from the theme's unscaled
+// /usr/share/themes/sailfish-default/silica/icons, as in Silica; without one
+// there, Keel's own tile of the same statistics (ambience/glass-pattern.png,
+// 16 x 16, white, mean alpha 0.166). KEEL_THEME_ROOT replaces
+// /usr/share/themes/sailfish-default (tests). If
 // nothing is found Keel draws a stand-in, so apps keep working without the
 // Sailfish icon theme (and log one message per missing name): a transparent
 // image as large as the icon's size class (icon-xs/s/splus/m/l, launcher),
@@ -128,8 +134,14 @@ public:
     static bool isMonochromePath(const QString &path);
     // The stand-in for a missing <name> (null: none, use the requested size).
     QImage standIn(const QString &name) const;
+    // The Sailfish theme's folder: KEEL_THEME_ROOT, else
+    // /usr/share/themes/sailfish-default.
+    static QString themeRoot();
 
 private:
+    // graphic-shader-texture's file (see the lookup above), or empty.
+    QString findPatternTile() const;
+
     std::shared_ptr<KeelThemeIconSource> load(const QString &id, const QSize &requestedSize);
 
     QMutex m_mutex;

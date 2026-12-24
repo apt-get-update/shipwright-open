@@ -239,6 +239,66 @@ private slots:
         QCOMPARE(QColor(img.pixel(32, 32)).name(), QStringLiteral("#202020"));
     }
 
+    // As in Silica (look spec, Theme.patternImage default; background spec,
+    // Differences 24/12): image://theme/graphic-shader-texture, the glass
+    // pattern tile, comes from the theme's unscaled silica/icons folder,
+    // whatever the pixel ratio, as it is (a full-colour icon: no primary
+    // tint).
+    void patternTileFromUnscaledIcons()
+    {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QVERIFY(QDir(root.path()).mkpath(QStringLiteral("silica/icons")));
+        QImage tile(16, 16, QImage::Format_ARGB32);
+        tile.fill(Qt::transparent);
+        tile.setPixel(3, 5, qRgba(255, 255, 255, 255));
+        QVERIFY(tile.save(root.path() + QStringLiteral("/silica/icons/graphic-shader-texture.png")));
+        qputenv("KEEL_THEME_ROOT", root.path().toLocal8Bit());
+        KeelThemeImageProvider provider;
+        provider.setPixelRatio(1.5);
+        KeelThemeImageProvider::setPrimaryColor(QColor(QStringLiteral("#202020")));
+        QSize size;
+        const QImage img = provider.requestImage(QStringLiteral("graphic-shader-texture"), &size, QSize())
+                                   .convertToFormat(QImage::Format_ARGB32);
+        qunsetenv("KEEL_THEME_ROOT");
+        QCOMPARE(size, QSize(16, 16));
+        QCOMPARE(QColor::fromRgba(img.pixel(3, 5)), QColor(255, 255, 255, 255));
+        QCOMPARE(qAlpha(img.pixel(0, 0)), 0);
+    }
+
+    // Without the Sailfish theme: Keel's own tile of the same statistics
+    // (16 x 16, white, mean alpha ~0.166), not a 1 x 1 blank.
+    void patternTileStandIn()
+    {
+        QTemporaryDir root; // a theme folder without the tile
+        QVERIFY(root.isValid());
+        qputenv("KEEL_THEME_ROOT", root.path().toLocal8Bit());
+        KeelThemeImageProvider provider;
+        KeelThemeImageProvider::setPrimaryColor(QColor(QStringLiteral("#202020")));
+        QSize size;
+        const QImage img = provider.requestImage(QStringLiteral("graphic-shader-texture"), &size, QSize())
+                                   .convertToFormat(QImage::Format_ARGB32);
+        qunsetenv("KEEL_THEME_ROOT");
+        QCOMPARE(size, QSize(16, 16));
+        double alpha = 0;
+        int lit = 0;
+        for (int y = 0; y < img.height(); ++y) {
+            for (int x = 0; x < img.width(); ++x) {
+                const QRgb p = img.pixel(x, y);
+                alpha += qAlpha(p) / 255.0;
+                if (qAlpha(p) > 0) {
+                    ++lit;
+                    // White, not the primary colour.
+                    QVERIFY2(qRed(p) > 250 && qGreen(p) > 250 && qBlue(p) > 250,
+                             qPrintable(QColor::fromRgba(p).name(QColor::HexArgb)));
+                }
+            }
+        }
+        alpha /= img.width() * img.height();
+        QVERIFY2(alpha > 0.15 && alpha < 0.18, qPrintable(QString::number(alpha)));
+        QVERIFY(lit > 0);
+    }
+
     void iconTextSwitchInLightAmbience()
     {
         QQmlEngine engine;

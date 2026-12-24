@@ -57,6 +57,12 @@ static QString ratioDir(double ratio)
     return QStringLiteral("z") + s;
 }
 
+QString KeelThemeImageProvider::themeRoot()
+{
+    const QString root = qEnvironmentVariable("KEEL_THEME_ROOT");
+    return root.isEmpty() ? QStringLiteral("/usr/share/themes/sailfish-default") : root;
+}
+
 QStringList KeelThemeImageProvider::searchDirectories() const
 {
     QStringList dirs;
@@ -64,19 +70,44 @@ QStringList KeelThemeImageProvider::searchDirectories() const
     for (const QString &d : extra.split(QLatin1Char(':'), Qt::SkipEmptyParts))
         dirs << d;
     const QString z = ratioDir(m_ratio.load());
+    const QString root = themeRoot();
     // As in Silica: icons-monochrome before icons.
-    dirs << QStringLiteral("/usr/share/themes/sailfish-default/silica/%1/icons-monochrome").arg(z)
-         << QStringLiteral("/usr/share/themes/sailfish-default/silica/%1/icons").arg(z)
-         << QStringLiteral("/usr/share/themes/sailfish-default/meegotouch/%1/icons").arg(z)
+    dirs << QStringLiteral("%1/silica/%2/icons-monochrome").arg(root, z)
+         << QStringLiteral("%1/silica/%2/icons").arg(root, z)
+         << QStringLiteral("%1/meegotouch/%2/icons").arg(root, z)
          << QStringLiteral("/usr/share/icons/hicolor/scalable/apps")
          << QStringLiteral("/usr/share/icons/hicolor/128x128/apps");
     return dirs;
+}
+
+// The glass pattern tile (look spec, Theme.patternImage default; background
+// spec, Differences 24/12): Silica serves it from the theme's unscaled
+// silica/icons folder (16 x 16 whatever the pixel ratio). Hosts without the
+// Sailfish theme get Keel's tile of the same statistics, from the Silica
+// plugin's resources.
+QString KeelThemeImageProvider::findPatternTile() const
+{
+    static const QString file = QStringLiteral("graphic-shader-texture.png");
+    QStringList dirs;
+    const QString extra = qEnvironmentVariable("KEEL_THEME_ICON_DIRS");
+    for (const QString &d : extra.split(QLatin1Char(':'), Qt::SkipEmptyParts))
+        dirs << d;
+    dirs << themeRoot() + QStringLiteral("/silica/icons");
+    for (const QString &dir : std::as_const(dirs)) {
+        const QString path = dir + QLatin1Char('/') + file;
+        if (QFileInfo::exists(path))
+            return path;
+    }
+    const QString keel = QStringLiteral(":/qt/qml/Sailfish/Silica/ambience/glass-pattern.png");
+    return QFileInfo::exists(keel) ? keel : QString();
 }
 
 QString KeelThemeImageProvider::findIcon(const QString &name) const
 {
     if (name.isEmpty() || name.contains(QLatin1String("..")))
         return QString();
+    if (name == QLatin1String("graphic-shader-texture"))
+        return findPatternTile();
     for (const QString &dir : searchDirectories()) {
         for (const char *ext : {".png", ".svg"}) {
             const QString path = dir + QLatin1Char('/') + name + QLatin1String(ext);
