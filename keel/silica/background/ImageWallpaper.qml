@@ -23,9 +23,12 @@ Image {
 
     property url imageUrl
     property string wallpaperFilter
-    readonly property bool ready: status === Image.Ready
     readonly property int wallpaperStatus: status === Image.Loading ? Image.Loading
                                                                     : (status === Image.Ready ? Image.Ready : Image.Error)
+    // Both from wallpaperStatus, so they are current before the loader's
+    // status (below) is.
+    readonly property bool ready: wallpaperStatus === Image.Ready
+    readonly property bool _failed: wallpaperStatus === Image.Error
 
     objectName: "keelImageWallpaper"
     source: imageUrl.toString() !== "" ? "image://silica-square/" + encodeURIComponent(imageUrl.toString()) : ""
@@ -36,7 +39,12 @@ Image {
     asynchronous: SilicaPrivate.AnimatedLoader.asynchronous
     smooth: true
 
-    SilicaPrivate.AnimatedLoader.status: wallpaperStatus === Image.Loading ? SilicaPrivate.AnimatedLoader.Loading
-                                       : (wallpaperStatus === Image.Ready ? SilicaPrivate.AnimatedLoader.Ready
-                                                                          : SilicaPrivate.AnimatedLoader.Error)
+    // Reported to the loader from `ready` and `_failed` only, never straight
+    // from the picture's status: the loader swaps the item in from inside
+    // this binding (synchronously), so everything read at the swap must be
+    // up to date by then. A binding on the status next to `ready` could run
+    // before `ready` does and swap in an item whose `ready` is still false.
+    SilicaPrivate.AnimatedLoader.status: ready ? SilicaPrivate.AnimatedLoader.Ready
+                                               : (_failed ? SilicaPrivate.AnimatedLoader.Error
+                                                          : SilicaPrivate.AnimatedLoader.Loading)
 }

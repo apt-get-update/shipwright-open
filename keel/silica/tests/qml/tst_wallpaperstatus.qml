@@ -59,6 +59,10 @@ Item {
             l.load(plainComponent, "", { "imageUrl": picture() })
             tryVerify(function() { return l.item !== null }, 5000)
             compare(l.statusAtSwap, Image.Ready)
+            // Asynchronous, the picture turns Ready after the item exists
+            // and the swap runs inside that change: `ready` must already
+            // agree with the status then (it failed while the loader's
+            // status was bound next to `ready` instead of from it).
             verify(l.readyAtSwap)
             compare(l.status, AnimatedLoader.Ready)
             // The loader's asynchronous.
