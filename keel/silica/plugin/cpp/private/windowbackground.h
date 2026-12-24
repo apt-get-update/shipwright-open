@@ -20,9 +20,10 @@
 //   made in its own context; anything but a WallpaperWindow is deleted; the
 //   window gets parentWindow = the QQuickWindow the ApplicationWindow item is
 //   in, set again on every scene change of that item (null when it leaves
-//   its window; B17 Q9), then creation completes. At most once. Keel's
-//   ApplicationWindow does not set _windowComponent (it draws the app's
-//   wallpaper in its own window, see ApplicationWindow.qml).
+//   its window; B17 Q9), then creation completes. At most once. On the
+//   phone Keel's ApplicationWindow sets _windowComponent (Silica's
+//   wallpaper window component); off the phone it does not and draws the
+//   app's wallpaper in its own window (see ApplicationWindow.qml).
 // * patternChanged exists (0-api-reference) but nothing emits it.
 //
 // `color` and `material` remember whether the app wrote them: a write marks

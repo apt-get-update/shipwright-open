@@ -208,6 +208,9 @@ Item {
         }
 
         function test_app_wallpaper_drawn() {
+            // Off the phone: no wallpaper window, Keel draws the app's
+            // wallpaper in the app window.
+            compare(app.background._windowComponent, null)
             var loader = findChild(app, "keelAppWallpaper")
             verify(loader)
             compare(loader.item, null)
@@ -218,6 +221,7 @@ Item {
             app.background.filter = ""
             app.background.image = Qt.resolvedUrl("data/square-wide.png")
             tryVerify(function() { return loader.item !== null })
+            compare(app.background._wallpaperWindow(), null, "no wallpaper window off the phone")
             compare(loader.item.imageUrl, app.background.image)
             compare(loader.item.wallpaperFilter, "")
             verify(loader.item.filtered === undefined, "ImageWallpaper")
@@ -257,8 +261,18 @@ Item {
 
             app.background.image = ""
             tryVerify(function() { return loader.item === null })
+            // No window to lower off the phone: the picture fades out
+            // (animateOpacity() with only the replaced item) and is held
+            // for the 1000 ms Silica holds its window.
+            var gone = loader.replacedItem
+            verify(gone)
+            verify(loader.animating)
+            wait(850)
+            compare(gone.opacity, 0)
+            verify(loader.animating)
             tryVerify(function() { return ambience.visible })
             tryVerify(function() { return loader.replacedItem === null }, 3000)
+            verify(!loader.animating)
         }
 
         function test_color_follows_theme() {

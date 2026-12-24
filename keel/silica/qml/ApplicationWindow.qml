@@ -57,9 +57,76 @@ Private.Window {
         wallpaper: image.toString() === ""
                    ? undefined
                    : (filter === "" ? window._imageWallpaperComponent : window._themeWallpaperComponent)
+        // On a phone the app's wallpaper is a window of its own under the
+        // app window, as in Silica: ApplicationBackground makes it from
+        // this component the first time the app sets an image. Off the
+        // phone Keel draws it in the app window (appWallpaper below).
+        _windowComponent: Shell.phone ? window._wallpaperWindowComponent : null
     }
     readonly property Component _imageWallpaperComponent: Component { Background.ImageWallpaper { } }
     readonly property Component _themeWallpaperComponent: Component { Background.ThemeImageWallpaper { } }
+    // Silica's wallpaper window (its BSD ApplicationWindow.qml): a
+    // WallpaperWindow, the square of its WallpaperLoader, shown while the
+    // loader has an item or a replaced item. The first picture raises the
+    // window, not faded inside it (Lipstick cross-fades from the ambience
+    // to it), a new one cross-fades in over the old (animateOpacity()), and
+    // when the picture goes the window is lowered (Lipstick fades back to
+    // the ambience) and held for 1000 ms, so the fade keeps its source,
+    // then hidden. No colour, flags, orientation or
+    // Lipstick attributes of its own: Lipstick draws the app's colour and
+    // material over it.
+    readonly property Component _wallpaperWindowComponent: Component {
+        Private.WallpaperWindow {
+            id: wallpaperWindow
+            objectName: "keelWallpaperWindow"
+
+            // Keel's count of the window's raise() / lower() calls (for
+            // tests: neither is visible off the phone).
+            property int _keelRaised
+            property int _keelLowered
+
+            windowWidth: wallpaperLoader.width
+            windowHeight: wallpaperLoader.height
+            windowVisible: !!(wallpaperLoader.item || wallpaperLoader.replacedItem)
+
+            Background.WallpaperLoader {
+                id: wallpaperLoader
+                objectName: "keelWallpaperLoader"
+
+                readonly property bool _appWindowVisible: !!window.QtWindow.Window.window
+                                                          && window.QtWindow.Window.window.visible
+
+                properties: ({ "imageUrl": window.background.image, "wallpaperFilter": window.background.filter })
+                asynchronous: _appWindowVisible
+                transitionEnabled: _appWindowVisible
+                wallpaper: window.background.wallpaper
+                animating: opacityAnimationRunning || lowerAnimation.running
+
+                onAnimate: {
+                    if (!replacedItem) {
+                        ++wallpaperWindow._keelRaised
+                        wallpaperWindow.raise()
+                    } else if (!item) {
+                        ++wallpaperWindow._keelLowered
+                        wallpaperWindow.lower()
+                        lowerAnimation.restart()
+                    } else {
+                        animateOpacity()
+                    }
+                }
+                onCompleteAnimation: {
+                    completeOpacityAnimation()
+                    lowerAnimation.complete()
+                }
+
+                PauseAnimation {
+                    id: lowerAnimation
+                    duration: 1000
+                    running: false
+                }
+            }
+        }
+    }
     // The window's palette: a colour scheme set on it goes to Lipstick
     // (BACKGROUND_ATTRIBUTES).
     /*override*/ readonly property Palette palette: Palette { }
@@ -178,19 +245,17 @@ Private.Window {
     // --- Background --------------------------------------------------------------
     // On a phone the window is translucent and Lipstick draws the blurred
     // ambience wallpaper behind it (Keel.Shell sets BACKGROUND_VISIBLE on the
-    // window, as Silica's Qt 5 window does); the window itself draws only a
-    // background colour the app sets. Without a compositor that
-    // does (desktop, offscreen screenshots) Keel draws what Lipstick would:
+    // window, as Silica's Qt 5 window does), or the app's own wallpaper
+    // window (background.image, _wallpaperWindowComponent above), with the
+    // app's background.color and material over it (BACKGROUND_ATTRIBUTES):
+    // the window itself draws nothing of them, as in Silica. Without a
+    // compositor that does (desktop, offscreen screenshots) Keel draws what
+    // Lipstick would:
     // the ambience wallpaper (Keel's "Harbour" ambiences by default) cropped
     // to the window, blurred (image://keelambience), toned towards the
     // ambience and overlaid with the fine glass dither of Sailfish OS 4/5.
     // Tone and blur were fitted to published Sailfish screenshots
     // (keel/silica/tests/screenshots/reference/SOURCES.md).
-    Rectangle {
-        anchors.fill: parent
-        visible: Shell.phone && window._explicitBackgroundColor
-        color: window.background.color
-    }
     Item {
         id: defaultBackground
         anchors.fill: parent
@@ -275,18 +340,42 @@ Private.Window {
             smooth: false
             opacity: defaultBackground.light ? 0.6 : 1.0
         }
-        // The app's own wallpaper, as Silica's WallpaperLoader fills its
-        // WallpaperWindow: the component background.wallpaper names, given
-        // imageUrl and wallpaperFilter, centred, covering, cross-faded.
-        // Keel draws it in the app window (no separate WallpaperWindow, no
-        // raise / lower: phone only).
+        // Off the phone, the app's own wallpaper, as Silica's
+        // WallpaperLoader fills its WallpaperWindow: the component
+        // background.wallpaper names, given imageUrl and wallpaperFilter,
+        // centred, covering, a new one cross-faded in (animateOpacity()).
+        // Keel draws it in the app window: no window to raise or lower, so
+        // a picture that goes fades out (animateOpacity() with only the
+        // replaced item), held as long as Silica holds its window. On the
+        // phone the wallpaper window above draws it, never this one.
         Background.WallpaperLoader {
             id: appWallpaper
             objectName: "keelAppWallpaper"
             anchors.fill: parent
             visible: !window._explicitBackgroundColor
+            readonly property bool _appWindowVisible: !!window.QtWindow.Window.window
+                                                      && window.QtWindow.Window.window.visible
+            asynchronous: _appWindowVisible
+            transitionEnabled: _appWindowVisible
             wallpaper: !Shell.phone && window.background.wallpaper ? window.background.wallpaper : undefined
             properties: ({ "imageUrl": window.background.image, "wallpaperFilter": window.background.filter })
+            animating: opacityAnimationRunning || appWallpaperPause.running
+            onAnimate: {
+                if (!replacedItem)
+                    return              // the first picture: no fade
+                animateOpacity()
+                if (!item)
+                    appWallpaperPause.restart()
+            }
+            onCompleteAnimation: {
+                completeOpacityAnimation()
+                appWallpaperPause.complete()
+            }
+            PauseAnimation {
+                id: appWallpaperPause
+                duration: 1000
+                running: false
+            }
         }
     }
 
