@@ -832,8 +832,10 @@ void ShellClient::applyContentOrientation()
     const Qt::ScreenOrientation o = byDegrees[(m_contentOrientation / 90) % 4];
     const QWindowList windows = QGuiApplication::topLevelWindows();
     for (QWindow *w : windows) {
-        // Covers are drawn by Lipstick in its own orientation.
-        if (!isCoverWindow(w) && w->contentOrientation() != o)
+        // Covers are drawn by Lipstick in its own orientation; a window with
+        // a transient parent (the app's WallpaperWindow) sets none: Lipstick
+        // turns it with the app window.
+        if (!isCoverWindow(w) && !w->transientParent() && w->contentOrientation() != o)
             w->reportContentOrientationChange(o);
     }
 }

@@ -3,7 +3,8 @@
 // Direct mode and the app's WallpaperWindow (plugin/cpp/shellclient.cpp):
 // it has the app window as transient parent and is no app window for
 // Lipstick, so ApplicationWindow.activate() (Shell.activate()) raises and
-// activates the app window, never the wallpaper window.
+// activates the app window, never the wallpaper window; and it gets no
+// content orientation (Lipstick turns it with the app window).
 import QtQuick
 import QtQuick.Window
 import QtTest
@@ -66,5 +67,16 @@ TestCase {
         Shell.activate()
         tryCompare(w.appWindow, "active", true)
         compare(w.wallpaper.active, false)
+    }
+
+    function test_noContentOrientationOnTheWallpaperWindow() {
+        var w = wallpaperUnder()
+        compare(w.wallpaper.contentOrientation, Qt.PrimaryOrientation)
+        Shell.setContentOrientation(90)
+        compare(w.appWindow.contentOrientation, Qt.LandscapeOrientation)
+        compare(w.wallpaper.contentOrientation, Qt.PrimaryOrientation)
+        Shell.setContentOrientation(0)
+        compare(w.appWindow.contentOrientation, Qt.PortraitOrientation)
+        compare(w.wallpaper.contentOrientation, Qt.PrimaryOrientation)
     }
 }
