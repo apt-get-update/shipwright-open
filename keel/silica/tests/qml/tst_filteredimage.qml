@@ -19,9 +19,15 @@
 // RepeatFilter exactly `repetitions` rounds (implicit size: one fold), the
 // built-in colour pass (HSV scale/offset, pixel probes against the formula)
 // and the Filters singleton's glassBlur / glassBlurDark / glassBlurLight
-// (the table, the colour pass enabled only off its defaults, sizes, look).
-// Runs on the software scene graph (offscreen: the CPU executor) and, as
-// keel_silica_filters_gl, on OpenGL under Xvfb (the RHI passes).
+// (the table, the colour pass enabled only off its defaults, sizes, look);
+// with the 24/12 answers (FilteredImage over a live item): over a
+// ShaderEffectSource (implicit size 0 x 0) or an item layer the input is the
+// source texture, the implicit size 0 x 0, a new picture re-runs the filters
+// in the frame that shows it, a zero-sized FilteredImage still runs and is a
+// texture source, the result keeps the source upright.
+// Runs on the software scene graph (offscreen: the CPU executor; the live
+// cases skip there) and, as keel_silica_filters_gl, on OpenGL under Xvfb
+// (the RHI passes).
 import QtQuick
 import QtTest 1.0
 import Sailfish.Silica 1.0  // the shaders are in its resources
@@ -193,6 +199,94 @@ Item {
             vertexShader: "void main() { gl_Position = vec4(0.0); }"
             fragmentShader: "void main() { gl_FragColor = vec4(1.0); }"
         }
+    }
+
+    // --- Live sources (spec 24/12, "FilteredImage over a live item") ---
+    // The same 32 x 8 step as the image, drawn by rectangles: the edge
+    // follows liveMover.x.
+    Item {
+        id: liveContent
+        x: 0; y: 90; width: 32; height: 8
+        Rectangle { anchors.fill: parent; color: "black" }
+        Rectangle { id: liveMover; x: 16; width: parent.width - x; height: parent.height; color: "white" }
+    }
+
+    // Zero-sized ShaderEffectSources: not drawn, only read. Each strict
+    // (same-frame) test has its own, with one FilteredImage over it.
+    ShaderEffectSource { id: sesStrict; sourceItem: liveContent; live: true; width: 0; height: 0 }
+    ShaderEffectSource { id: sesShared; sourceItem: liveContent; live: true; width: 0; height: 0 }
+
+    FilteredImage {
+        id: liveBlur
+        x: 40; y: 90; width: 32; height: 8
+        sourceItem: sesStrict
+        Private.ConvolutionFilterPrivate { kernel: root.blurKernel }
+    }
+
+    // Zero-sized and visible: it still runs and provides its texture.
+    FilteredImage {
+        id: zeroBlur
+        x: 80; y: 90; width: 0; height: 0
+        sourceItem: sesShared
+        Private.ConvolutionFilterPrivate { kernel: root.blurKernel }
+    }
+    FilteredImage {
+        id: chained
+        x: 80; y: 90; width: 32; height: 8
+        sourceItem: zeroBlur
+    }
+
+    // Fit 128 of the 32 x 8 capture = a 128 x 32 result, drawn at its size.
+    FilteredImage {
+        id: glassLight
+        x: 0; y: 100; width: 0; height: 0
+        sourceItem: sesShared
+        filters: [Filters.glassBlurLight]
+    }
+    FilteredImage {
+        id: padded
+        x: 0; y: 100; width: 140; height: 40
+        sourceItem: glassLight
+        fillMode: Image.Pad
+        horizontalAlignment: Image.AlignLeft
+        verticalAlignment: Image.AlignTop
+    }
+
+    // An item layer (a texture provider with an implicit size), not drawn
+    // itself (opacity 0 above it): only the FilteredImage updates it.
+    Item {
+        id: hiddenHost
+        x: 120; y: 90; width: 32; height: 8
+        opacity: 0
+        Item {
+            id: layered
+            implicitWidth: 32; implicitHeight: 8
+            width: 32; height: 8
+            layer.enabled: true
+            Rectangle { anchors.fill: parent; color: "black" }
+            Rectangle { id: layerMover; x: 16; width: parent.width - x; height: parent.height; color: "white" }
+        }
+    }
+    FilteredImage {
+        id: layerBlur
+        x: 160; y: 90; width: 32; height: 8
+        sourceItem: layered
+        Private.ConvolutionFilterPrivate { kernel: root.blurKernel }
+    }
+
+    // Top half red, bottom half green: the result keeps the source upright.
+    Item {
+        id: orientContent
+        x: 165; y: 0; width: 16; height: 16
+        Rectangle { width: 16; height: 8; color: "#ff0000" }
+        Rectangle { y: 8; width: 16; height: 8; color: "#00ff00" }
+    }
+    ShaderEffectSource { id: sesOrient; sourceItem: orientContent; live: true; width: 0; height: 0 }
+    FilteredImage {
+        id: liveOrient
+        x: 165; y: 20; width: 16; height: 16
+        sourceItem: sesOrient
+        Private.ConvolutionFilterPrivate { kernel: root.blurKernel }
     }
 
     TestCase {
@@ -739,6 +833,104 @@ Item {
             compare(img.red(40, 32), 0)
             placed.fillMode = Image.Stretch
             placed.horizontalAlignment = Image.AlignHCenter
+        }
+
+        // --- Live sources (spec 24/12, "FilteredImage over a live item") ---
+
+        // The software scene graph reads no item's texture (Keel reads an
+        // Image source item's url there): these run as keel_silica_filters_gl.
+        function gpuOnly() {
+            if (GraphicsInfo.api === GraphicsInfo.Software)
+                skip("the software scene graph reads no item texture")
+        }
+
+        // The blurred step with its edge at `edge` (16: the image's).
+        function checkEdge(img, edge, from, to, what) {
+            var w = root.blurKernel.weights
+            for (var x = from; x <= to; ++x) {
+                var expected = Math.round(255 * stepBlur(w, x + 16 - edge))
+                var got = img.red(x, 4)
+                verify(Math.abs(got - expected) <= 2, what + ", x " + x + ": " + got + " vs " + expected)
+            }
+        }
+
+        function test_live_implicit_size() {
+            // A ShaderEffectSource has implicit size 0 x 0; a FilteredImage's
+            // implicit size comes only from its source item's, so it is 0 x 0
+            // (not the (-1, -1) of no source), with any filters.
+            compare(sesStrict.implicitWidth, 0)
+            tryCompare(liveBlur, "implicitWidth", 0)
+            compare(liveBlur.implicitHeight, 0)
+            tryCompare(glassLight, "implicitWidth", 0)
+            compare(glassLight.implicitHeight, 0, "a Resize's size rule on 0 x 0")
+        }
+
+        function test_live_source_same_frame() {
+            // FilteredImage { sourceItem: ShaderEffectSource }: the input is
+            // the source texture (32 x 8 here), whatever the implicit size.
+            gpuOnly()
+            tryVerify(function() { return !empty(grabImage(liveBlur), 16, 4) }, 5000,
+                      "drawn over a ShaderEffectSource")
+            checkEdge(grab(liveBlur), 16, 10, 21, "edge at 16")
+            // A new picture of the source: the filters run in the frame that
+            // shows it (one frame, no wait).
+            liveMover.x = 8
+            checkEdge(grabImage(liveBlur), 8, 4, 13, "the same frame, edge at 8")
+            liveMover.x = 16
+            tryVerify(function() { return grabImage(liveBlur).red(12, 4) < 64 }, 3000, "edge back at 16")
+        }
+
+        function test_live_layer_same_frame() {
+            // An item layer: Keel's old queued re-run showed the last result
+            // in the frame of the change.
+            gpuOnly()
+            compare(layerBlur.implicitWidth, 32, "the layer item's implicit size")
+            tryVerify(function() { return !empty(grabImage(layerBlur), 16, 4) }, 5000, "drawn over a layer")
+            checkEdge(grab(layerBlur), 16, 10, 21, "edge at 16")
+            layerMover.x = 8
+            checkEdge(grabImage(layerBlur), 8, 4, 13, "the same frame, edge at 8")
+            layerMover.x = 16
+            tryVerify(function() { return grabImage(layerBlur).red(12, 4) < 64 }, 3000, "edge back at 16")
+        }
+
+        function test_live_zero_size_provides_texture() {
+            // A zero-sized, visible FilteredImage draws nothing itself but
+            // still runs and is a texture source (Lipstick's BlurSource).
+            gpuOnly()
+            compare(zeroBlur.width, 0)
+            compare(zeroBlur.height, 0)
+            verify(zeroBlur.visible)
+            tryVerify(function() { return !empty(grabImage(chained), 20, 4) }, 5000, "its result reaches a consumer")
+            checkEdge(grab(chained), 16, 10, 21, "the zero-sized one's blur")
+            // It follows its live source too.
+            liveMover.x = 8
+            tryVerify(function() { return grabImage(chained).red(12, 4) > 191 }, 3000, "re-run on a new picture")
+            liveMover.x = 16
+            tryVerify(function() { return grabImage(chained).red(12, 4) < 64 }, 3000, "edge back at 16")
+        }
+
+        function test_live_input_is_texture_size() {
+            // GlassBlurLight over a 32 x 8 capture: Fit 128 = a 128 x 32
+            // result, drawn at its size (Pad, top left) by the consumer.
+            gpuOnly()
+            tryVerify(function() { return !empty(grabImage(padded), 2, 2) }, 5000, "drawn")
+            var img = grab(padded)
+            verify(!empty(img, 2, 30), "inside the 128 x 32 result (left)")
+            verify(!empty(img, 126, 30), "inside the 128 x 32 result (right)")
+            verify(empty(img, 131, 10), "right of it: nothing")
+            verify(empty(img, 60, 35), "below it: nothing")
+            // Light: V' = min(1, 0.35 + 1.6 V) on the step's black side.
+            verify(Math.abs(img.red(2, 16) - 89) <= 3, "0.35 x 255: " + img.red(2, 16))
+        }
+
+        function test_live_source_orientation() {
+            // The source's top row stays at the top through the passes.
+            gpuOnly()
+            tryVerify(function() { return !empty(grabImage(liveOrient), 8, 8) }, 5000, "drawn")
+            var img = grab(liveOrient)
+            verify(img.red(8, 1) > 250 && img.green(8, 1) < 5, "top red: " + img.red(8, 1) + " " + img.green(8, 1))
+            verify(img.green(8, 14) > 250 && img.red(8, 14) < 5,
+                   "bottom green: " + img.red(8, 14) + " " + img.green(8, 14))
         }
     }
 }

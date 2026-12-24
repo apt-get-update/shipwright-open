@@ -40,14 +40,24 @@
 //   frame's main pass) only when the source texture changed or a filter,
 //   the source or the filtering changed; an item resize only redraws.
 //   Debug strings in the category keel.background.filters.
+// - A live source (spec 24/12, "FilteredImage over a live item"): before
+//   each use of the result a dynamic source texture (a layer, a
+//   ShaderEffectSource) is asked to update; the filters run again in that
+//   frame when it reports a new picture (or its provider reports a change,
+//   or the task is dirty), and on no other frame. The input size of a run
+//   is the source texture's size at that moment; the result is the
+//   filters' target of it. The node keeps its texture provider and its
+//   runs at width or height <= 0 (only the drawn quad goes): a zero-sized,
+//   visible FilteredImage is a working texture source.
 // - FilteredImage: Qt Quick's image base (source, sourceSize, status,
 //   asynchronous, cache, mirror, ... with Image's rules); `filters` applied
 //   in order; `sourceItem`'s texture provider, when it is one, replaces the
 //   image. `filtering` true runs the filters, false shows the source
 //   unfiltered; until written it follows the item's visibility. Implicit
 //   size: the source size (the image's pixels, or sourceItem's implicit
-//   size rounded) through the filters' size rule, (-1, -1) without a
-//   source; the result texture has exactly that size. fillMode is Image's
+//   size rounded: 0 x 0 for a ShaderEffectSource) through the filters'
+//   size rule, (-1, -1) without a source; it does not change the filter
+//   work. fillMode is Image's
 //   (Stretch, PreserveAspectFit, PreserveAspectCrop (may draw outside the
 //   item), Tile, TileVertically, TileHorizontally, Pad), the alignments
 //   Image's (tiling: they shift the texture origin); the result is sampled
@@ -113,8 +123,27 @@ struct Program {
     QSize outputSize;
 };
 
-// Compiles `filters` for an input of `inputSize`. `fold`: the implicit
+// A copy of the filters' values, taken on the GUI side while it waits for
+// the scene graph's sync: a run plans its passes from it on the render
+// thread, for the source texture's size at that moment. Disabled filters
+// and filters that add no pass are left out.
+struct FilterStep {
+    enum Kind { Resize, Convolution, Loop, Colour, Magenta } kind = Convolution;
+    QSize size;                    // Resize: the wanted size
+    int fillMode = 0;              // Resize: KeelFill::Mode
+    int maximumScaleFactor = 1;    // Resize
+    KeelKernel kernel;             // Resize, Convolution
+    QString name;                  // Resize: debug
+    int repetitions = 1;           // Loop: a Repeat's rounds, 1 for a Sequence
+    std::vector<FilterStep> body;  // Loop
+    float colour[4] = { 1, 0, 1, 0 };  // Colour: as Pass::colour
+};
+using FilterPlan = std::vector<FilterStep>;
+
+FilterPlan snapshot(const QList<KeelAbstractFilter *> &filters);
+// Compiles the filters for an input of `inputSize`. `fold`: the implicit
 // size's single fold (a Repeat's body counts once, spec B17 Q5).
+Program compile(const FilterPlan &plan, const QSize &inputSize, bool fold = false);
 Program compile(const QList<KeelAbstractFilter *> &filters, const QSize &inputSize, bool fold = false);
 // The CPU executor: premultiplied ARGB32 in; out premultiplied ARGB32, or
 // RGB32 when `opaque` (alpha kept 1 in every pass, spec B17 Q4).
@@ -186,6 +215,8 @@ protected:
 private slots:
     // A filter, the source or `filtering` changed: re-run.
     void contentChanged();
+    // The source item's provider reports a texture (queued to here).
+    void sourceTextureChanged();
 
 private:
     static void appendFilter(QQmlListProperty<KeelAbstractFilter> *list, KeelAbstractFilter *filter);
@@ -211,6 +242,7 @@ private:
     int m_imageVersion = 0;  // bumped per loaded image
     int m_contentVersion = 0;  // bumped by any change of the result
     int m_cpuVersion = -1;   // the software path's last run
+    bool m_hasNode = false;  // written at sync (the GUI thread waits)
     mutable class KeelFilteredImageProvider *m_provider = nullptr;
 };
 

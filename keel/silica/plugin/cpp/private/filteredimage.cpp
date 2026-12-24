@@ -22,8 +22,10 @@
 #include <QThreadPool>
 #include <QtMath>
 
+#include <atomic>
 #include <cmath>
 #include <cstring>
+#include <functional>
 #include <memory>
 
 #ifdef KEEL_HAVE_RHI
@@ -140,18 +142,6 @@ void compileSteps(Program &program, QSize &size, const QSize &target, int m, con
     size = cur;
 }
 
-void compileList(Program &program, const QList<KeelAbstractFilter *> &filters, QSize &size, bool fold);
-
-// A Sequence (n = 1) or a Repeat (n rounds), unrolled at plan time: each
-// round planned from the size the previous one produced (spec B17 Q5).
-// The implicit size's fold runs the body once.
-void compileLoop(Program &program, const QList<KeelAbstractFilter *> &body, int n, QSize &size, bool fold)
-{
-    const int rounds = fold ? qMin(n, 1) : n;
-    for (int r = 0; r < rounds; ++r)
-        compileList(program, body, size, fold);
-}
-
 // A ShaderFilter's colour uniform: the QML property, else its default.
 float uniform(const QObject *filter, const char *name, float fallback)
 {
@@ -160,75 +150,152 @@ float uniform(const QObject *filter, const char *name, float fallback)
     return ok ? v : fallback;
 }
 
-void compileFilter(Program &program, KeelAbstractFilter *filter, QSize &size, bool fold)
+void snapshotList(FilterPlan &plan, const QList<KeelAbstractFilter *> &filters);
+
+// One filter's values. A disabled filter, a Convolution without a kernel
+// and a ShaderFilter that adds no pass compile to nothing: left out.
+void snapshotFilter(FilterPlan &plan, KeelAbstractFilter *filter)
 {
-    if (!filter || !filter->isEnabled() || size.isEmpty())
+    if (!filter || !filter->isEnabled())
         return;
+    FilterStep step;
     if (auto *r = qobject_cast<KeelResizeFilter *>(filter)) {
-        const QSize want = r->size();
+        step.kind = FilterStep::Resize;
+        step.size = r->size();
+        step.fillMode = r->fillMode();
+        step.maximumScaleFactor = r->maximumScaleFactor();
+        step.kernel = r->kernel();
+        step.name = r->debugName();
+    } else if (auto *c = qobject_cast<KeelConvolutionFilter *>(filter)) {
+        if (c->kernel().isNull())
+            return;
+        step.kind = FilterStep::Convolution;
+        step.kernel = c->kernel();
+    } else if (auto *rep = qobject_cast<KeelRepeatFilter *>(filter)) {
+        step.kind = FilterStep::Loop;
+        step.repetitions = rep->repetitions();
+        snapshotList(step.body, rep->filterList());
+    } else if (auto *seq = qobject_cast<KeelSequenceFilter *>(filter)) {
+        step.kind = FilterStep::Loop;
+        step.repetitions = 1;
+        snapshotList(step.body, seq->filterList());
+    } else if (auto *shader = qobject_cast<KeelShaderFilter *>(filter)) {
+        // Pass-through and a text Keel cannot run add no pass (the latter
+        // warned in filters.cpp).
+        switch (shader->program()) {
+        case KeelShaderFilter::Colour:
+            step.kind = FilterStep::Colour;
+            step.colour[0] = uniform(shader, "saturationMultiplier", 1);
+            step.colour[1] = uniform(shader, "saturationOffset", 0);
+            step.colour[2] = uniform(shader, "valueMultiplier", 1);
+            step.colour[3] = uniform(shader, "valueOffset", 0);
+            break;
+        case KeelShaderFilter::Broken:
+            step.kind = FilterStep::Magenta;
+            break;
+        default:
+            return;
+        }
+    } else {
+        return;
+    }
+    plan.push_back(std::move(step));
+}
+
+void snapshotList(FilterPlan &plan, const QList<KeelAbstractFilter *> &filters)
+{
+    for (KeelAbstractFilter *f : filters)
+        snapshotFilter(plan, f);
+}
+
+void compileList(Program &program, const FilterPlan &plan, QSize &size, bool fold);
+
+// A Sequence (n = 1) or a Repeat (n rounds), unrolled at plan time: each
+// round planned from the size the previous one produced (spec B17 Q5).
+// The implicit size's fold runs the body once.
+void compileLoop(Program &program, const FilterPlan &body, int n, QSize &size, bool fold)
+{
+    const int rounds = fold ? qMin(n, 1) : n;
+    for (int r = 0; r < rounds; ++r)
+        compileList(program, body, size, fold);
+}
+
+void compileStep(Program &program, const FilterStep &step, QSize &size, bool fold)
+{
+    if (size.isEmpty())
+        return;
+    switch (step.kind) {
+    case FilterStep::Resize: {
+        const QSize want = step.size;
         QSize target = size;
         QString name = QStringLiteral("Convolution");
         if (want.width() > 0 && want.height() > 0) {
-            name = r->debugName();
-            if (r->fillMode() == KeelFill::PreserveAspectFit)
+            name = step.name;
+            if (step.fillMode == KeelFill::PreserveAspectFit)
                 target = size.scaled(want, Qt::KeepAspectRatio);
-            else if (r->fillMode() == KeelFill::PreserveAspectByExpanding)
+            else if (step.fillMode == KeelFill::PreserveAspectByExpanding)
                 target = size.scaled(want, Qt::KeepAspectRatioByExpanding);
             else
                 target = want;
             target = target.expandedTo(QSize(1, 1));
         }
-        compileSteps(program, size, target, r->maximumScaleFactor(), r->kernel(), name);
-    } else if (auto *c = qobject_cast<KeelConvolutionFilter *>(filter)) {
-        if (!c->kernel().isNull())
-            compileSteps(program, size, size, 1, c->kernel(), QStringLiteral("Convolution"));
-    } else if (auto *rep = qobject_cast<KeelRepeatFilter *>(filter)) {
-        compileLoop(program, rep->filterList(), rep->repetitions(), size, fold);
-    } else if (auto *seq = qobject_cast<KeelSequenceFilter *>(filter)) {
-        compileLoop(program, seq->filterList(), 1, size, fold);
-    } else if (auto *shader = qobject_cast<KeelShaderFilter *>(filter)) {
-        // Output = input size. Pass-through and a text Keel cannot run add
-        // no pass (the latter warned in filters.cpp).
+        compileSteps(program, size, target, step.maximumScaleFactor, step.kernel, name);
+        break;
+    }
+    case FilterStep::Convolution:
+        compileSteps(program, size, size, 1, step.kernel, QStringLiteral("Convolution"));
+        break;
+    case FilterStep::Loop:
+        compileLoop(program, step.body, step.repetitions, size, fold);
+        break;
+    case FilterStep::Colour:
+    case FilterStep::Magenta: {
+        // Output = input size.
         Pass p;
         p.inputSize = size;
         p.outputSize = size;
         p.weight0 = 0;
-        switch (shader->program()) {
-        case KeelShaderFilter::Colour:
+        if (step.kind == FilterStep::Colour) {
             p.kind = Pass::Colour;
             p.name = QStringLiteral("Colour");
-            p.colour[0] = uniform(shader, "saturationMultiplier", 1);
-            p.colour[1] = uniform(shader, "saturationOffset", 0);
-            p.colour[2] = uniform(shader, "valueMultiplier", 1);
-            p.colour[3] = uniform(shader, "valueOffset", 0);
-            emitPass(program, p);
-            break;
-        case KeelShaderFilter::Broken:
+            std::memcpy(p.colour, step.colour, sizeof(p.colour));
+        } else {
             p.kind = Pass::Magenta;
             p.name = QStringLiteral("ShaderFallback");
-            emitPass(program, p);
-            break;
-        default:
-            break;
         }
+        emitPass(program, p);
+        break;
+    }
     }
 }
 
-void compileList(Program &program, const QList<KeelAbstractFilter *> &filters, QSize &size, bool fold)
+void compileList(Program &program, const FilterPlan &plan, QSize &size, bool fold)
 {
-    for (KeelAbstractFilter *f : filters)
-        compileFilter(program, f, size, fold);
+    for (const FilterStep &step : plan)
+        compileStep(program, step, size, fold);
 }
 
 } // namespace
 
-Program compile(const QList<KeelAbstractFilter *> &filters, const QSize &inputSize, bool fold)
+FilterPlan snapshot(const QList<KeelAbstractFilter *> &filters)
+{
+    FilterPlan plan;
+    snapshotList(plan, filters);
+    return plan;
+}
+
+Program compile(const FilterPlan &plan, const QSize &inputSize, bool fold)
 {
     Program program;
     QSize size = inputSize;
-    compileList(program, filters, size, fold);
+    compileList(program, plan, size, fold);
     program.outputSize = size;
     return program;
+}
+
+Program compile(const QList<KeelAbstractFilter *> &filters, const QSize &inputSize, bool fold)
+{
+    return compile(snapshot(filters), inputSize, fold);
 }
 
 namespace {
@@ -493,6 +560,11 @@ QShader loadShader(const char *name)
 
 #endif // KEEL_HAVE_RHI
 
+// The drawn pieces of a result: (item rect, texture source rect) each.
+using Tiles = std::vector<std::pair<QRectF, QRectF>>;
+// The pieces for a result of a given size (the item's placement rules).
+using Layout = std::function<Tiles(const QSize &)>;
+
 // The item's node: the image node showing the result and, on RHI, the
 // executor's resources, run in preprocess() (before the frame's main pass).
 class FilterNode : public QSGNode
@@ -506,11 +578,25 @@ public:
         appendChildNode(image);
 #ifdef KEEL_HAVE_RHI
         setFlag(UsePreprocess, true);
+        // On the render thread: the source's reports and the frame's end.
+        m_watch = std::make_unique<QObject>();
+        // A source that changed after this frame's preprocess (another
+        // FilteredImage's run): the next frame runs.
+        QObject::connect(
+                window, &QQuickWindow::afterRendering, m_watch.get(),
+                [this] {
+                    if (m_sourceChanged.load())
+                        m_window->update();
+                },
+                Qt::DirectConnection);
 #endif
     }
     ~FilterNode() override
     {
         // On the render thread: every texture and target goes here.
+#ifdef KEEL_HAVE_RHI
+        m_watch.reset();  // no more callbacks
+#endif
         if (provider)
             provider->setTexture(nullptr);
 #ifdef KEEL_HAVE_RHI
@@ -521,10 +607,12 @@ public:
     QSGImageNode *image = nullptr;
     QPointer<KeelFilteredImageProvider> provider;
 
-    // Shows `texture` (owned by the node when `own`) on every tile node.
-    void show(QSGTexture *texture, bool own)
+    // Shows `texture` (owned by the node when `own`) on every tile node and,
+    // when `publish`, through the item's texture provider (a placeholder is
+    // not published: consumers see no texture).
+    void show(QSGTexture *texture, bool own, bool publish = true)
     {
-        std::unique_ptr<QSGTexture> old;  // goes once the node shows the new one
+        std::unique_ptr<QSGTexture> old;
         if (texture != m_owned.get()) {
             old = std::move(m_owned);
             if (own)
@@ -537,14 +625,41 @@ public:
             tile->markDirty(QSGNode::DirtyMaterial);
         }
         if (provider)
-            provider->setTexture(texture);
+            provider->setTexture(publish ? texture : nullptr);
+        m_shown = publish ? texture->textureSize() : QSize();
+        relayout();
+        // The last result stays until the next one: a consumer that read it
+        // from the provider earlier in this frame still draws it.
+        if (old)
+            m_retired = std::move(old);
+    }
+
+    // A transparent 1 x 1 texture: the image node's texture while nothing
+    // is shown (drawn as no piece).
+    QSGTexture *placeholder()
+    {
+        if (!m_placeholder) {
+            QImage clear(1, 1, QImage::Format_ARGB32_Premultiplied);
+            clear.fill(Qt::transparent);
+            m_placeholder.reset(m_window->createTextureFromImage(clear));
+        }
+        return m_placeholder.get();
+    }
+
+    // The GPU path's placement: re-applied for each shown result's size.
+    void setLayout(Layout layout) { m_placement = std::move(layout); }
+    void relayout()
+    {
+        if (m_placement)
+            setTiles(m_placement(m_shown));
     }
 
     // The placement as image nodes: `image` draws the first part, extra
     // nodes the rest (the tiling modes: one node per tile or part of one).
     // QSGImageNode's material samples with its own ClampToEdge whatever the
-    // texture's wrap mode says, so repeating is done with geometry.
-    void setTiles(const std::vector<std::pair<QRectF, QRectF>> &tiles)
+    // texture's wrap mode says, so repeating is done with geometry. No
+    // piece: nothing drawn (the node, its run and its texture stay).
+    void setTiles(const Tiles &tiles)
     {
         const std::size_t extra = tiles.empty() ? 0 : tiles.size() - 1;
         while (m_tiles.size() > extra) {
@@ -552,6 +667,12 @@ public:
             m_tiles.pop_back();
             removeChildNode(tile);
             delete tile;
+        }
+        if (tiles.empty()) {
+            image->setRect(QRectF());
+            image->setSourceRect(QRectF());
+            image->markDirty(QSGNode::DirtyGeometry);
+            return;
         }
         while (m_tiles.size() < extra) {
             QSGImageNode *tile = m_window->createImageNode();
@@ -578,12 +699,24 @@ public:
     }
 
 #ifdef KEEL_HAVE_RHI
-    // What to run at the next preprocess.
-    void schedule(std::vector<Pass> passes, QSGTexture *source, bool opaque, int version)
+    // What the runs use: the filters' values (empty: unfiltered) and the
+    // source, an item's texture provider or the loaded image's texture.
+    void schedule(FilterPlan plan, bool itemSource, QSGTextureProvider *source, int version)
     {
-        m_passes = std::move(passes);
-        m_source = source;
-        m_opaque = opaque;
+        m_plan = std::move(plan);
+        if (itemSource != m_itemSource || source != m_sourceProvider.data()) {
+            QObject::disconnect(m_sourceWatch);
+            m_itemSource = itemSource;
+            m_sourceProvider = source;
+            // A new texture or picture of the source: this frame's
+            // preprocess runs (on the render thread, no queue).
+            if (source) {
+                m_sourceWatch = QObject::connect(
+                        source, &QSGTextureProvider::textureChanged, m_watch.get(),
+                        [this] { m_sourceChanged.store(true); }, Qt::DirectConnection);
+            }
+            m_dirty = true;
+        }
         if (version != m_version) {
             m_version = version;
             m_dirty = true;
@@ -596,14 +729,31 @@ public:
         m_imageVersion = version;
         m_imageTexture.reset(image.isNull() ? nullptr : m_window->createTextureFromImage(image));
     }
-    QSGTexture *imageTexture() const { return m_imageTexture.get(); }
+
+    // The source texture now (an item's provider may change it any frame).
+    QSGTexture *source() const
+    {
+        if (m_itemSource)
+            return m_sourceProvider ? m_sourceProvider->texture() : nullptr;
+        return m_imageTexture.get();
+    }
 
     void preprocess() override
     {
-        if (!m_dirty)
-            return;
+        // Before each use of the result, a dynamic source (a layer, a
+        // ShaderEffectSource) is asked to update: true = a new picture.
+        // A run when that says so, the source reported a change, it is
+        // another texture, or the task changed; else the last result stays.
+        QSGTexture *src = source();
+        bool changed = m_dirty || src != m_lastSource;
+        if (auto *dynamic = qobject_cast<QSGDynamicTexture *>(src))
+            changed = dynamic->updateTexture() || changed;
+        // Read after the update: its own reports are about this picture.
+        changed = m_sourceChanged.exchange(false) || changed;
         m_dirty = false;
-        run();
+        m_lastSource = src;
+        if (changed)
+            run(src);
     }
 #endif
 
@@ -612,9 +762,13 @@ private:
     std::vector<QSGImageNode *> m_tiles;  // children after `image`
     // Declared before the RHI resources: a result wrapper goes first.
     std::unique_ptr<QSGTexture> m_owned;
+    std::unique_ptr<QSGTexture> m_retired;  // the result before m_owned
+    std::unique_ptr<QSGTexture> m_placeholder;
+    QSize m_shown;  // the shown result's size; empty: nothing drawn
+    Layout m_placement;  // the GPU path's; the software path sets its tiles
 
 #ifdef KEEL_HAVE_RHI
-    void run();
+    void run(QSGTexture *source);
     Target *acquire(QRhi *rhi, const QSize &size);
     void release(Target *t)
     {
@@ -624,6 +778,7 @@ private:
     void releaseRhi()
     {
         m_owned.reset();
+        m_retired.reset();
         for (QRhiShaderResourceBindings *s : m_bindings)
             delete s;
         m_bindings.clear();
@@ -632,8 +787,13 @@ private:
         m_result = nullptr;
     }
 
-    std::vector<Pass> m_passes;
-    QSGTexture *m_source = nullptr;
+    std::unique_ptr<QObject> m_watch;  // render thread: the connections' context
+    FilterPlan m_plan;
+    bool m_itemSource = false;
+    QPointer<QSGTextureProvider> m_sourceProvider;
+    QMetaObject::Connection m_sourceWatch;
+    std::atomic<bool> m_sourceChanged { false };
+    QSGTexture *m_lastSource = nullptr;  // compared only
     bool m_opaque = false;
     std::unique_ptr<QSGTexture> m_imageTexture;
     int m_imageVersion = -1;
@@ -688,8 +848,14 @@ Target *FilterNode::acquire(QRhi *rhi, const QSize &size)
     return m_targets.back().get();
 }
 
-void FilterNode::run()
+void FilterNode::run(QSGTexture *source)
 {
+    // No picture (no texture, or an empty one): nothing shown, nothing
+    // published, until the source has one.
+    if (!source || source->textureSize().isEmpty()) {
+        show(placeholder(), false, false);
+        return;
+    }
     QSGRendererInterface *ri = m_window->rendererInterface();
     auto *rhi = static_cast<QRhi *>(ri->getResource(m_window, QSGRendererInterface::RhiResource));
     auto *cb = static_cast<QRhiCommandBuffer *>(ri->getResource(m_window, QSGRendererInterface::RhiRedirectCommandBuffer));
@@ -697,16 +863,19 @@ void FilterNode::run()
         if (auto *sc = static_cast<QRhiSwapChain *>(ri->getResource(m_window, QSGRendererInterface::RhiSwapchainResource)))
             cb = sc->currentFrameCommandBuffer();
     }
-    if (!rhi || !cb || !m_source)
+    if (!rhi || !cb)
         return;
-    qCDebug(lcFilters) << "Executing program" << m_passes.size() << "passes";
+    // The input of this run: the source texture as it is now (its size,
+    // not the source item's; spec 24/12), the passes planned for it.
+    const Program program = compile(m_plan, source->textureSize());
+    const std::vector<Pass> &passes = program.passes;
+    m_opaque = !source->hasAlphaChannel();
+    qCDebug(lcFilters) << "Executing program" << passes.size() << "passes";
     ++m_run;
     QRhiResourceUpdateBatch *rub = rhi->nextResourceUpdateBatch();
 
-    // The source: a layer renders now; an atlas texture comes out of it.
-    QSGTexture *src = m_source;
-    if (auto *dynamic = qobject_cast<QSGDynamicTexture *>(src))
-        dynamic->updateTexture();
+    // An atlas texture comes out of it (a layer was updated in preprocess).
+    QSGTexture *src = source;
     if (src->isAtlasTexture())
         src = src->removedFromAtlas(rub);
     src->commitTextureOperations(rhi, rub);
@@ -742,7 +911,7 @@ void FilterNode::run()
     for (QRhiShaderResourceBindings *s : m_bindings)
         s->deleteLater();
     m_bindings.clear();
-    while (m_uniforms.size() < qMax<std::size_t>(1, m_passes.size())) {
+    while (m_uniforms.size() < qMax<std::size_t>(1, passes.size())) {
         m_uniforms.emplace_back(rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, UniformBytes));
         m_uniforms.back()->create();
     }
@@ -761,8 +930,8 @@ void FilterNode::run()
 
     Target *in = nullptr;  // null: the source
     bool ok = input != nullptr;
-    for (std::size_t i = 0; ok && i < m_passes.size(); ++i) {
-        const Pass &p = m_passes[i];
+    for (std::size_t i = 0; ok && i < passes.size(); ++i) {
+        const Pass &p = passes[i];
         Target *out = acquire(rhi, p.outputSize);
         if (!out) {
             ok = false;
@@ -867,7 +1036,7 @@ void FilterNode::run()
     if (ok && in)
         show(new RhiResultTexture(in->texture.get(), in->size, !m_opaque), true);
     else if (ok)
-        show(m_source, false);  // no pass: the source as it is
+        show(source, false);  // no pass: the source as it is
     qCDebug(lcFilters) << "Filter program complete";
 }
 
@@ -1018,7 +1187,16 @@ void KeelFilteredImage::invalidateSceneGraph()
     // scene graph; the next frame starts again.
     ++m_contentVersion;
     m_cpuVersion = -1;
+    m_hasNode = false;
     update();
+}
+
+void KeelFilteredImage::sourceTextureChanged()
+{
+    // Awaiting the source item's first texture: a frame makes the node.
+    // A node reads the provider itself at each frame.
+    if (!m_hasNode)
+        update();
 }
 
 void KeelFilteredImage::releaseResources()
@@ -1065,17 +1243,19 @@ void KeelFilteredImage::pixmapChange()
 
 QSize KeelFilteredImage::sourceSize() const
 {
+    // A source item's implicit size may be 0 x 0 (a ShaderEffectSource):
+    // a valid, empty source; the runs take its texture's size.
     if (m_sourceItem && m_sourceItem->isTextureProvider())
         return QSize(qRound(m_sourceItem->implicitWidth()), qRound(m_sourceItem->implicitHeight()));
-    return m_image.size();
+    return m_image.isNull() ? QSize() : m_image.size();
 }
 
 QSize KeelFilteredImage::outputSize() const
 {
     const QSize source = sourceSize();
-    if (source.isEmpty())
+    if (!source.isValid())
         return QSize(-1, -1);
-    if (!m_filtering)
+    if (!m_filtering || source.isEmpty())
         return source;
     // One fold: a Repeat's body counts once (spec B17 Q5).
     return compile(m_filters, source, true).outputSize;
@@ -1229,81 +1409,105 @@ QSGNode *KeelFilteredImage::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
     const bool software = win->rendererInterface()->graphicsApi() == QSGRendererInterface::Software;
     const bool gpu = !software && QFile::exists(QStringLiteral(":/qt/qml/Sailfish/Silica/shaders/filter.vert.qsb"));
 #else
-    const bool gpu = false;
+    [[maybe_unused]] const bool gpu = false;
 #endif
 
-    // The source and its size.
-    QSGTexture *sourceTexture = nullptr;
-    QImage cpuSource = m_image;
-    bool itemSource = false;
-    const QSize inputSize = sourceSize();
-    if (m_sourceItem && m_sourceItem->isTextureProvider()) {
-        itemSource = true;
-        if (gpu) {
-            QSGTextureProvider *provider = m_sourceItem->textureProvider();
-            connect(provider, &QSGTextureProvider::textureChanged, this, &KeelFilteredImage::contentChanged,
-                    Qt::ConnectionType(Qt::QueuedConnection | Qt::UniqueConnection));
-            sourceTexture = provider->texture();
-        } else {
-            // The software scene graph cannot read an item's texture: an
-            // Image's own source instead.
-            const QVariant source = m_sourceItem->property("source");
-            QUrl url = source.toUrl();
-            if (const QQmlContext *context = qmlContext(m_sourceItem))
-                url = context->resolvedUrl(url);
-            cpuSource = source.isValid() ? loadImage(url) : QImage();
-        }
-    }
-    if (inputSize.isEmpty() || width() <= 0 || height() <= 0 || (!gpu && cpuSource.isNull())) {
-        delete node;
-        return nullptr;
-    }
-    const Program program = m_filtering ? compile(m_filters, inputSize) : Program { {}, inputSize };
+    // The placement of a result of `output` in the item. At W or H <= 0 no
+    // piece is drawn, but the node, its runs and the texture provider stay
+    // (a zero-sized FilteredImage is a working texture source; spec 24/12).
+    const qreal W = width();
+    const qreal H = height();
+    const int mode = m_fillMode;
+    const int hAlign = m_horizontalAlignment;
+    const int vAlign = m_verticalAlignment;
+    const bool drawn = W > 0 && H > 0;
+    // The provider exists before the node needs it (a consumer may ask
+    // for it later in this sync).
+    auto *provider = static_cast<KeelFilteredImageProvider *>(textureProvider());
+    const bool itemSource = m_sourceItem && m_sourceItem->isTextureProvider();
 
-    const QSize output = program.outputSize;
-    const Placement place = ::place(m_fillMode, m_horizontalAlignment, m_verticalAlignment, width(), height(),
-                                    output.width(), output.height());
-    if (!node)
-        node = new FilterNode(win);
-    node->provider = m_provider;
-    const std::vector<Pass> &passes = program.passes;
-    if (!gpu) {
-        Q_UNUSED(itemSource)
-        Q_UNUSED(sourceTexture)
-        // The result, and for the tiling modes its tiled picture.
-        const int version = m_contentVersion;
-        const bool tiling = place.repeatX || place.repeatY;
-        if (m_cpuVersion != version || tiling) {
-            m_cpuVersion = version;
-            const bool opaque = !cpuSource.hasAlphaChannel();
-            QImage result = runOnCpu(cpuSource, passes, opaque);
-            if (tiling)
-                result = tiled(result, place);
-            node->setCpuResult(result);
-        }
-        // A tiled picture is item-sized: all of it fills the item.
-        const QSize shown = node->image->texture()->textureSize();
-        node->setTiles({ { place.rect, tiling ? QRectF(QPointF(0, 0), shown) : place.sourceRect } });
-    }
 #ifdef KEEL_HAVE_RHI
-    else {
-        if (!itemSource) {
-            node->setSourceImage(m_image, m_imageVersion);
-            sourceTexture = node->imageTexture();
+    if (gpu) {
+        // The source: the item's texture provider (its texture is read at
+        // each run, its size is the input size), else the loaded image.
+        QSGTextureProvider *sourceProvider = itemSource ? m_sourceItem->textureProvider() : nullptr;
+        if (sourceProvider) {
+            // Only while there is no node (a texture is awaited); a node
+            // follows the provider itself, in the same frame.
+            connect(sourceProvider, &QSGTextureProvider::textureChanged, this,
+                    &KeelFilteredImage::sourceTextureChanged,
+                    Qt::ConnectionType(Qt::QueuedConnection | Qt::UniqueConnection));
         }
-        if (!sourceTexture) {
+        const bool ready = itemSource ? sourceProvider && sourceProvider->texture() : !m_image.isNull();
+        if (!ready) {
             delete node;
+            m_hasNode = false;
             return nullptr;
         }
-        node->schedule(passes, sourceTexture, !sourceTexture->hasAlphaChannel(), m_contentVersion);
+        if (!node)
+            node = new FilterNode(win);
+        node->provider = provider;
+        if (!itemSource)
+            node->setSourceImage(m_image, m_imageVersion);
+        node->schedule(m_filtering ? snapshot(m_filters) : FilterPlan(), itemSource, sourceProvider,
+                       m_contentVersion);
+        node->setLayout([=](const QSize &output) -> Tiles {
+            if (!drawn || output.isEmpty())
+                return {};
+            // The result texture has the output size: tiles are cut by it.
+            return tilePieces(::place(mode, hAlign, vAlign, W, H, output.width(), output.height()), output);
+        });
         // The image node needs a texture for its geometry; preprocess puts
         // the result there before this frame draws.
         if (!node->image->texture())
-            node->show(sourceTexture, false);
-        // The result texture has the output size: tiles are cut by it.
-        node->setTiles(tilePieces(place, output));
+            node->show(node->placeholder(), false, false);
+        node->relayout();
+        m_hasNode = true;
+        return node;
     }
 #endif
+
+    // The software path. The scene graph cannot read an item's texture: an
+    // Image source item's own source instead; its picture is the input.
+    QImage cpuSource = m_image;
+    if (itemSource) {
+        const QVariant source = m_sourceItem->property("source");
+        QUrl url = source.toUrl();
+        if (const QQmlContext *context = qmlContext(m_sourceItem))
+            url = context->resolvedUrl(url);
+        cpuSource = source.isValid() ? loadImage(url) : QImage();
+    }
+    if (cpuSource.isNull()) {
+        delete node;
+        m_hasNode = false;
+        return nullptr;
+    }
+    const QSize inputSize = cpuSource.size();
+    const Program program = m_filtering ? compile(m_filters, inputSize) : Program { {}, inputSize };
+    const QSize output = program.outputSize;
+    const Placement place = drawn ? ::place(mode, hAlign, vAlign, W, H, output.width(), output.height()) : Placement {};
+    if (!node)
+        node = new FilterNode(win);
+    node->provider = provider;
+    m_hasNode = true;
+    // The result, and for the tiling modes its tiled picture.
+    const int version = m_contentVersion;
+    const bool tiling = drawn && (place.repeatX || place.repeatY);
+    if (m_cpuVersion != version || tiling) {
+        m_cpuVersion = version;
+        const bool opaque = !cpuSource.hasAlphaChannel();
+        QImage result = runOnCpu(cpuSource, program.passes, opaque);
+        if (tiling)
+            result = tiled(result, place);
+        node->setCpuResult(result);
+    }
+    if (!drawn) {
+        node->setTiles({});
+        return node;
+    }
+    // A tiled picture is item-sized: all of it fills the item.
+    const QSize shown = node->image->texture()->textureSize();
+    node->setTiles({ { place.rect, tiling ? QRectF(QPointF(0, 0), shown) : place.sourceRect } });
     // The result is always sampled linearly (setTiles); the software
     // renderer keeps a node's bounds until it is marked dirty (setTiles
     // marks every node): a new placement repaints.
