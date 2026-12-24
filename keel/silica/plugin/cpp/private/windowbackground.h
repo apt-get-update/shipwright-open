@@ -17,7 +17,9 @@
 //   drawing of the window background only uses a colour the app set).
 // * The wallpaper window: once the object is complete, the first time
 //   _windowComponent is set and wallpaper is not undefined, the component is
-//   made in its own context; anything but a WallpaperWindow is deleted; the
+//   made in its own context (a child of the component's creation context;
+//   a bound component, `pragma ComponentBehavior: Bound`, in its creation
+//   context itself, the only one Qt 6 allows); anything but a WallpaperWindow is deleted; the
 //   window gets parentWindow = the QQuickWindow the ApplicationWindow item is
 //   in, set again on every scene change of that item (null when it leaves
 //   its window; B17 Q9), then creation completes. At most once. On the

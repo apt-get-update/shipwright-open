@@ -208,10 +208,29 @@ void KeelWindowBackground::maybeCreateWindow()
     if (!outer)
         return;
     m_windowCreated = true;
-    auto *context = new QQmlContext(outer, this);
+    // "Instantiated in its own context" (6-background-gpu.adoc section 9):
+    // a child of the component's creation context. A component from a QML
+    // file with `pragma ComponentBehavior: Bound` (Keel's
+    // ApplicationWindow.qml) can only be instantiated in its creation
+    // context itself (Qt 6 refuses any other: "Cannot instantiate bound
+    // component outside its creation context", no object), so it is made
+    // there: that is the context its ids and bindings already belong to.
+    // Qt 5 had no bound components.
+    bool bound = false;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+    bound = component->isBound() && component->creationContext();
+#endif
+    QQmlContext *context = bound ? outer : new QQmlContext(outer, this);
+    auto dropContext = [&]() {
+        if (context != outer)
+            delete context;
+    };
     QObject *object = component->beginCreate(context);
     if (!object) {
-        delete context;
+        // A failed beginCreate leaves the creation pending: complete it, so
+        // the component stays usable and is not destroyed mid-creation.
+        component->completeCreate();
+        dropContext();
         return;
     }
     if (!object->inherits("KeelWallpaperWindow")) {
@@ -219,7 +238,7 @@ void KeelWindowBackground::maybeCreateWindow()
         // is left in a clean state).
         component->completeCreate();
         delete object;
-        delete context;
+        dropContext();
         return;
     }
     m_window = object;
