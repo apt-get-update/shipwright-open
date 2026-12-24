@@ -9,10 +9,14 @@
 // encodeURIComponent(imageUrl) ("" without an image), sourceSize.height =
 // Screen.height, no cache. `wallpaperFilter` is declared, unused, so the
 // WallpaperLoader can hand it to every wallpaper. wallpaperStatus maps the
-// Image status as the loader sees it: Loading, Ready, else Error.
+// Image status as the loader sees it: Loading, Ready, else Error; it is
+// reported to the loader as the attached AnimatedLoader.status, so the
+// loader swaps the picture in once it is ready. `asynchronous` is the
+// loader's (the attached AnimatedLoader.asynchronous).
 import QtQuick
 import QtQuick.Window
 import Sailfish.Silica 1.0 as KeelSilica
+import Sailfish.Silica.private 1.0 as SilicaPrivate
 
 Image {
     id: wallpaper
@@ -29,6 +33,10 @@ Image {
     // tears down.
     sourceSize.height: KeelSilica.Screen ? KeelSilica.Screen.height : 0
     cache: false
-    asynchronous: true
+    asynchronous: SilicaPrivate.AnimatedLoader.asynchronous
     smooth: true
+
+    SilicaPrivate.AnimatedLoader.status: wallpaperStatus === Image.Loading ? SilicaPrivate.AnimatedLoader.Loading
+                                       : (wallpaperStatus === Image.Ready ? SilicaPrivate.AnimatedLoader.Ready
+                                                                          : SilicaPrivate.AnimatedLoader.Error)
 }

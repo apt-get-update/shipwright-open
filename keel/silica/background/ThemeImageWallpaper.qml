@@ -16,11 +16,15 @@
 // (CMakeLists.txt). When it cannot be loaded, the picture is shown
 // unfiltered by a plain Image and `filtered` is false.
 // wallpaperStatus: Loading, Ready; Null -> Ready when a sourceItem is set
-// (Keel never sets one), else Error.
+// (Keel never sets one), else Error. It is reported to the loader as the
+// attached AnimatedLoader.status (the loader swaps the picture in once it is
+// ready); the pictures load asynchronously when the loader does (the
+// attached AnimatedLoader.asynchronous).
 import QtQuick
 import QtQuick.Window
 import Sailfish.Silica 1.0
 import Sailfish.Silica 1.0 as KeelSilica
+import Sailfish.Silica.private 1.0 as SilicaPrivate
 
 Item {
     id: wallpaper
@@ -37,6 +41,11 @@ Item {
     readonly property bool ready: _picture.status === Image.Ready
     readonly property int wallpaperStatus: _picture.status === Image.Loading ? Image.Loading
                                                                              : (_picture.status === Image.Ready ? Image.Ready : Image.Error)
+    readonly property bool _asynchronous: SilicaPrivate.AnimatedLoader.asynchronous
+
+    SilicaPrivate.AnimatedLoader.status: wallpaperStatus === Image.Loading ? SilicaPrivate.AnimatedLoader.Loading
+                                       : (wallpaperStatus === Image.Ready ? SilicaPrivate.AnimatedLoader.Ready
+                                                                          : SilicaPrivate.AnimatedLoader.Error)
 
     // The filter list for the current name and scheme (`filters` is the
     // Filters singleton, passed in by KeelFilteredWallpaper.qml): a
@@ -80,7 +89,7 @@ Item {
         // engine tears down.
         sourceSize.height: KeelSilica.Screen ? KeelSilica.Screen.height : 0
         cache: false
-        asynchronous: true
+        asynchronous: wallpaper._asynchronous
         smooth: true
     }
 }

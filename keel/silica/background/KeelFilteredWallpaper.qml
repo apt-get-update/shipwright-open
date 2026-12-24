@@ -23,7 +23,7 @@ FilteredImage {
     objectName: "keelFilteredWallpaper"
     source: host ? host._source : ""
     cache: false
-    asynchronous: true
+    asynchronous: host ? host._asynchronous : true
     smooth: true
     filtering: true
     filters: host ? host._filtersFrom(Filters) : []
