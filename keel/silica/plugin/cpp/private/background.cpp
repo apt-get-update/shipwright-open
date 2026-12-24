@@ -14,6 +14,7 @@
 #include <QQmlContext>
 #include <QQmlFile>
 #include <QQuickWindow>
+#include <QSGDynamicTexture>
 #include <QSGGeometryNode>
 #include <QSGImageNode>
 #include <QSGMaterial>
@@ -36,6 +37,8 @@ enum class Kind {
     PositionMatrix,   // item -> clip (the scene graph's combined matrix)
     PatternMatrix,    // clip -> pattern texture coordinates
     TransformMatrix,  // clip -> the transformMatrix frame
+    SourceMatrix,     // clip -> sourceTexture coordinates
+    BackgroundClip,   // silica_backgroundClip: the source's sub-rectangle
     Edge,             // silica_edge
     Opacity,          // silica_opacity
     Float,            // user: real
@@ -45,6 +48,7 @@ enum class Kind {
 
 enum class Source {
     Pattern,  // patternTexture: patternItem's texture
+    Item,     // sourceTexture: sourceItem's texture
     Url,      // a user url property
 };
 
@@ -60,7 +64,7 @@ struct Sampler {
     Source source;
 };
 
-enum class Id { Glass, Color };
+enum class Id { Glass, Color, Default, GlassMaterial, Blur, Monochrome };
 
 struct Program {
     Id id;
@@ -127,7 +131,127 @@ const Program colorProgram {
     {},
 };
 
-const Program *const programs[] = { &glassProgram, &colorProgram };
+// Material's default shader pair (spec section 2, "shader defaults"): the
+// vertex stage writes the position through positionMatrix and passes the
+// clip position through sourceMatrix (sourceCoord) and patternMatrix
+// (patternCoord); the fragment stage composites the pattern sample at 10 %
+// (all four channels) over the source sample, which background2D clips to
+// the source's own rectangle. Keel's own texts, written from those words;
+// GlassMaterial and Materials' monochrome keep this vertex stage.
+const char defaultVertexShader[] =
+        "attribute highp vec4 position;\n"
+        "uniform highp mat4 positionMatrix;\n"
+        "uniform highp mat4 sourceMatrix;\n"
+        "uniform highp mat4 patternMatrix;\n"
+        "varying highp vec2 sourceCoord;\n"
+        "varying highp vec2 patternCoord;\n"
+        "void backgroundMain() {\n"
+        "    gl_Position = positionMatrix * position;\n"
+        "    sourceCoord = (sourceMatrix * gl_Position).xy;\n"
+        "    patternCoord = (patternMatrix * gl_Position).xy;\n"
+        "}\n";
+const char defaultFragmentShader[] =
+        "uniform lowp sampler2D sourceTexture;\n"
+        "uniform lowp sampler2D patternTexture;\n"
+        "varying highp vec2 sourceCoord;\n"
+        "varying highp vec2 patternCoord;\n"
+        "void backgroundMain() {\n"
+        "    lowp vec4 source = background2D(sourceTexture, sourceCoord);\n"
+        "    lowp vec4 pattern = texture2D(patternTexture, patternCoord) * 0.1;\n"
+        "    gl_FragColor = source * (1.0 - pattern.a) + pattern;\n"
+        "}\n";
+
+// The source programs share one uniform block (qml/shaders/background-
+// source.vert); each lists only the uniforms its texts declare.
+const Uniform sourcePosition { "positionMatrix", Kind::PositionMatrix, 0 };
+const Uniform sourceMatrixUniform { "sourceMatrix", Kind::SourceMatrix, 64 };
+const Uniform sourcePattern { "patternMatrix", Kind::PatternMatrix, 128 };
+const Uniform sourceClip { "silica_backgroundClip", Kind::BackgroundClip, 192 };
+const Uniform sourceColor { "color", Kind::Color, 208 };
+const Uniform sourceHighlight { "highlightColor", Kind::Color, 224 };
+const Uniform sourceEdge { "silica_edge", Kind::Edge, 240 };
+const Uniform sourceOpacity { "silica_opacity", Kind::Opacity, 248 };
+const Sampler sourceSampler { "sourceTexture", 1, Source::Item };
+const Sampler sourcePatternSampler { "patternTexture", 2, Source::Pattern };
+constexpr int sourceBlockSize = 256;
+
+// A bare Material: the source with the pattern at 10 % over it.
+const Program defaultProgram {
+    Id::Default, "default",
+    "8c7be13004a2e26d9f17d4bda5091ad1ca9ec71c",
+    "f96a5c9824c5b7c10ee1f5f7edea749cd90302a4",
+    ":/qt/qml/Sailfish/Silica/shaders/background-source.vert.qsb",
+    ":/qt/qml/Sailfish/Silica/shaders/background-default.frag.qsb",
+    sourceBlockSize,
+    { sourcePosition, sourceMatrixUniform, sourcePattern, sourceClip, sourceEdge, sourceOpacity },
+    { sourceSampler, sourcePatternSampler },
+    {},
+};
+
+// Materials.glass / GlassMaterial (background/GlassMaterial.qml): the default
+// vertex stage; the source, `color` over it, the pattern at 10 % over that.
+const Program glassMaterialProgram {
+    Id::GlassMaterial, "glassMaterial",
+    "8c7be13004a2e26d9f17d4bda5091ad1ca9ec71c",
+    "fdeee6275602eaa23527194eec29ed34d358e796",
+    ":/qt/qml/Sailfish/Silica/shaders/background-source.vert.qsb",
+    ":/qt/qml/Sailfish/Silica/shaders/background-glassmaterial.frag.qsb",
+    sourceBlockSize,
+    { sourcePosition, sourceMatrixUniform, sourcePattern, sourceClip, sourceColor, sourceEdge, sourceOpacity },
+    { sourceSampler, sourcePatternSampler },
+    {},
+};
+
+// Materials.blur / BlurMaterial (background/BlurMaterial.qml): its own
+// vertex stage (the source coordinate only); the source, `color` over it.
+const Program blurProgram {
+    Id::Blur, "blur",
+    "1f2af2af4d03a73ecd7a4c495cb698bff79361c7",
+    "1316e2d6a986e3af9197c038aa97f8d2b609436d",
+    ":/qt/qml/Sailfish/Silica/shaders/background-source.vert.qsb",
+    ":/qt/qml/Sailfish/Silica/shaders/background-blur.frag.qsb",
+    sourceBlockSize,
+    { sourcePosition, sourceMatrixUniform, sourceClip, sourceColor, sourceEdge, sourceOpacity },
+    { sourceSampler },
+    {},
+};
+
+// Materials.monochrome (background/PlatformMaterials.qml): the default
+// vertex stage; the source's grey times highlightColor, 80 % of it with
+// 20 % of the source, `color` over it.
+const Program monochromeProgram {
+    Id::Monochrome, "monochrome",
+    "8c7be13004a2e26d9f17d4bda5091ad1ca9ec71c",
+    "9e612d1e67ce5e57b0b755457af023350f829932",
+    ":/qt/qml/Sailfish/Silica/shaders/background-source.vert.qsb",
+    ":/qt/qml/Sailfish/Silica/shaders/background-monochrome.frag.qsb",
+    sourceBlockSize,
+    { sourcePosition, sourceMatrixUniform, sourcePattern, sourceClip, sourceColor, sourceHighlight, sourceEdge,
+      sourceOpacity },
+    { sourceSampler },
+    {},
+};
+
+const Program *const programs[] = { &glassProgram,         &colorProgram, &defaultProgram,
+                                    &glassMaterialProgram, &blurProgram,  &monochromeProgram };
+
+bool hasSourceMatrix(const Program *program)
+{
+    for (const Uniform &u : program->uniforms) {
+        if (u.kind == Kind::SourceMatrix)
+            return true;
+    }
+    return false;
+}
+
+const Sampler *samplerAt(const Program *program, int binding)
+{
+    for (const Sampler &s : program->samplers) {
+        if (s.binding == binding)
+            return &s;
+    }
+    return nullptr;
+}
 
 QByteArray sha1(const QString &source)
 {
@@ -192,6 +316,36 @@ Rgba sample(const QImage &image, qreal u, qreal v)
     const Rgba top = texel(image, x0, y0) * (1 - fx) + texel(image, x0 + 1, y0) * fx;
     const Rgba bottom = texel(image, x0, y0 + 1) * (1 - fx) + texel(image, x0 + 1, y0 + 1) * fx;
     return top * (1 - fy) + bottom * fy;
+}
+
+// The source's sampler: linear filtering, clamp to edge (the provider's
+// default wrap); the result only inside the source's own rectangle, (0, 0)
+// to (1, 1) for a picture of its own (background2D: transparent outside).
+// No texture: opaque black inside, as a GLES unbound unit.
+Rgba sampleClipped(const QImage &image, qreal u, qreal v)
+{
+    if (std::abs(u - 0.5) > 0.5 || std::abs(v - 0.5) > 0.5)
+        return {};
+    if (image.isNull())
+        return { 0, 0, 0, 1 };
+    const int w = image.width();
+    const int h = image.height();
+    const qreal x = u * w - 0.5;
+    const qreal y = v * h - 0.5;
+    const int x0 = qFloor(x);
+    const int y0 = qFloor(y);
+    const float fx = float(x - x0);
+    const float fy = float(y - y0);
+    auto at = [&](int tx, int ty) { return texel(image, qBound(0, tx, w - 1), qBound(0, ty, h - 1)); };
+    const Rgba top = at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx;
+    const Rgba bottom = at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx;
+    return top * (1 - fy) + bottom * fy;
+}
+
+// Premultiplied "over": `top` over `below`.
+Rgba over(const Rgba &below, const Rgba &top)
+{
+    return below * (1 - top.a) + top;
 }
 
 QColor toColor(const QVariant &value)
@@ -333,7 +487,8 @@ public:
         }
         if (const int c = std::memcmp(uniforms.constData(), o->uniforms.constData(), uniforms.size()))
             return c < 0 ? -1 : 1;
-        if (patternFromItem != o->patternFromItem || transformFromItem != o->transformFromItem)
+        if (patternFromItem != o->patternFromItem || transformFromItem != o->transformFromItem
+                || sourceFromClip != o->sourceFromClip)
             return this < o ? -1 : 1;
         return 0;
     }
@@ -345,6 +500,8 @@ public:
     QByteArray uniforms;
     QMatrix4x4 patternFromItem;    // item -> pattern coordinates
     QMatrix4x4 transformFromItem;  // item -> the transformMatrix frame
+    // clip (y down the screen) -> sourceTexture coordinates, screen-fixed
+    QMatrix4x4 sourceFromClip;
     std::array<QSGTexture *, 4> textures {};  // by binding
 };
 
@@ -392,6 +549,15 @@ public:
                 put(uniform, tm.constData(), 64);
                 break;
             }
+            case Kind::SourceMatrix: {
+                // y down the screen in both projections: flip the clip y
+                // when the projection does (on screen; not in a layer).
+                QMatrix4x4 sm = m->sourceFromClip;
+                if (state.projectionMatrix()(1, 1) < 0)
+                    sm.scale(1, -1);
+                put(uniform, sm.constData(), 64);
+                break;
+            }
             case Kind::Opacity: {
                 const float opacity = m->plain ? 1.f : state.opacity();
                 put(uniform, &opacity, sizeof(float));
@@ -412,6 +578,15 @@ public:
         QSGTexture *t = m->textures[binding];
         if (!t)
             return;
+        const Sampler *sampler = samplerAt(m_program, binding);
+        if (sampler && sampler->source == Source::Item) {
+            // sourceTexture: linear; the provider's wrap (clamp to edge)
+            // and atlas place kept (spec P3 Q6; silica_backgroundClip and
+            // sourceMatrix carry the sub-rectangle).
+            t->setFiltering(QSGTexture::Linear);
+            *texture = t;
+            return;
+        }
         // Out of the atlas, linear, repeat, no mipmaps (spec P3 Q6).
         if (t->isAtlasTexture())
             t = t->removedFromAtlas(state.resourceUpdateBatch());
@@ -448,6 +623,8 @@ public:
         fill->setOpaqueMaterial(new BackgroundMaterial(p, true));
         fill->setFlag(QSGNode::OwnsOpaqueMaterial);
         corners = makePart(QSGGeometry::DrawTriangles, new BackgroundMaterial(p, false));
+        // The source item's layer draws its picture when a user asks.
+        setFlag(UsePreprocess);
     }
     std::array<BackgroundMaterial *, 3> materials() const
     {
@@ -456,11 +633,38 @@ public:
                  static_cast<BackgroundMaterial *>(corners->material()) };
     }
 
+    // Before the frame draws: a dynamic source texture (a ShaderEffectSource
+    // or layer) is brought up to date, and a texture the provider replaced
+    // since updatePaintNode() is used in its place.
+    void preprocess() override
+    {
+        if (!sourceProvider || sourceBinding < 0)
+            return;
+        QSGTexture *t = sourceProvider->texture();
+        if (!t)
+            return;
+        bool dirty = false;
+        if (auto *dynamic = qobject_cast<QSGDynamicTexture *>(t))
+            dirty = dynamic->updateTexture();
+        for (BackgroundMaterial *m : materials()) {
+            if (m->textures[sourceBinding] != t) {
+                m->textures[sourceBinding] = t;
+                dirty = true;
+            }
+        }
+        if (dirty) {
+            fill->markDirty(QSGNode::DirtyMaterial);
+            corners->markDirty(QSGNode::DirtyMaterial);
+        }
+    }
+
     const Program *program;
     int version;
     const KeelBackgroundMaterial *owner;
     QSGGeometryNode *fill = nullptr;
     QSGGeometryNode *corners = nullptr;
+    QPointer<QSGTextureProvider> sourceProvider;  // the sourceItem's
+    int sourceBinding = -1;                       // sourceTexture's, or -1
     std::unique_ptr<QSGTexture> black;    // a sampler without a texture
     std::unique_ptr<QSGTexture> pattern;  // the pattern when its item gives no texture
     QUrl patternUrl;
@@ -500,6 +704,9 @@ using namespace keel::background;
 
 KeelBackgroundMaterial::KeelBackgroundMaterial(QObject *parent)
     : QObject(parent)
+    , m_vertexShader(QString::fromLatin1(defaultVertexShader))
+    , m_fragmentShader(QString::fromLatin1(defaultFragmentShader))
+    , m_program(findProgram(m_vertexShader, m_fragmentShader))
 {
     connect(this, &KeelBackgroundMaterial::vertexShaderChanged, this, &KeelBackgroundMaterial::updateAttributes);
     connect(this, &KeelBackgroundMaterial::fragmentShaderChanged, this, &KeelBackgroundMaterial::updateAttributes);
@@ -851,31 +1058,119 @@ QTransform KeelBackground::patternFromItem(const QSizeF &patternSize) const
     });
 }
 
-QTransform KeelBackground::transformFromItem() const
+QTransform KeelBackground::frameFromItem(qreal kx, qreal ky, qreal scale) const
 {
+    // The screen frame of the clip position scaled by (kx, ky): 0.5 per
+    // clip unit from the screen centre, y down the screen, turned into the
+    // transform item's axes, + 0.5, then scaled by `scale`.
     const QSizeF surface = surfaceSize();
-    const qreal aspect = surface.width() / surface.height();
-    // The transform item's axes on the screen (its rotation).
-    QPointF ex(1, 0);
-    QPointF ey(0, 1);
-    if (m_transformItem) {
-        const QPointF o = m_transformItem->mapToScene(QPointF(0, 0));
-        ex = m_transformItem->mapToScene(QPointF(1, 0)) - o;
-        ey = m_transformItem->mapToScene(QPointF(0, 1)) - o;
-        const qreal lx = std::hypot(ex.x(), ex.y());
-        const qreal ly = std::hypot(ey.x(), ey.y());
-        ex = lx > 0 ? ex / lx : QPointF(1, 0);
-        ey = ly > 0 ? ey / ly : QPointF(0, 1);
-    }
-    const qreal scale = m_fillMode == PreserveAspectWidth && aspect >= 1 ? 1 / aspect : 1;
+    QPointF ex;
+    QPointF ey;
+    frameAxes(&ex, &ey);
     return affine([&](const QPointF &p) {
         const QPointF s = mapToScene(p);
-        // From the screen centre, in units of the screen height.
-        const QPointF d((s.x() - surface.width() / 2) / surface.height(),
-                        (s.y() - surface.height() / 2) / surface.height());
+        const QPointF d(0.5 * kx * (2 * s.x() / surface.width() - 1), 0.5 * ky * (2 * s.y() / surface.height() - 1));
         const QPointF t(d.x() * ex.x() + d.y() * ex.y() + 0.5, d.x() * ey.x() + d.y() * ey.y() + 0.5);
         return t * scale;
     });
+}
+
+void KeelBackground::frameAxes(QPointF *ex, QPointF *ey) const
+{
+    // The transform item's axes on the screen (its rotation); the screen's
+    // without one.
+    *ex = QPointF(1, 0);
+    *ey = QPointF(0, 1);
+    if (!m_transformItem)
+        return;
+    const QPointF o = m_transformItem->mapToScene(QPointF(0, 0));
+    const QPointF x = m_transformItem->mapToScene(QPointF(1, 0)) - o;
+    const QPointF y = m_transformItem->mapToScene(QPointF(0, 1)) - o;
+    const qreal lx = std::hypot(x.x(), x.y());
+    const qreal ly = std::hypot(y.x(), y.y());
+    if (lx > 0)
+        *ex = x / lx;
+    if (ly > 0)
+        *ey = y / ly;
+}
+
+qreal KeelBackground::aspectWidthScale() const
+{
+    const QSizeF surface = surfaceSize();
+    const qreal aspect = surface.width() / surface.height();
+    return m_fillMode == PreserveAspectWidth && aspect >= 1 ? 1 / aspect : 1;
+}
+
+QTransform KeelBackground::transformFromItem() const
+{
+    // The clip x in units of the screen height (x by the aspect a).
+    const QSizeF surface = surfaceSize();
+    return frameFromItem(surface.width() / surface.height(), 1, aspectWidthScale());
+}
+
+QPointF KeelBackground::sourceScale(const QSizeF &textureSize) const
+{
+    // The fill mode's scale on the clip position (a = the surface's width /
+    // height, t = the texture's, 1 without one): Stretch (1, 1),
+    // PreserveAspectWidth (a / t, 1), PreserveAspectSquare (a, min(t, 1 / t)).
+    const QSizeF surface = surfaceSize();
+    const qreal a = surface.width() / surface.height();
+    const qreal t = textureSize.width() > 0 && textureSize.height() > 0
+            ? textureSize.width() / textureSize.height() : 1;
+    switch (m_fillMode) {
+    case PreserveAspectWidth:
+        return QPointF(a / t, 1);
+    case PreserveAspectSquare:
+        return QPointF(a, qMin(t, 1 / t));
+    case Stretch:
+        break;
+    }
+    return QPointF(1, 1);
+}
+
+QTransform KeelBackground::sourceFromItem(const QSizeF &textureSize, const QRectF &subRect) const
+{
+    // The screen frame with the fill mode's scale, then into the texture's
+    // normalised sub-rectangle (the software picture's map).
+    const QPointF k = sourceScale(textureSize);
+    return frameFromItem(k.x(), k.y(), aspectWidthScale())
+            * QTransform(subRect.width(), 0, 0, subRect.height(), subRect.x(), subRect.y());
+}
+
+QMatrix4x4 KeelBackground::sourceFromClip(const QSizeF &textureSize, const QRectF &subRect) const
+{
+    // The same map from the clip position, for a projection whose y runs
+    // down the screen (the renderer multiplies the y column by -1 for one
+    // that flips it): fixed to the screen, so the item and its parents may
+    // move without a new matrix.
+    const QPointF k = sourceScale(textureSize);
+    const qreal scale = aspectWidthScale();
+    QPointF ex;
+    QPointF ey;
+    frameAxes(&ex, &ey);
+    const qreal sx = subRect.width() * scale;
+    const qreal sy = subRect.height() * scale;
+    return QMatrix4x4(float(sx * 0.5 * k.x() * ex.x()), float(sx * 0.5 * k.y() * ex.y()), 0,
+                      float(sx * 0.5 + subRect.x()),
+                      float(sy * 0.5 * k.x() * ey.x()), float(sy * 0.5 * k.y() * ey.y()), 0,
+                      float(sy * 0.5 + subRect.y()),
+                      0, 0, 1, 0,
+                      0, 0, 0, 1);
+}
+
+QImage KeelBackground::sourceImage() const
+{
+    // The software scene graph cannot read an item's texture: an Image's
+    // own picture (as FilteredImage does).
+    if (!m_sourceItem)
+        return {};
+    const QVariant source = m_sourceItem->property("source");
+    if (!source.isValid())
+        return {};
+    QUrl url = source.toUrl();
+    if (const QQmlContext *context = qmlContext(m_sourceItem))
+        url = context->resolvedUrl(url);
+    return loadImage(url);
 }
 
 QImage KeelBackground::render() const
@@ -890,19 +1185,31 @@ QImage KeelBackground::render() const
 
     const Rgba color = premultiplied(toColor(uniformValue("color")));
     const Rgba highlight = premultiplied(toColor(uniformValue("highlightBackgroundColor")));
+    const Rgba highlightColor = premultiplied(toColor(uniformValue("highlightColor")));
     QImage pattern;
     QImage noise;
+    QImage source;
     QMatrix4x4 noiseMatrix;
     QTransform patternMatrix;
     QTransform frameMatrix;
+    QTransform sourceMatrix;
     const QSizeF surface = surfaceSize();
-    if (program->id == Id::Glass) {
+    const Id id = program->id;
+    const bool sampled = id == Id::Default || id == Id::GlassMaterial || id == Id::Blur || id == Id::Monochrome;
+    if (id == Id::Glass || id == Id::Default || id == Id::GlassMaterial) {
         pattern = patternImage();
-        noise = loadImage(resolvedUrl("noiseTexture"));
-        noiseMatrix = toMatrix(uniformValue("noiseMatrix"));
         const QSizeF ps = m_material->patternSize();
         patternMatrix = patternFromItem(ps.width() > 0 && ps.height() > 0 ? ps : QSizeF(pattern.size()));
+    }
+    if (id == Id::Glass) {
+        noise = loadImage(resolvedUrl("noiseTexture"));
+        noiseMatrix = toMatrix(uniformValue("noiseMatrix"));
         frameMatrix = transformFromItem();
+    }
+    if (sampled) {
+        // A picture of its own: the whole of it, (0, 0) to (1, 1).
+        source = sourceImage();
+        sourceMatrix = sourceFromItem(source.isNull() ? QSizeF() : QSizeF(source.size()), QRectF(0, 0, 1, 1));
     }
 
     const qreal r = effectiveRadius();
@@ -942,8 +1249,37 @@ QImage KeelBackground::render() const
                 continue;
             }
             Rgba out;
-            if (program->id == Id::Color) {
+            if (id == Id::Color) {
                 out = color;
+            } else if (sampled) {
+                // background2D(sourceTexture, sourceCoord), then the
+                // material's own terms, each "over" (premultiplied).
+                const QPointF st = sourceMatrix.map(p);
+                const Rgba src = sampleClipped(source, st.x(), st.y());
+                auto patternTerm = [&] {
+                    const QPointF uv = patternMatrix.map(p);
+                    return sample(pattern, uv.x(), uv.y()) * 0.1f;
+                };
+                switch (id) {
+                case Id::Default:
+                    out = over(src, patternTerm());
+                    break;
+                case Id::GlassMaterial:
+                    out = over(over(src, color), patternTerm());
+                    break;
+                case Id::Blur:
+                    out = over(src, color);
+                    break;
+                default: {
+                    // Monochrome: the grey times highlightColor (the
+                    // source's alpha), 80 % of it with 20 % of the source.
+                    const float grey = 0.222f * src.r + 0.707f * src.g + 0.071f * src.b;
+                    const Rgba mono { grey * highlightColor.r, grey * highlightColor.g, grey * highlightColor.b,
+                                      src.a };
+                    out = over(mono * 0.8f + src * 0.2f, color);
+                    break;
+                }
+                }
             } else {
                 // The glass: gradient, pattern 10 %, noise 3 %, each "over".
                 const qreal t = frameMatrix.map(p).y();
@@ -992,6 +1328,12 @@ QSGNode *KeelBackground::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
     }
     m_softwareNode = software;
     if (software) {
+        // A new picture of the source (an Image's) repaints the software
+        // picture too.
+        if (m_sourceItem && m_sourceItem->isTextureProvider()) {
+            connect(m_sourceItem->textureProvider(), &QSGTextureProvider::textureChanged, this,
+                    &KeelBackground::repaint, Qt::ConnectionType(Qt::QueuedConnection | Qt::UniqueConnection));
+        }
         auto *node = static_cast<QSGImageNode *>(old);
         if (!node) {
             node = window()->createImageNode();
@@ -1044,11 +1386,33 @@ QSGNode *KeelBackground::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
     };
     std::array<QSGTexture *, 4> textures {};
     QSizeF patternTextureSize;
+    // The source texture's size and its place in an atlas (the whole
+    // texture when it is no atlas entry).
+    QSizeF sourceTextureSize;
+    QRectF sourceSubRect(0, 0, 1, 1);
+    node->sourceProvider = nullptr;
+    node->sourceBinding = -1;
     const int firstSampler = int(program->uniforms.size());  // in m_sources
     for (std::size_t i = 0; i < program->samplers.size(); ++i) {
         const Sampler &s = program->samplers[i];
         QSGTexture *t = nullptr;
-        if (s.source == Source::Pattern && m_patternItem) {
+        if (s.source == Source::Item) {
+            // sourceTexture: the sourceItem's texture provider (a
+            // ShaderEffectSource, a layer, an Image, a FilteredImage).
+            node->sourceBinding = s.binding;
+            if (m_sourceItem && m_sourceItem->isTextureProvider()) {
+                QSGTextureProvider *provider = m_sourceItem->textureProvider();
+                connect(provider, &QSGTextureProvider::textureChanged, this, &KeelBackground::repaint,
+                        Qt::ConnectionType(Qt::QueuedConnection | Qt::UniqueConnection));
+                node->sourceProvider = provider;
+                t = provider->texture();
+            }
+            // No texture: the black texel stands in, with its own place
+            // (1 x 1: t = 1, as for no texture).
+            QSGTexture *shown = t ? t : blackTexture();
+            sourceTextureSize = shown->textureSize();
+            sourceSubRect = shown->normalizedTextureSubRect();
+        } else if (s.source == Source::Pattern && m_patternItem) {
             if (m_patternItem->isTextureProvider()) {
                 QSGTextureProvider *provider = m_patternItem->textureProvider();
                 connect(provider, &QSGTextureProvider::textureChanged, this, &KeelBackground::repaint,
@@ -1089,10 +1453,20 @@ QSGNode *KeelBackground::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
     const QSizeF ps = m_material->patternSize();
     const QMatrix4x4 pattern(patternFromItem(ps.width() > 0 && ps.height() > 0 ? ps : patternTextureSize));
     const QMatrix4x4 frame(transformFromItem());
+    const QMatrix4x4 sourceMatrix = sourceFromClip(sourceTextureSize, sourceSubRect);
+    // silica_backgroundClip: (centre x, centre y, half width, half height)
+    // of the source's sub-rectangle; (0, 0, 0.5, 0.5) with no sourceMatrix.
+    const QRectF clip = hasSourceMatrix(program) ? sourceSubRect : QRectF(-0.5, -0.5, 1, 1);
     QByteArray block(program->uniformSize, '\0');
     for (std::size_t i = 0; i < program->uniforms.size(); ++i) {
         const Uniform &u = program->uniforms[i];
         switch (u.kind) {
+        case Kind::BackgroundClip: {
+            const float values[4] = { float(clip.center().x()), float(clip.center().y()), float(clip.width() / 2),
+                                      float(clip.height() / 2) };
+            putFloats(block, u.offset, values, 4);
+            break;
+        }
         case Kind::Float: {
             const float value = toFloat(sourceValue(int(i)));
             putFloats(block, u.offset, &value, 1);
@@ -1130,12 +1504,14 @@ QSGNode *KeelBackground::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
         // plain: as Material.blending; opacity and rounded: always.
         const bool blending = m->plain ? m_material->blending() : true;
         if (uniforms == m->uniforms && m->textures == textures && m->patternFromItem == pattern
-                && m->transformFromItem == frame && bool(m->flags() & QSGMaterial::Blending) == blending)
+                && m->transformFromItem == frame && m->sourceFromClip == sourceMatrix
+                && bool(m->flags() & QSGMaterial::Blending) == blending)
             continue;
         m->setFlag(QSGMaterial::Blending, blending);
         m->textures = textures;
         m->patternFromItem = pattern;
         m->transformFromItem = frame;
+        m->sourceFromClip = sourceMatrix;
         m->uniforms = uniforms;
         (corner ? cornersChanged : fillChanged) = true;
     }

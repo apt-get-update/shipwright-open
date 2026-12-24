@@ -1,0 +1,25 @@
+/* XPM */
+/* SPDX-FileCopyrightText: 2026 Patrick Quinn */
+/* SPDX-License-Identifier: MIT */
+/* 3x4 opaque colours, a window-sized source for the Background material
+   probes (tst_materials.qml): rows #FF0000 #00FF00 #0000FF,
+   #FFFF00 #00FFFF #FF00FF, #800000 #008000 #000080, #FFFFFF #808080 #000000. */
+static char *material_source[] = {
+"3 4 12 1",
+"a c #FF0000",
+"b c #00FF00",
+"c c #0000FF",
+"d c #FFFF00",
+"e c #00FFFF",
+"f c #FF00FF",
+"g c #800000",
+"h c #008000",
+"i c #000080",
+"j c #FFFFFF",
+"k c #808080",
+"l c #000000",
+"abc",
+"def",
+"ghi",
+"jkl"
+};

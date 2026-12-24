@@ -1,0 +1,17 @@
+/* XPM */
+/* SPDX-FileCopyrightText: 2026 Patrick Quinn */
+/* SPDX-License-Identifier: MIT */
+/* 1x4 opaque colours, a narrow source (width / height 0.25) for the
+   Background fill-mode and clip probes (tst_materials.qml): from the top
+   #FF0000, #00FF00, #0000FF, #FFFFFF. */
+static char *material_narrow[] = {
+"1 4 4 1",
+"a c #FF0000",
+"b c #00FF00",
+"c c #0000FF",
+"d c #FFFFFF",
+"a",
+"b",
+"c",
+"d"
+};

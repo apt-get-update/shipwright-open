@@ -228,8 +228,12 @@ Item {
 
         function test_material_api() {
             var m = probeMaterial
-            compare(m.vertexShader, "")
-            compare(m.fragmentShader, "")
+            // Silica's default pair, not empty (spec section 2, 24/12): a
+            // bare material draws the source with the pattern over it.
+            verify(m.vertexShader.length > 0, "a default vertex text")
+            verify(m.fragmentShader.length > 0, "a default fragment text")
+            verify(m.vertexShader.indexOf("backgroundMain") >= 0, "the default vertex text defines backgroundMain")
+            verify(m.fragmentShader.indexOf("background2D") >= 0, "the default fragment text samples the source")
             compare(m.patternSize.width, -1, "patternSize invalid")
             compare(m.patternSize.height, -1, "patternSize invalid")
             compare(m.blending, true)

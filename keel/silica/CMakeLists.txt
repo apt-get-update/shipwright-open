@@ -441,6 +441,22 @@ foreach(_f IN LISTS _silica_wallpaper_qml)
     set_source_files_properties(${_f} PROPERTIES QT_RESOURCE_ALIAS "${_name}")
 endforeach()
 list(APPEND _silica_background_qml ${_silica_wallpaper_qml})
+# The Background materials (design/silica-spec/6-background-gpu.adoc,
+# sections 1-3): Material (an empty MaterialPrivate: Silica's default
+# shaders), GlassMaterial, BlurMaterial and the Materials singleton
+# (PlatformMaterials over the internal CommonMaterials: glass, blur,
+# monochrome, opaqueColor, translucentColor), drawn by Background's built-in
+# programs (plugin/cpp/private/background.cpp).
+set(_silica_material_qml background/Material.qml background/GlassMaterial.qml
+    background/BlurMaterial.qml background/CommonMaterials.qml
+    background/PlatformMaterials.qml background/Materials.qml)
+set_source_files_properties(background/Materials.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(background/CommonMaterials.qml PROPERTIES QT_QML_INTERNAL_TYPE TRUE)
+foreach(_f IN LISTS _silica_material_qml)
+    get_filename_component(_name "${_f}" NAME)
+    set_source_files_properties(${_f} PROPERTIES QT_RESOURCE_ALIAS "${_name}")
+endforeach()
+list(APPEND _silica_background_qml ${_silica_material_qml})
 set_source_files_properties(background/noise.png PROPERTIES QT_RESOURCE_ALIAS noise.png)
 keel_qml_discard_sources(${_silica_background_qml})
 qt_add_qml_module(silicabackgroundplugin

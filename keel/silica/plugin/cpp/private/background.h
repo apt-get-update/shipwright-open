@@ -19,14 +19,25 @@
 // (vertexShader, fragmentShader) pair is one of Keel's built-in programs,
 // compiled ahead with qsb (qml/shaders/background-*.vert/.frag): the pair is
 // matched by the SHA-1 of its whitespace-simplified text. Built-in now:
-//   glass  the keyboard's glass material (CommonKeyboardMaterials.qml)
-//   color  Keel's: `gl_Position = positionMatrix * position` and
-//          `gl_FragColor = color` (texts in background.cpp)
+//   glass       the keyboard's glass material (CommonKeyboardMaterials.qml)
+//   color       Keel's: `gl_Position = positionMatrix * position` and
+//               `gl_FragColor = color` (texts in background.cpp; also
+//               Materials' opaqueColor and translucentColor)
+//   default     Material's default pair (Keel's texts, background.cpp): the
+//               source (background2D, clipped to its rectangle) with the
+//               pattern at 10 % over it; a bare Material draws this
+//   glassMaterial  the default vertex stage + GlassMaterial.qml's fragment:
+//               the source, `color` over it, the pattern at 10 % over that
+//   blur        BlurMaterial.qml's pair: the source, `color` over it
+//   monochrome  the default vertex stage + PlatformMaterials.qml's
+//               monochrome fragment
 // Any other pair logs one warning and draws nothing, as Silica does for a
 // shader that fails to compile.
 //
 // Rules from the spec:
-// - Material: patternSize invalid (-1 x -1) = the pattern texture's size;
+// - Material: the shader texts default to Silica's default pair (not
+//   empty; "" still draws nothing); patternSize invalid (-1 x -1) = the
+//   pattern texture's size;
 //   blending true = premultiplied blending, false = opaque; visible false =
 //   nothing drawn. Every extra QML property of the material, and of the
 //   Background that uses it, feeds the uniform of the same name (real ->
@@ -60,17 +71,29 @@
 //   the same units, (0.5, 0.5) at the centre), turned into the
 //   transformItem's rotation when one is set, then scaled by 1 / aspect for
 //   fillMode PreserveAspectWidth on a surface at least as wide as high.
-//   fillMode otherwise maps only sourceTexture (sourceMatrix), which no
-//   built-in program reads.
+//   fillMode otherwise maps only sourceTexture (sourceMatrix): the
+//   sourceItem's texture spread over the screen frame (the window, not the
+//   item: a window-sized source shows at each pixel what lies behind it),
+//   the clip position scaled by Stretch (1, 1), PreserveAspectWidth
+//   (a / t, 1) or PreserveAspectSquare (a, min(t, 1 / t)), a = the window's
+//   width / height, t = the texture's (1 without one), into the texture's
+//   atlas sub-rectangle; silica_backgroundClip = that sub-rectangle's
+//   (centre, half size), and background2D returns transparent outside it.
+//   sourceTexture: linear, the provider's wrap (clamp), atlas kept; a
+//   dynamic one (ShaderEffectSource, layer) is updated before the frame
+//   draws (the node's preprocess()).
 //
 // The software scene graph runs no shaders: there the built-in programs are
-// drawn on the CPU with the same rules (render()), as GlassItem does.
+// drawn on the CPU with the same rules (render()), as GlassItem does; it
+// cannot read an item's texture, so the source is then an Image's own
+// picture (its `source`), as FilteredImage's software path does.
 #ifndef KEEL_BACKGROUND_H
 #define KEEL_BACKGROUND_H
 
 #include "silicaitems.h"
 
 #include <QImage>
+#include <QMatrix4x4>
 #include <QMetaProperty>
 #include <QPointer>
 #include <QQmlParserStatus>
@@ -214,6 +237,8 @@ private:
     QVariant uniformValue(const char *name) const;
     QUrl resolvedUrl(const char *name) const;
     QImage patternImage() const;
+    // The software picture's source: the sourceItem Image's own picture.
+    QImage sourceImage() const;
     // r: radius when roundedCorners != 0 and radius > 0, else 0.
     qreal effectiveRadius() const;
     // Item coordinates -> pattern texture coordinates and -> the
@@ -221,6 +246,18 @@ private:
     // patternSize (empty: unknown).
     QTransform patternFromItem(const QSizeF &patternSize) const;
     QTransform transformFromItem() const;
+    // The screen frame of the clip position scaled by (kx, ky), turned into
+    // the transform item's axes (frameAxes()), then scaled by `scale`; and
+    // 1 / a for PreserveAspectWidth on a surface at least as wide as high.
+    QTransform frameFromItem(qreal kx, qreal ky, qreal scale) const;
+    void frameAxes(QPointF *ex, QPointF *ey) const;
+    qreal aspectWidthScale() const;
+    // sourceMatrix: the fill mode's scale on the clip position, the frame,
+    // the texture's sub-rectangle; from item coordinates (the software
+    // picture) or from the clip position (the GPU programs: screen-fixed).
+    QPointF sourceScale(const QSizeF &textureSize) const;
+    QTransform sourceFromItem(const QSizeF &textureSize, const QRectF &subRect) const;
+    QMatrix4x4 sourceFromClip(const QSizeF &textureSize, const QRectF &subRect) const;
     QSizeF surfaceSize() const;
     // The program's uniform and sampler sources (owner and property, by the
     // program's order: uniforms, then samplers), looked up by name once.
