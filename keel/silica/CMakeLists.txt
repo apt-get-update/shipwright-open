@@ -305,6 +305,9 @@ qt_add_qml_module(silicaprivateplugin
         plugin/cpp/private/slideable.cpp plugin/cpp/private/slideable.h
 )
 target_include_directories(silicaprivateplugin PRIVATE plugin/cpp plugin/cpp/private)
+# Config._keelDefaultAllowedOrientations reads dconf (plugin/cpp/private/misc.cpp).
+target_sources(silicaprivateplugin PRIVATE plugin/cpp/keeldconf.cpp plugin/cpp/keeldconf.h)
+keel_use_dconf(silicaprivateplugin)
 # Qt Quick's private API: SilicaText derives from QQuickText (Text),
 # SilicaMouseArea and SilicaRectangle from QQuickMouseArea and QQuickRectangle.
 find_package(Qt6 QUIET COMPONENTS QuickPrivate)

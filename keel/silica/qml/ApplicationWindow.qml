@@ -38,8 +38,11 @@ Private.Window {
     readonly property alias contentItem: content
 
     property int allowedOrientations: Orientation.All
-    readonly property int defaultAllowedOrientations: Orientation.Portrait | Orientation.Landscape
-                                                      | Orientation.LandscapeInverted
+    // As in Silica: the dconf key default_allowed_orientations when it holds
+    // 1...15, else Portrait | Landscape | LandscapeInverted below
+    // Screen.Large and All from Large up (Config, plugin/cpp/private/misc.h).
+    readonly property int defaultAllowedOrientations: Private.Config._keelDefaultAllowedOrientations(
+                                                          KeelSilica.Screen ? KeelSilica.Screen.sizeCategory : 1)
     property int defaultPageCutoutMode: CutoutMode.AvoidLandscapeCutout
     // Allowed orientations of pages that do not set their own (older Sailfish
     // SDK app templates set this).

@@ -5,6 +5,8 @@
 
 #include "misc.h"
 
+#include "keeldconf.h"
+
 #include <QDate>
 #include <QFile>
 #include <QGuiApplication>
@@ -90,6 +92,49 @@ bool KeelPrivateConfig::wayland() const
 bool KeelPrivateConfig::layoutGrid() const
 {
     return qEnvironmentVariableIsSet("KEEL_LAYOUT_GRID");
+}
+
+int KeelPrivateConfig::defaultAllowedOrientations(const QString &value, int sizeCategory, bool *invalid)
+{
+    // Orientation.Portrait | Landscape | LandscapeInverted below
+    // Screen.Large, Orientation.All from Large up.
+    const int fallback = sizeCategory >= 2 ? 15 : 11;
+    if (invalid)
+        *invalid = false;
+    QString text = value.trimmed();
+    if (text.isEmpty())
+        return fallback;
+    // GVariant text: `dconf read` annotates integer types other than int32
+    // ("uint32 5"), a string value is quoted ('5').
+    const QStringList words = text.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    static const QStringList kIntTypes = { QStringLiteral("int16"), QStringLiteral("uint16"),
+                                           QStringLiteral("int32"), QStringLiteral("uint32"),
+                                           QStringLiteral("int64"), QStringLiteral("uint64") };
+    if (words.size() == 2 && kIntTypes.contains(words.first()))
+        text = words.last();
+    if (text.size() >= 2 && (text.front() == QLatin1Char('\'') || text.front() == QLatin1Char('"'))
+        && text.back() == text.front())
+        text = text.mid(1, text.size() - 2).trimmed();
+    bool ok = false;
+    const int orientations = text.toInt(&ok);
+    if (ok && orientations >= 1 && orientations <= 15)
+        return orientations;
+    if (invalid)
+        *invalid = true;
+    return fallback;
+}
+
+int KeelPrivateConfig::_keelDefaultAllowedOrientations(int sizeCategory) const
+{
+    static const QString value = keel::dconf::read(QStringLiteral("/desktop/sailfish/silica/default_allowed_orientations"));
+    bool invalid = false;
+    const int orientations = defaultAllowedOrientations(value, sizeCategory, &invalid);
+    static bool warned = false;
+    if (invalid && !warned) {
+        warned = true;
+        qWarning("Invalid default allowed orientations defined: %s", qPrintable(value));
+    }
+    return orientations;
 }
 
 // Qt's ListView and GridView create their header (footer) item with

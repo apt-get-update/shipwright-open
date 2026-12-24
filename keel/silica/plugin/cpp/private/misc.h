@@ -97,6 +97,23 @@ public:
     bool immediatePageTransitions() const { return m_immediatePageTransitions; }
     void setImmediatePageTransitions(bool immediate);
 
+    // Keel's: ApplicationWindow.defaultAllowedOrientations as Silica reads
+    // it (design/silica-spec/5-app-window-cover.adoc, DeclarativeWindow):
+    // the dconf key /desktop/sailfish/silica/default_allowed_orientations
+    // (read once per process) when it holds 1...15, else Portrait | Landscape
+    // | LandscapeInverted (11) below Screen.Large and All (15) from Large
+    // up; a set value outside 1...15 logs a warning. `sizeCategory` is
+    // Screen.sizeCategory (Small 0, Medium 1, Large 2, ExtraLarge 3).
+    Q_INVOKABLE int _keelDefaultAllowedOrientations(int sizeCategory) const;
+    // The same rule for a given key text (GVariant text, as dconf prints
+    // it; empty = unset), for tests.
+    Q_INVOKABLE int _keelDefaultAllowedOrientationsFor(const QString &value, int sizeCategory) const
+    {
+        return defaultAllowedOrientations(value, sizeCategory);
+    }
+    // `invalid` is set when the key is set but not 1...15.
+    static int defaultAllowedOrientations(const QString &value, int sizeCategory, bool *invalid = nullptr);
+
 signals:
     void immediatePageTransitionsChanged();
 

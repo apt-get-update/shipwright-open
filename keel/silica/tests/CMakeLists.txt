@@ -36,6 +36,28 @@ add_test(NAME keel_silica_fontsize
 set_tests_properties(keel_silica_fontsize PROPERTIES
     ENVIRONMENT "${_keel_test_env};KEEL_THEME_PIXEL_RATIO=1.5" TIMEOUT 60)
 
+# ApplicationWindow.defaultAllowedOrientations from dconf's
+# default_allowed_orientations and Screen.sizeCategory, one process per case
+# (the key is read once per process): through a fake dconf (KEEL_DCONF) and
+# the screen's diagonal (KEEL_SCREEN_DIAGONAL).
+set(_keel_orientations_env "${_keel_test_env};KEEL_DCONF=${CMAKE_CURRENT_SOURCE_DIR}/defaultorientations/fake-dconf.sh")
+foreach(_case IN ITEMS "key:10.1:5" "large:10.1:" "phone:6.3:")
+    string(REPLACE ":" ";" _parts "${_case}")
+    list(GET _parts 0 _name)
+    list(GET _parts 1 _diagonal)
+    list(LENGTH _parts _n)
+    set(_value "")
+    if(_n GREATER 2)
+        list(GET _parts 2 _value)
+    endif()
+    add_test(NAME keel_silica_defaultorientations_${_name}
+        COMMAND ${KEEL_QMLTESTRUNNER} -import "${KEEL_QML_OUTPUT_DIR}"
+                -input "${CMAKE_CURRENT_SOURCE_DIR}/defaultorientations/tst_defaultorientations_${_name}.qml")
+    set_tests_properties(keel_silica_defaultorientations_${_name} PROPERTIES
+        ENVIRONMENT "${_keel_orientations_env};KEEL_SCREEN_DIAGONAL=${_diagonal};KEEL_TEST_DEFAULT_ALLOWED_ORIENTATIONS=${_value}"
+        TIMEOUT 60)
+endforeach()
+
 # Qt's start drag distance set when Sailfish.Silica is imported, before
 # Theme exists (silicaplugin.cpp): alone in its process, at ratio 1.5.
 add_test(NAME keel_silica_startdragdistance
