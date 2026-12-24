@@ -102,6 +102,23 @@ Item {
         }
     }
 
+    // White behind, no sourceItem: the source must read as opaque black
+    // (spec P3 Q5), not as nothing (white would show through).
+    Rectangle {
+        id: noSourceHolder
+        x: 150
+        y: 250
+        width: 100
+        height: 60
+        color: "white"
+        Background {
+            id: noSourceBg
+            anchors.fill: parent
+            material: bareMaterial
+            patternItem: whitePattern
+        }
+    }
+
     TestCase {
         name: "Materials"
         when: windowShown
@@ -259,6 +276,15 @@ Item {
             bg.patternItem = whitePattern
             var image = grab(holder)
             expectPixel(image, 150, 50, over({ r: 0, g: 0, b: 0, a: 1 }, whitePattern10), "opaque black + 10 % white")
+        }
+
+        // Over white the black texel and an unbound (transparent) texture
+        // differ: 0.1 for opaque black + 10 % white, 1.0 if the source
+        // reads as nothing. On GL the black texel needs its first commit.
+        function test_no_source_is_opaque_over_white() {
+            var image = grab(noSourceHolder)
+            expectPixel(image, 50, 30, over({ r: 0, g: 0, b: 0, a: 1 }, whitePattern10),
+                        "opaque black + 10 % white over white")
         }
 
         // The source is spread over the window, not the item: moved, the

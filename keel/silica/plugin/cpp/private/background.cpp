@@ -582,8 +582,13 @@ public:
         if (sampler && sampler->source == Source::Item) {
             // sourceTexture: linear; the provider's wrap (clamp to edge)
             // and atlas place kept (spec P3 Q6; silica_backgroundClip and
-            // sourceMatrix carry the sub-rectangle).
+            // sourceMatrix carry the sub-rectangle). Committed here, as Qt's
+            // own texture materials do: an atlas entry (a hidden Image's
+            // texture) or the black texel has no QRhiTexture before its
+            // first commit, and the renderer then binds its transparent
+            // dummy texture (the source read as nothing).
             t->setFiltering(QSGTexture::Linear);
+            t->commitTextureOperations(state.rhi(), state.resourceUpdateBatch());
             *texture = t;
             return;
         }
