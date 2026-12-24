@@ -166,9 +166,11 @@ void ShellClient::activate()
 {
     if (m_direct) {
         // qt_extended_surface.raise plus activation; Lipstick decides.
+        // A window with a transient parent (the app's WallpaperWindow) is
+        // no app window for Lipstick: never raise or activate it instead.
         const QWindowList windows = QGuiApplication::topLevelWindows();
         for (QWindow *w : windows) {
-            if (!isCoverWindow(w) && w->isVisible()) {
+            if (!isCoverWindow(w) && !w->transientParent() && w->isVisible()) {
                 w->raise();
                 w->requestActivate();
                 break;
