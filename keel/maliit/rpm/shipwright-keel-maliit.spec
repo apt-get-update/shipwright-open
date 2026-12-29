@@ -3,16 +3,20 @@
 #
 # The Qt 6 Maliit input context (the Sailfish keyboard for Qt 6 apps),
 # rebuilt from Chum's source with Keel's two fixes (keel/maliit/README.md).
-# Same name as Chum's package and a higher release, so Reef's repository
-# replaces it. keel/maliit/rpm/prebuild.sh fetches the pinned source.
+# A name of its own, in place of Chum's package (Provides, Obsoletes): under
+# Chum's name a newer Chum build would take the fixes away, and Harpoon
+# refuses a package whose installed copy is another vendor's.
+# keel/maliit/rpm/prebuild.sh fetches the pinned source.
 %global commit f5aa5d6e4b1ccfdadb631e5ab88782f8651d3443
 %global srcroot keel/maliit
-Name:       qt6-sfos-maliit-platforminputcontext
-Version:    1.0.1+qt6.20241010182000.1.g9bb86e6
-Release:    1.2.1.bso.shipwright2
+Name:       shipwright-keel-maliit
+Version:    1.0.1
+Release:    1
 Summary:    Maliit input context for Qt 6 apps on Sailfish OS (Keel fixes)
 License:    LGPL-2.1-only
 URL:        https://github.com/sailfishos-open/maliit-framework
+Provides:   qt6-sfos-maliit-platforminputcontext = 1.0.1+qt6.20241010182000.1.g9bb86e6-1.2.1.bso.shipwright3
+Obsoletes:  qt6-sfos-maliit-platforminputcontext
 
 BuildRequires:  cmake >= 3.19
 BuildRequires:  ninja
@@ -51,6 +55,9 @@ install -D -m 0755 target/keel-maliit/build/libmaliitplatforminputcontextplugin.
 %{_libdir}/qt6/plugins/platforminputcontexts/libmaliitplatforminputcontextplugin.so
 
 %changelog
+* Tue Dec 29 2026 apt-get-update <spam@neptune.one> - 1.0.1-1
+- A package of its own, shipwright-keel-maliit, in place of Chum's qt6-sfos-maliit-platforminputcontext (no change to the plugin).
+
 * Wed Oct 14 2026 Shipwright - 1.0.1+qt6.20241010182000.1.g9bb86e6-1.2.1.bso.shipwright2
 - The build's checksum check works with BusyBox's sha256sum as well as coreutils' (no change to the plugin).
 

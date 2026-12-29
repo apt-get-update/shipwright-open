@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 #
 # Fetches the pinned maliit-framework source (sailfishos-open, branch qt6)
-# into target/keel-maliit/ for qt6-sfos-maliit-platforminputcontext.spec,
+# into target/keel-maliit/ for shipwright-keel-maliit.spec,
 # and checks it against its SHA-256. Kept between runs.
 set -euo pipefail
 commit=f5aa5d6e4b1ccfdadb631e5ab88782f8651d3443

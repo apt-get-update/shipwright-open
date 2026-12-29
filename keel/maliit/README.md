@@ -22,9 +22,9 @@ had two faults, fixed in `patches/0001-keel-input-context.patch`:
   on Lipstick directly and, like Silica on Qt 5, lay out around
   `Qt.inputMethod.keyboardRectangle`, so the page never moved up.
 
-`rpm/qt6-sfos-maliit-platforminputcontext.spec` builds only the platform
-input context plugin, under Chum's package name with a higher release, so
-Reef's repository replaces Chum's build. `rpm/prebuild.sh` fetches the
+`rpm/shipwright-keel-maliit.spec` builds only the platform input context
+plugin, under a name of its own that takes the place of Chum's package
+(Provides and Obsoletes): a newer Chum build cannot take the fixes away. `rpm/prebuild.sh` fetches the
 pinned source tarball and checks its SHA-256.
 
 The fixes belong upstream; until then this package carries them.
