@@ -143,10 +143,10 @@ Item {
 
         function test_keyboard_palette_polished_into_extensions() {
             base._keyboardPalette = "{\"colorScheme\":1}"
-            tryVerify(function() { return editor.__inputMethodExtensions.keyboardPalette === "{\"colorScheme\":1}" })
+            tryVerify(function() { return editor.__inputMethodExtensions.palette === "{\"colorScheme\":1}" })
             compare(editor.__inputMethodExtensions.other, 1)
             base._keyboardPalette = ""
-            tryVerify(function() { return !("keyboardPalette" in editor.__inputMethodExtensions) })
+            tryVerify(function() { return !("palette" in editor.__inputMethodExtensions) })
             compare(editor.__inputMethodExtensions.other, 1)
         }
 

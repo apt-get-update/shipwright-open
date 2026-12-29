@@ -5,6 +5,8 @@
 
 #include "textbaseitem.h"
 
+#include <QGuiApplication>
+#include <QInputMethod>
 #include <QJSValue>
 #include <QVariantMap>
 
@@ -75,8 +77,12 @@ void KeelTextBaseItem::updatePolish()
         current = current.value<QJSValue>().toVariant();
     QVariantMap map = current.toMap();
     if (m_keyboardPalette.isEmpty())
-        map.remove(QStringLiteral("keyboardPalette"));
+        map.remove(QStringLiteral("palette"));
     else
-        map.insert(QStringLiteral("keyboardPalette"), m_keyboardPalette);
+        map.insert(QStringLiteral("palette"), m_keyboardPalette);
+    if (map == current.toMap())
+        return;
     m_editor->setProperty(inputMethodExtensions, map);
+    if (m_editor->hasActiveFocus())
+        QGuiApplication::inputMethod()->update(Qt::ImPlatformData);
 }

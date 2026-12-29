@@ -3,7 +3,7 @@
 //
 // TextBaseItem passes `_keyboardPalette` to the keyboard through the editor's
 // input-method extensions: a non-empty palette is written under
-// "keyboardPalette", an empty one removes the key; other keys are kept.
+// "palette" (the key the keyboard reads), an empty one removes the key; other keys are kept.
 import QtQuick 2.0
 import QtTest 1.0
 import Sailfish.Silica 1.0
@@ -30,18 +30,18 @@ Item {
         function test_initial_palette_passed_on() {
             verify(extensions() !== undefined)
             if (field._keyboardPalette === "")
-                verify(!("keyboardPalette" in extensions()))
+                verify(!("palette" in extensions()))
             else
-                tryVerify(function() { return extensions().keyboardPalette === field._keyboardPalette })
+                tryVerify(function() { return extensions().palette === field._keyboardPalette })
         }
 
         function test_palette_written_and_removed() {
             var palette = JSON.stringify({ "colorScheme": 1, "highlightColor": "#ff0000" })
             field._keyboardPalette = palette
-            tryVerify(function() { return extensions().keyboardPalette === palette })
+            tryVerify(function() { return extensions().palette === palette })
             compare(extensions().enterKeyText, "Go")
             field._keyboardPalette = ""
-            tryVerify(function() { return !("keyboardPalette" in extensions()) })
+            tryVerify(function() { return !("palette" in extensions()) })
             compare(extensions().enterKeyText, "Go")
         }
     }

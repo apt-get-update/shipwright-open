@@ -12,8 +12,9 @@
 //   _keyboardPalette             string; a change schedules a polish, and the
 //                                polish writes it into the editor's
 //                                `__inputMethodExtensions` under
-//                                "keyboardPalette" (an empty one removes the
-//                                key), so the keyboard draws that palette
+//                                "palette", the key the keyboard reads (an
+//                                empty one removes it); an active editor
+//                                makes the keyboard read it again
 //   horizontalAlignment          read/write/reset; setting it makes it
 //                                explicit, a reset makes it implicit again
 //                                and keeps the value
