@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: LGPL-2.1-only
 #
 # The Qt 6 Maliit input context (the Sailfish keyboard for Qt 6 apps),
-# rebuilt from Chum's source with Keel's two fixes (keel/maliit/README.md).
+# rebuilt from Chum's source with Keel's three fixes (keel/maliit/README.md).
 # A name of its own, in place of Chum's package (Provides, Obsoletes): under
 # Chum's name a newer Chum build would take the fixes away, and Harpoon
 # refuses a package whose installed copy is another vendor's.
@@ -11,7 +11,7 @@
 %global srcroot keel/maliit
 Name:       shipwright-keel-maliit
 Version:    1.0.1
-Release:    1
+Release:    2
 Summary:    Maliit input context for Qt 6 apps on Sailfish OS (Keel fixes)
 License:    LGPL-2.1-only
 URL:        https://github.com/sailfishos-open/maliit-framework
@@ -41,6 +41,7 @@ rm -rf target/keel-maliit/src
 mkdir -p target/keel-maliit/src
 tar -xzf target/keel-maliit/maliit-framework-%{commit}.tar.gz -C target/keel-maliit/src --strip-components=1
 patch -d target/keel-maliit/src -p1 < %{srcroot}/patches/0001-keel-input-context.patch
+patch -d target/keel-maliit/src -p1 < %{srcroot}/patches/0002-forward-extensions.patch
 %cmake -S target/keel-maliit/src -B target/keel-maliit/build -G Ninja --no-warn-unused-cli \
     -DCMAKE_BUILD_TYPE=Release \
     -Denable-docs=OFF -Denable-tests=OFF -Denable-glib=OFF -Denable-xcb=OFF \
@@ -55,6 +56,9 @@ install -D -m 0755 target/keel-maliit/build/libmaliitplatforminputcontextplugin.
 %{_libdir}/qt6/plugins/platforminputcontexts/libmaliitplatforminputcontextplugin.so
 
 %changelog
+* Tue Dec 29 2026 apt-get-update <spam@neptune.one> - 1.0.1-2
+- A field's palette and other extensions reach the keyboard, as with Sailfish OS's Qt 5 input context.
+
 * Tue Dec 29 2026 apt-get-update <spam@neptune.one> - 1.0.1-1
 - A package of its own, shipwright-keel-maliit, in place of Chum's qt6-sfos-maliit-platforminputcontext (no change to the plugin).
 

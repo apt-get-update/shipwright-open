@@ -1,0 +1,31 @@
+From: apt-get-update <spam@neptune.one>
+Subject: [PATCH] Forward a field's extension properties to the keyboard
+
+The Qt 6 input context sent only the Enter key's extensions. The Sailfish
+keyboard also reads others from the widget's state: the app's palette (its
+colours), pasteDisabled, keyboardClosingDisabled, the autofill words.
+Sailfish OS's Qt 5 input context forwards them all
+(0006-Forward-arbitrary-extension-properties-to-QML-input-.patch by Andrew
+den Exter, JB#45133); this is its client half, for Qt 6.
+
+SPDX-License-Identifier: LGPL-2.1-only
+---
+--- a/input-context/minputcontext.cpp
++++ b/input-context/minputcontext.cpp
+@@ -769,6 +769,16 @@
+ {
+     QMap<QString, QVariant> stateInformation;
+ 
++    // Shipwright: the field's other extensions (the palette, pasteDisabled...) go to the
++    // keyboard, as with Sailfish OS's Qt 5 input context (its patch 0006, JB#45133).
++    if (QObject *focusObject = QGuiApplication::focusObject()) {
++        stateInformation = focusObject->property("__inputMethodExtensions").toMap();
++        stateInformation.remove(QStringLiteral("enterKeyIconSource"));
++        stateInformation.remove(QStringLiteral("enterKeyText"));
++        stateInformation.remove(QStringLiteral("enterKeyEnabled"));
++        stateInformation.remove(QStringLiteral("enterKeyHighlighted"));
++    }
++
+     stateInformation["focusState"] = inputMethodAccepted();
+ 
+     if (!inputMethodAccepted() || !qGuiApp->focusObject()) {
