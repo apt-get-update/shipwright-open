@@ -174,6 +174,8 @@ Private.Window {
     // The window is cut round where the screen's corners are (Silica's
     // RoundedWindowCorners; BSD ApplicationWindow: true).
     property bool _roundedCorners: true
+    // The pages make room for the keyboard (Silica's BSD ApplicationWindow).
+    property bool _resizeContent: true
 
     // The orientation a page allowing `allowed` takes on a device in
     // `device` orientation (default: the current device orientation; Silica's
@@ -387,10 +389,18 @@ Private.Window {
     // app's own children stay in screen coordinates.
     Item {
         id: clipping
+        // Room for the keyboard on the side it comes from, the foot of the
+        // page: the page turns inside the window, the window does not
+        // (Silica's clippingItem).
+        readonly property real room: Math.max(window.bottomMargin, stack.panelSize)
         anchors {
             fill: parent
-            bottomMargin: Math.max(window.bottomMargin, stack.imSize)
+            bottomMargin: stack.verticalOrientation && stack.currentOrientation !== Orientation.PortraitInverted ? room : 0
+            topMargin: stack.currentOrientation === Orientation.PortraitInverted ? room : 0
+            leftMargin: stack.currentOrientation === Orientation.Landscape ? room : 0
+            rightMargin: stack.currentOrientation === Orientation.LandscapeInverted ? room : 0
         }
+        clip: stack.panelSize > 0
         opacity: (Shell.direct ? 1.0 : window._windowOpacity) * dimming
         property real dimming: window._dimScreen ? Theme.opacityLow : 1.0
         Behavior on dimming { FadeAnimation { id: dimAnimation } }
@@ -417,8 +427,16 @@ Private.Window {
                 readonly property int currentOrientation: window._effectiveOrientation
                 readonly property bool verticalOrientation: (currentOrientation & Orientation.LandscapeMask) === 0
                 readonly property bool horizontalOrientation: !verticalOrientation
-                readonly property real imSize: Qt.inputMethod.visible ? Qt.inputMethod.keyboardRectangle.height : 0
-                readonly property real panelSize: imSize
+                readonly property alias imSize: keyboard.imSize
+                readonly property alias panelSize: keyboard.panelSize
+
+                // The keyboard's height on the screen, and the same moved
+                // with the keyboard (panelSize), Silica's own.
+                VirtualKeyboardObserver {
+                    id: keyboard
+                    active: window._resizeContent
+                    orientation: stack.currentOrientation
+                }
 
                 anchors.fill: parent
                 focus: true
