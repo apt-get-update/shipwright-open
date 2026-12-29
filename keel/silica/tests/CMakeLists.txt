@@ -81,6 +81,22 @@ foreach(_mode shell nodbus noshell)
         ENVIRONMENT "${_keel_test_env};KEEL_TEST_MODE=${_mode}" TIMEOUT 120)
 endforeach()
 
+# The pages' room for the keyboard in each orientation, with a fake keyboard
+# (QT_IM_MODULE=keelfakekeyboard).
+if(TARGET Qt6::GuiPrivate)
+    qt_add_plugin(keelfakekeyboard SHARED CLASS_NAME KeelFakeKeyboardPlugin
+        keyboard/fakekeyboard.cpp)
+    set_target_properties(keelfakekeyboard PROPERTIES
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/keyboard/platforminputcontexts")
+    target_link_libraries(keelfakekeyboard PRIVATE Qt6::Core Qt6::Gui Qt6::GuiPrivate)
+    add_test(NAME keel_silica_keyboard
+        COMMAND ${KEEL_QMLTESTRUNNER} -import "${KEEL_QML_OUTPUT_DIR}"
+                -input "${CMAKE_CURRENT_SOURCE_DIR}/keyboard")
+    set_tests_properties(keel_silica_keyboard PROPERTIES
+        ENVIRONMENT "${_keel_test_env};QT_PLUGIN_PATH=${CMAKE_CURRENT_BINARY_DIR}/keyboard;QT_IM_MODULE=keelfakekeyboard"
+        TIMEOUT 60)
+endif()
+
 # Direct mode's cover actions (plugin/cpp/coveractions.h) on a private
 # session bus: Silica's bus name, path and _APP_COVER_ACTION value, and only
 # Lipstick triggers.

@@ -56,6 +56,8 @@ Item {
     property int _defaultLabelFormat: Text.AutoText
     // A locked-open pulley menu dims the window content.
     property bool _dimScreen
+    // The pages make room for the keyboard (Silica's BSD ApplicationWindow).
+    property bool _resizeContent: true
     readonly property bool _dimmingActive: _dimScreen || dimAnimation.running
     readonly property alias _touchBlockerItem: touchBlocker
     readonly property alias _rotatingItem: rotator
@@ -246,10 +248,18 @@ Item {
     // app's own children stay in screen coordinates.
     Item {
         id: clipping
+        // Room for the keyboard on the side it comes from, the foot of the
+        // page: the page turns inside the window, the window does not
+        // (Silica's clippingItem).
+        readonly property real room: Math.max(window.bottomMargin, stack.panelSize)
         anchors {
             fill: parent
-            bottomMargin: Math.max(window.bottomMargin, stack.imSize)
+            bottomMargin: stack.verticalOrientation && stack.currentOrientation !== Orientation.PortraitInverted ? room : 0
+            topMargin: stack.currentOrientation === Orientation.PortraitInverted ? room : 0
+            leftMargin: stack.currentOrientation === Orientation.Landscape ? room : 0
+            rightMargin: stack.currentOrientation === Orientation.LandscapeInverted ? room : 0
         }
+        clip: stack.panelSize > 0
         opacity: window._windowOpacity * dimming
         property real dimming: window._dimScreen ? Theme.opacityLow : 1.0
         Behavior on dimming { FadeAnimation { id: dimAnimation } }
@@ -276,8 +286,16 @@ Item {
                 readonly property int currentOrientation: window._effectiveOrientation
                 readonly property bool verticalOrientation: (currentOrientation & Orientation.LandscapeMask) === 0
                 readonly property bool horizontalOrientation: !verticalOrientation
-                readonly property real imSize: Qt.inputMethod.visible ? Qt.inputMethod.keyboardRectangle.height : 0
-                readonly property real panelSize: imSize
+                readonly property alias imSize: keyboard.imSize
+                readonly property alias panelSize: keyboard.panelSize
+
+                // The keyboard's height on the screen, and the same moved
+                // with the keyboard (panelSize), Silica's own.
+                VirtualKeyboardObserver {
+                    id: keyboard
+                    active: window._resizeContent
+                    orientation: stack.currentOrientation
+                }
 
                 anchors.fill: parent
                 focus: true
