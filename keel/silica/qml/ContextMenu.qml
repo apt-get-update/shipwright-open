@@ -489,7 +489,9 @@ SilicaMouseArea {
 
     HighlightBar {
         id: highlightBar
-        height: contextMenu._highlightedItem ? contextMenu._highlightedItem.height : Theme.itemSizeSmall // Modified by Shipwright for Qt 6: qualified
+        // Modified by Keel: Silica 1.1's look when the phone's Silica is patched to it (Config._keelOldPulley)
+        height: Config._keelOldPulley ? Math.round(Theme.itemSizeExtraSmall / 2)
+                                      : contextMenu._highlightedItem ? contextMenu._highlightedItem.height : Theme.itemSizeSmall // Modified by Shipwright for Qt 6: qualified
     }
 
     Column {

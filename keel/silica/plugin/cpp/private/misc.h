@@ -81,6 +81,8 @@ class KeelPrivateConfig : public QObject
     Q_PROPERTY(bool layoutGrid READ layoutGrid CONSTANT)
     Q_PROPERTY(int demoMode READ demoMode CONSTANT)
     // Keel's: page stack transitions complete at once (see misc.cpp).
+    // Keel's: the pulley and context menus in Silica 1.1's look (see misc.cpp).
+    Q_PROPERTY(bool _keelOldPulley READ oldPulley CONSTANT)
     Q_PROPERTY(bool _keelImmediatePageTransitions READ immediatePageTransitions
                WRITE setImmediatePageTransitions NOTIFY immediatePageTransitionsChanged)
 
@@ -93,6 +95,7 @@ public:
     bool desktop() const;
     bool wayland() const;
     bool layoutGrid() const;
+    bool oldPulley() const;
     int demoMode() const { return None; }
     bool immediatePageTransitions() const { return m_immediatePageTransitions; }
     void setImmediatePageTransitions(bool immediate);

@@ -36,6 +36,19 @@ add_test(NAME keel_silica_fontsize
 set_tests_properties(keel_silica_fontsize PROPERTIES
     ENVIRONMENT "${_keel_test_env};KEEL_THEME_PIXEL_RATIO=1.5" TIMEOUT 60)
 
+# The menus' look after the phone's (Config._keelOldPulley, read once per
+# process): patched to the old pulley menu, and not.
+foreach(_case IN ITEMS "old:patched" "stock:stock")
+    string(REPLACE ":" ";" _parts "${_case}")
+    list(GET _parts 0 _name)
+    list(GET _parts 1 _dir)
+    add_test(NAME keel_silica_oldpulley_${_name}
+        COMMAND ${KEEL_QMLTESTRUNNER} -import "${KEEL_QML_OUTPUT_DIR}"
+                -input "${CMAKE_CURRENT_SOURCE_DIR}/oldpulley/tst_oldpulley_${_name}.qml")
+    set_tests_properties(keel_silica_oldpulley_${_name} PROPERTIES
+        ENVIRONMENT "${_keel_test_env};KEEL_PATCHMANAGER_DIR=${CMAKE_CURRENT_SOURCE_DIR}/oldpulley/${_dir}" TIMEOUT 60)
+endforeach()
+
 # ApplicationWindow.defaultAllowedOrientations from dconf's
 # default_allowed_orientations and Screen.sizeCategory, one process per case
 # (the key is read once per process): through a fake dconf (KEEL_DCONF) and

@@ -58,7 +58,16 @@ Rectangle {
     property QtObject _ngfEffect
 
     y: _highlightedItemPosition
-    color: Theme.rgba(palette.highlightBackgroundColor, Theme.highlightBackgroundOpacity)
+    // Modified by Keel: Silica 1.1's look when the phone's Silica is patched to it (Config._keelOldPulley): a soft band of light
+    color: Config._keelOldPulley ? palette.highlightColor
+                                 : Theme.rgba(palette.highlightBackgroundColor, Theme.highlightBackgroundOpacity)
+    gradient: Config._keelOldPulley ? band : null
+    Gradient {
+        id: band
+        GradientStop { position: 0.0; color: "transparent" }
+        GradientStop { position: 0.5; color: highlightItem.color }
+        GradientStop { position: 1.0; color: "transparent" }
+    }
 
     function clearHighlight(): void { // Modified by Shipwright for Qt 6: typed
         if (highlightedItem) {
@@ -103,9 +112,9 @@ Rectangle {
         _highlightedItemPosition = yPos
     }
 
-    height: Theme.itemSizeExtraSmall
+    height: Config._keelOldPulley ? Math.round(Theme.itemSizeExtraSmall / 2) : Theme.itemSizeExtraSmall // Modified by Keel: see color
     width: parent.width
-    opacity: highlightedItem ? 1.0 : 0.0
+    opacity: highlightedItem ? (Config._keelOldPulley ? 0.3 : 1.0) : 0.0 // Modified by Keel: see color
 
     Component.onCompleted: {
         // avoid hard dependency to ngf module

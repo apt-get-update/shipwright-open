@@ -19,7 +19,7 @@
 
 Name:       shipwright-keel-silica
 Version:    0.1.0
-Release:    36.17
+Release:    36.18
 Summary:    Sailfish.Silica compatibility module for Qt6 apps (Keel)
 # Clean-room QML and C++ are Shipwright's; most QML files are Silica's own
 # BSD-3-Clause QML (Jolla Ltd), ported to Qt 6: keel/silica/PROVENANCE.md
@@ -152,6 +152,9 @@ systemctl-user try-restart 'booster-keel@*.service' >/dev/null 2>&1 || :
 %{_datadir}/doc/%{name}
 
 %changelog
+* Tue Dec 29 2026 apt-get-update <spam@neptune.one> - 0.1.0-36.18
+- Pulley and context menus take the old look (the line of light) when the phone's Silica has it, from the Patchmanager patch "Return old pulley menu".
+
 * Tue Dec 29 2026 apt-get-update <spam@neptune.one> - 0.1.0-36.17
 - The keyboard takes the palette of the app's text field, as in Silica (its key is "palette"; needs shipwright-keel-maliit 1.0.1-2).
 

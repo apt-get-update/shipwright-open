@@ -79,6 +79,27 @@ void KeelPrivateConfig::setImmediatePageTransitions(bool immediate)
     emit immediatePageTransitionsChanged();
 }
 
+// Patchmanager's patch "Return old pulley menu" gives the phone's Silica the
+// menus of Silica 1.1. It changes the Qt 5 files alone, so a Qt 6 app would be
+// the odd one out: Keel draws the same look when the phone's Silica has it.
+// Patchmanager keeps the patched files under /tmp/patchmanager, which it lets
+// into every app's sandbox; the stock PullDownMenu.qml has no GlassItem. Read
+// once per process. KEEL_PATCHMANAGER_DIR is another folder, for tests.
+bool KeelPrivateConfig::oldPulley() const
+{
+    static const bool old = [] {
+        const QString dir = qEnvironmentVariable("KEEL_PATCHMANAGER_DIR", QStringLiteral("/tmp/patchmanager"));
+        for (const char *lib : {"lib64", "lib"}) {
+            QFile menu(dir + QLatin1String("/usr/") + QLatin1String(lib)
+                       + QLatin1String("/qt5/qml/Sailfish/Silica/PullDownMenu.qml"));
+            if (menu.open(QIODevice::ReadOnly))
+                return menu.read(65536).contains("GlassItem");
+        }
+        return false;
+    }();
+    return old;
+}
+
 bool KeelPrivateConfig::desktop() const
 {
     return !QFile::exists(QStringLiteral("/etc/sailfish-release"));

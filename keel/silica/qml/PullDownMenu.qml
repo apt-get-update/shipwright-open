@@ -95,21 +95,28 @@ PulleyMenuBase {
     property Component background: Rectangle {
         id: bg
 
+        readonly property bool old: Config._keelOldPulley
+
         anchors {
             fill: parent
-            bottomMargin: (pullDownMenu.spacing - pullDownMenu._shadowHeight) * Math.min(1, pullDownMenu._dragDistance / Theme.itemSizeSmall) // Modified by Shipwright for Qt 6: qualified
+            // Modified by Keel: Silica 1.1's look when the phone's Silica is patched to it (Config._keelOldPulley)
+            bottomMargin: bg.old ? pullDownMenu.spacing : (pullDownMenu.spacing - pullDownMenu._shadowHeight) * Math.min(1, pullDownMenu._dragDistance / Theme.itemSizeSmall) // Modified by Shipwright for Qt 6: qualified
         }
-        opacity: pullDownMenu.active ? 1.0 : 0.0
+        opacity: bg.old || pullDownMenu.active ? 1.0 : 0.0
         gradient: Gradient {
             GradientStop {
                 position: 0.0
-                color: Theme.rgba(pullDownMenu.backgroundColor, Theme.highlightBackgroundOpacity + 0.1)
+                color: Theme.rgba(pullDownMenu.backgroundColor, Theme.highlightBackgroundOpacity + (bg.old ? 0 : 0.1))
             }
             GradientStop {
-                position: (pullDownMenu.height - pullDownMenu.spacing) / bg.height
+                position: bg.old ? 0.5 : (pullDownMenu.height - pullDownMenu.spacing) / bg.height
                 color: Theme.rgba(pullDownMenu.backgroundColor, Theme.highlightBackgroundOpacity)
             }
-            GradientStop { position: 1.0; color: Theme.rgba(pullDownMenu.backgroundColor, 0.0) }
+            GradientStop {
+                position: 1.0
+                color: bg.old ? Theme.rgba(pullDownMenu.highlightColor, 2 * Theme.highlightBackgroundOpacity)
+                              : Theme.rgba(pullDownMenu.backgroundColor, 0.0)
+            }
         }
     }
 
@@ -132,6 +139,20 @@ PulleyMenuBase {
 
     property Component menuIndicator // Remains for API compatibility
     onMenuIndicatorChanged: console.log("WARNING: PullDownMenu.menuIndicator is no longer supported.")
+
+    Loader { // Modified by Keel: see background
+        active: Config._keelOldPulley
+        width: parent.width
+        anchors {
+            verticalCenter: parent.bottom
+            verticalCenterOffset: -pullDownMenu.spacing
+        }
+        sourceComponent: PulleyGlow {
+            color: pullDownMenu.highlightColor
+            opacity: pullDownMenu.enabled ? 1 : 0.5
+            busy: pullDownMenu.busy
+        }
+    }
 
     property Item _pageStack: Util.findPageStack(pullDownMenu)
 

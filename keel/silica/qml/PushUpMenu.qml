@@ -79,23 +79,44 @@ PulleyMenuBase {
     property Component background: Rectangle {
         id: bg
 
+        readonly property bool old: Config._keelOldPulley
+
         anchors {
             fill: parent
-            topMargin: (pushUpMenu.spacing - pushUpMenu._shadowHeight) * Math.min(1, pushUpMenu._dragDistance/Theme.itemSizeSmall) // Modified by Shipwright for Qt 6: qualified
+            // Modified by Keel: Silica 1.1's look when the phone's Silica is patched to it (Config._keelOldPulley)
+            topMargin: bg.old ? pushUpMenu.spacing : (pushUpMenu.spacing - pushUpMenu._shadowHeight) * Math.min(1, pushUpMenu._dragDistance/Theme.itemSizeSmall) // Modified by Shipwright for Qt 6: qualified
         }
-        opacity: pushUpMenu.active ? 1.0 : 0.0
+        opacity: bg.old || pushUpMenu.active ? 1.0 : 0.0
         gradient: Gradient {
-            GradientStop { position: 0.0; color: Theme.rgba(pushUpMenu.backgroundColor, 0.0) }
             GradientStop {
-                position: 1.0-(pushUpMenu.height-pushUpMenu.spacing)/bg.height
+                position: 0.0
+                color: bg.old ? Theme.rgba(pushUpMenu.highlightColor, 2 * Theme.highlightBackgroundOpacity)
+                              : Theme.rgba(pushUpMenu.backgroundColor, 0.0)
+            }
+            GradientStop {
+                position: bg.old ? 0.5 : 1.0-(pushUpMenu.height-pushUpMenu.spacing)/bg.height
                 color: Theme.rgba(pushUpMenu.backgroundColor, Theme.highlightBackgroundOpacity)
             }
-            GradientStop { position: 1.0; color: Theme.rgba(pushUpMenu.backgroundColor, Theme.highlightBackgroundOpacity + 0.1) }
+            GradientStop { position: 1.0; color: Theme.rgba(pushUpMenu.backgroundColor, Theme.highlightBackgroundOpacity + (bg.old ? 0 : 0.1)) }
         }
     }
 
     property Component menuIndicator // Remains for API compatibility
     onMenuIndicatorChanged: console.log("WARNING: PushUpMenu.menuIndicator is no longer supported.")
+
+    Loader { // Modified by Keel: see background
+        active: Config._keelOldPulley
+        width: parent.width
+        anchors {
+            verticalCenter: parent.top
+            verticalCenterOffset: pushUpMenu.spacing - 1
+        }
+        sourceComponent: PulleyGlow {
+            color: pushUpMenu.highlightColor
+            opacity: pushUpMenu.enabled ? 1 : 0.5
+            busy: pushUpMenu.busy
+        }
+    }
 
     Column {
         id: contentColumn

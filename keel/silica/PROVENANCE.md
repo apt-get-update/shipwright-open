@@ -978,6 +978,14 @@ says where its names come from.
 | `image://keelambience` | Keel's | C++ `plugin/cpp/ambienceimageprovider.*`: the ambience wallpaper cropped and blurred as Lipstick shows it behind apps, drawn by Keel's ApplicationWindow where no compositor does | Keel's own; blur radius and tone fitted to published screenshots (`tests/screenshots/reference/SOURCES.md`) |
 | `__silica_applicationwindow_instance` defaults | - | C++ `plugin/cpp/windowdefaults.h` | what BSD QML reads from the window |
 
+## Keel's own private QML
+
+- `private/PulleyGlow.qml`: the line of light of the old pulley menu, with the
+  values of the Patchmanager patch "Return old pulley menu" (Ancelad,
+  nephros). `PullDownMenu`, `PushUpMenu`, `PulleyMenuBase`, `ContextMenu` and
+  `HighlightBar` take that look only when the phone's Silica is patched to it
+  (`Config._keelOldPulley`); else they are Silica's own.
+
 ## Keel stand-ins for non-BSD Silica QML
 
 Clean-room QML (`MIT`) with the names Silica's

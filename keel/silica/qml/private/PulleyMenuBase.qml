@@ -471,11 +471,14 @@ SilicaMouseArea {
         height: highlightedItem ? highlightedItem.height : pulleyBase._menuItemHeight // Modified by Shipwright for Qt 6: qualified
 
         yAnimationDuration: 120
-        color: pulleyBase.highlightColor
+        // Modified by Keel: Silica 1.1's look when the phone's Silica is patched to it (Config._keelOldPulley): a soft band, no bar at rest, no blink on a click
+        color: Config._keelOldPulley ? palette.highlightColor : pulleyBase.highlightColor
         audioEnabled: pulleyBase.flickable.dragging || pulleyBase.quickSelect // Modified by Shipwright for Qt 6: qualified
-        opacityAnimationDuration: pulleyBase._atInitialPosition || pulleyBase._bounceBackRunning ? 400 : Theme.minimumPressHighlightTime // Modified by Shipwright for Qt 6: qualified
+        opacityAnimationDuration: !Config._keelOldPulley && (pulleyBase._atInitialPosition || pulleyBase._bounceBackRunning) ? 400 : Theme.minimumPressHighlightTime // Modified by Shipwright for Qt 6: qualified
         opacity: {
-            if (highlightedItem) {
+            if (Config._keelOldPulley) {
+                return highlightedItem ? 0.3 : 0.0
+            } else if (highlightedItem) {
                 return Theme.highlightBackgroundOpacity
             } else if ((!pulleyBase.active && !pulleyBase._hinting) || pulleyBase._bounceBackRunning) { // Modified by Shipwright for Qt 6: qualified
                 return _inactiveOpacity
@@ -498,7 +501,7 @@ SilicaMouseArea {
         Timer {
             id: busyTimer
 
-            running: pulleyBase.busy && !pulleyBase.active && Qt.application.active // Modified by Shipwright for Qt 6: qualified
+            running: !Config._keelOldPulley && pulleyBase.busy && !pulleyBase.active && Qt.application.active // Modified by Shipwright for Qt 6: qualified
             interval: 500
             repeat: true
             onRunningChanged: highlightItem._inactiveOpacity = 1.0
@@ -549,7 +552,14 @@ SilicaMouseArea {
         }
 
         transitions: [
+            Transition { // Modified by Keel: see color
+                enabled: Config._keelOldPulley
+                onRunningChanged: running ? earlyClickTimer.restart() : _handleClicked()
+                to: "click"
+                PauseAnimation { duration: 20 } // a frame: earlyClick comes first, and _doClick changes outside its own binding
+            },
             Transition {
+                enabled: !Config._keelOldPulley
                 onRunningChanged: {
                     if (running) {
                         earlyClickTimer.restart()
@@ -631,7 +641,7 @@ SilicaMouseArea {
                     FadeAnimation {
                         target: highlightItem
                         duration: 600
-                        to: highlightItem._inactiveOpacity
+                        to: Config._keelOldPulley ? Theme.opacityFaint : highlightItem._inactiveOpacity // Modified by Keel: see color
                     }
                     ScriptAction {
                         script: highlightItem.state = ""
