@@ -175,7 +175,8 @@ signals:
     void initializeItem(QQuickItem *item);
     void animate(const QString &transition);
     void completeAnimation();
-    void error(const QString &message);
+    // By this name: PageStack.qml's handler reads the argument without declaring it.
+    void error(const QString &errorString);
 
 protected:
     void componentComplete() override;
