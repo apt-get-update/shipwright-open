@@ -94,7 +94,7 @@ import "PageStack.js" as PageStack
 import Sailfish.Silica.private 1.0 // Modified by Shipwright for Qt 6: was import "private"
 import Sailfish.Silica 1.0 as KeelSilica // Modified by Shipwright for Qt 6: see Screen below
 
-PageStackBase {
+Private.PageStackBase { // Modified by Keel: qualified, Sailfish.Silica has the name too (PageStackBase.qml)
     id: root
 
     width: parent.width
