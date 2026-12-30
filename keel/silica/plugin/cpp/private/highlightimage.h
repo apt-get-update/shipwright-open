@@ -15,6 +15,8 @@
 //   - drawn tinted while highlighted or once color is set, in highlightColor
 //     while highlighted, else in color; otherwise as a plain Image.
 //
+// None of these is FINAL: an app may declare its own (silicaitems.h).
+//
 // The tint, per pixel (p the premultiplied texel, a its alpha): the mean m
 // over r, g, b of |2 p - a| / max(a, 1/255) (0 for mid-grey, 1 for black,
 // white or a full primary), the weight w = colorWeight (1 - m) +
@@ -40,13 +42,13 @@ class KeelHighlightImage : public QQuickImage
     QML_NAMED_ELEMENT(SilicaHighlightImage)
     Q_PROPERTY(bool __keel_silica_style READ silicaStyle CONSTANT FINAL)
     Q_PROPERTY(bool highlighted READ highlighted WRITE setHighlighted RESET resetHighlighted
-                       NOTIFY highlightedChanged FINAL)
-    Q_PROPERTY(KeelPalette *palette READ palette CONSTANT FINAL)
-    Q_PROPERTY(QColor color READ color WRITE setColor RESET resetColor NOTIFY colorChanged FINAL)
-    Q_PROPERTY(QColor highlightColor READ highlightColor WRITE setHighlightColor NOTIFY highlightColorChanged FINAL)
-    Q_PROPERTY(qreal colorWeight READ colorWeight WRITE setColorWeight NOTIFY colorWeightChanged FINAL)
+                       NOTIFY highlightedChanged)
+    Q_PROPERTY(KeelPalette *palette READ palette CONSTANT)
+    Q_PROPERTY(QColor color READ color WRITE setColor RESET resetColor NOTIFY colorChanged)
+    Q_PROPERTY(QColor highlightColor READ highlightColor WRITE setHighlightColor NOTIFY highlightColorChanged)
+    Q_PROPERTY(qreal colorWeight READ colorWeight WRITE setColorWeight NOTIFY colorWeightChanged)
     Q_PROPERTY(qreal monochromeWeight READ monochromeWeight WRITE setMonochromeWeight
-                       NOTIFY monochromeWeightChanged FINAL)
+                       NOTIFY monochromeWeightChanged)
     // Keel's: whether the tint is drawn (highlighted, or color set).
     Q_PROPERTY(bool _keelTinted READ isTinted NOTIFY tintedChanged FINAL)
 

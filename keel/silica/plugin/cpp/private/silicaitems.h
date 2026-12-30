@@ -25,6 +25,11 @@
 // and Silica mouse areas pass their highlight down
 // (__keel_highlight_source, palette.h): a plain SilicaItem is skipped.
 //
+// `highlighted` and `palette` are not FINAL, as in Silica: an app's file may
+// declare a property of its own with either name (a FINAL one makes the whole
+// file fail to load). The compiled QML loses nothing by it. The palettes
+// below such an item keep reading the item's own two (palette.cpp).
+//
 // Native rather than QML (they were qml/SilicaItem.qml,
 // qml/private/SilicaMouseArea.qml and SilicaRectangle.qml): they are in
 // every list row and button, and each QML one added a component layer, a
@@ -89,8 +94,8 @@ class KeelSilicaItemBase : public QQuickItem
     QML_NAMED_ELEMENT(SilicaItemBase)
     Q_PROPERTY(bool __keel_silica_style READ silicaStyle CONSTANT FINAL)
     Q_PROPERTY(bool highlighted READ highlighted WRITE setHighlighted RESET resetHighlighted
-                       NOTIFY highlightedChanged FINAL)
-    Q_PROPERTY(KeelPalette *palette READ silicaPalette CONSTANT FINAL)
+                       NOTIFY highlightedChanged)
+    Q_PROPERTY(KeelPalette *palette READ silicaPalette CONSTANT)
     KEEL_SILICA_STYLE_ACCESSORS(KeelSilicaItemBase)
 
 public:
@@ -121,8 +126,8 @@ class KeelSilicaMouseArea : public QQuickMouseArea
     Q_PROPERTY(bool __keel_silica_style READ silicaStyle CONSTANT FINAL)
     Q_PROPERTY(bool __keel_highlight_source READ silicaStyle CONSTANT FINAL)
     Q_PROPERTY(bool highlighted READ highlighted WRITE setHighlighted RESET resetHighlighted
-                       NOTIFY highlightedChanged FINAL)
-    Q_PROPERTY(KeelPalette *palette READ silicaPalette CONSTANT FINAL)
+                       NOTIFY highlightedChanged)
+    Q_PROPERTY(KeelPalette *palette READ silicaPalette CONSTANT)
     KEEL_SILICA_STYLE_ACCESSORS(KeelSilicaMouseArea)
 
 public:
@@ -142,8 +147,8 @@ class KeelSilicaRectangle : public QQuickRectangle
     QML_NAMED_ELEMENT(SilicaRectangle)
     Q_PROPERTY(bool __keel_silica_style READ silicaStyle CONSTANT FINAL)
     Q_PROPERTY(bool highlighted READ highlighted WRITE setHighlighted RESET resetHighlighted
-                       NOTIFY highlightedChanged FINAL)
-    Q_PROPERTY(KeelPalette *palette READ silicaPalette CONSTANT FINAL)
+                       NOTIFY highlightedChanged)
+    Q_PROPERTY(KeelPalette *palette READ silicaPalette CONSTANT)
     KEEL_SILICA_STYLE_ACCESSORS(KeelSilicaRectangle)
 
 public:

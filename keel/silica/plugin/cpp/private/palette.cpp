@@ -8,6 +8,7 @@
 
 #include <QHash>
 #include <QMetaMethod>
+#include <QMetaProperty>
 
 #include <QQmlEngine>
 
@@ -71,13 +72,16 @@ private:
     QObject *m_ambience;
 };
 
-// Per metaobject: whether it is a Silica item (declares __keel_silica_style)
-// and the notify signal of its `highlighted` (-1: none).
+// Per metaobject: whether it is a Silica item (declares __keel_silica_style),
+// and of a highlight source the indexes of its own `highlighted` and
+// `palette`, and the notify signal of `highlighted` (-1: none).
 struct SilicaClass
 {
     bool silica = false;
     // A control or a Silica mouse area: passes its highlight down.
     bool source = false;
+    int highlighted = -1;
+    int palette = -1;
     int highlightedNotify = -1;
 };
 
@@ -89,10 +93,20 @@ const SilicaClass &silicaClass(const QMetaObject *mo)
         return *it;
     SilicaClass c;
     c.silica = mo->indexOfProperty("__keel_silica_style") >= 0;
-    c.source = mo->indexOfProperty("__keel_highlight_source") >= 0;
-    const int index = mo->indexOfProperty("highlighted");
-    if (index >= 0 && mo->property(index).hasNotifySignal())
-        c.highlightedNotify = mo->property(index).notifySignalIndex();
+    const int mark = mo->indexOfProperty("__keel_highlight_source");
+    c.source = mark >= 0;
+    if (c.source) {
+        // Looked up in the class that declares the mark: an app's file may
+        // declare its own `highlighted` or `palette` further down, and those
+        // are not the item's.
+        const QMetaObject *own = mo;
+        while (own->propertyOffset() > mark)
+            own = own->superClass();
+        c.highlighted = own->indexOfProperty("highlighted");
+        c.palette = own->indexOfProperty("palette");
+        if (c.highlighted >= 0 && mo->property(c.highlighted).hasNotifySignal())
+            c.highlightedNotify = mo->property(c.highlighted).notifySignalIndex();
+    }
     return *classes.insert(mo, c);
 }
 } // namespace
@@ -153,6 +167,12 @@ static bool isHighlightSource(QObject *object)
     return object && silicaClass(object->metaObject()).source;
 }
 
+// The property at `index` of `object`'s class (-1: an invalid value).
+static QVariant readProperty(const QObject *object, int index)
+{
+    return index >= 0 ? object->metaObject()->property(index).read(object) : QVariant();
+}
+
 void KeelPalette::resolve()
 {
     for (const auto &c : std::as_const(m_chain))
@@ -172,7 +192,8 @@ void KeelPalette::resolve()
             m_chain << connect(p, &QQuickItem::parentChanged, this, &KeelPalette::resolve);
         }
     }
-    setParentPalette(found ? found->property("palette").value<KeelPalette *>() : nullptr);
+    setParentPalette(found ? readProperty(found, silicaClass(found->metaObject()).palette).value<KeelPalette *>()
+                           : nullptr);
     if (m_silicaParent != found) {
         disconnect(m_highlightConnection);
         m_silicaParent = found;
@@ -188,7 +209,8 @@ void KeelPalette::resolve()
 
 void KeelPalette::readParentHighlighted()
 {
-    const bool h = m_silicaParent && m_silicaParent->property("highlighted").toBool();
+    const bool h = m_silicaParent
+        && readProperty(m_silicaParent, silicaClass(m_silicaParent->metaObject()).highlighted).toBool();
     if (h != m_parentHighlighted) {
         m_parentHighlighted = h;
         emit parentHighlightedChanged();

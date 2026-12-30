@@ -12,7 +12,10 @@
 //                          (__silica_applicationwindow_instance), else
 //                          Text.AutoText
 //
-// and, as defaults an app may override, font.family from Theme.fontFamily
+// `highlighted` and `palette` are not FINAL: an app may declare its own
+// (silicaitems.h).
+//
+// And, as defaults an app may override, font.family from Theme.fontFamily
 // and linkColor from palette.highlightColor.
 //
 // Native rather than QML (it was qml/private/SilicaText.qml): every Label is
@@ -35,8 +38,8 @@ class KeelSilicaText : public QQuickText
     QML_NAMED_ELEMENT(SilicaText)
     Q_PROPERTY(bool __keel_silica_style READ silicaStyle CONSTANT FINAL)
     Q_PROPERTY(bool highlighted READ highlighted WRITE setHighlighted RESET resetHighlighted
-                       NOTIFY highlightedChanged FINAL)
-    Q_PROPERTY(KeelPalette *palette READ silicaPalette CONSTANT FINAL)
+                       NOTIFY highlightedChanged)
+    Q_PROPERTY(KeelPalette *palette READ silicaPalette CONSTANT)
     Q_PROPERTY(int _defaultLabelFormat READ defaultLabelFormat NOTIFY defaultLabelFormatChanged FINAL)
 
 public:

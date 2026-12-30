@@ -25,6 +25,11 @@
 // SilicaItem is skipped), whose `highlighted` it reports as
 // `_parentHighlighted` (Silica items are highlighted with their source
 // until they set `highlighted`).
+//
+// The colours are FINAL, unlike the items' own `palette` and `highlighted`
+// (silicaitems.h): qmlcachegen compiles a binding that reads one only then
+// (54 of Keel's would be interpreted), and an app declares its own property
+// on an item, not inside a Palette.
 #ifndef KEEL_PALETTE_H
 #define KEEL_PALETTE_H
 
