@@ -95,7 +95,13 @@ class KeelSilicaItemBase : public QQuickItem
     Q_PROPERTY(bool __keel_silica_style READ silicaStyle CONSTANT FINAL)
     Q_PROPERTY(bool highlighted READ highlighted WRITE setHighlighted RESET resetHighlighted
                        NOTIFY highlightedChanged)
+    // Shadows QQuickItem::palette (Qt 6). Qt 6.10+ warns about a shadowing
+    // property unless it is marked OVERRIDE, which older moc does not know.
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+    Q_PROPERTY(KeelPalette *palette READ silicaPalette CONSTANT OVERRIDE)
+#else
     Q_PROPERTY(KeelPalette *palette READ silicaPalette CONSTANT)
+#endif
     KEEL_SILICA_STYLE_ACCESSORS(KeelSilicaItemBase)
 
 public:
@@ -127,7 +133,13 @@ class KeelSilicaMouseArea : public QQuickMouseArea
     Q_PROPERTY(bool __keel_highlight_source READ silicaStyle CONSTANT FINAL)
     Q_PROPERTY(bool highlighted READ highlighted WRITE setHighlighted RESET resetHighlighted
                        NOTIFY highlightedChanged)
+    // Shadows QQuickItem::palette (Qt 6). Qt 6.10+ warns about a shadowing
+    // property unless it is marked OVERRIDE, which older moc does not know.
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+    Q_PROPERTY(KeelPalette *palette READ silicaPalette CONSTANT OVERRIDE)
+#else
     Q_PROPERTY(KeelPalette *palette READ silicaPalette CONSTANT)
+#endif
     KEEL_SILICA_STYLE_ACCESSORS(KeelSilicaMouseArea)
 
 public:
@@ -148,7 +160,13 @@ class KeelSilicaRectangle : public QQuickRectangle
     Q_PROPERTY(bool __keel_silica_style READ silicaStyle CONSTANT FINAL)
     Q_PROPERTY(bool highlighted READ highlighted WRITE setHighlighted RESET resetHighlighted
                        NOTIFY highlightedChanged)
+    // Shadows QQuickItem::palette (Qt 6). Qt 6.10+ warns about a shadowing
+    // property unless it is marked OVERRIDE, which older moc does not know.
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+    Q_PROPERTY(KeelPalette *palette READ silicaPalette CONSTANT OVERRIDE)
+#else
     Q_PROPERTY(KeelPalette *palette READ silicaPalette CONSTANT)
+#endif
     KEEL_SILICA_STYLE_ACCESSORS(KeelSilicaRectangle)
 
 public:

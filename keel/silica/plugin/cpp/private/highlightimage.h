@@ -43,7 +43,13 @@ class KeelHighlightImage : public QQuickImage
     Q_PROPERTY(bool __keel_silica_style READ silicaStyle CONSTANT FINAL)
     Q_PROPERTY(bool highlighted READ highlighted WRITE setHighlighted RESET resetHighlighted
                        NOTIFY highlightedChanged)
+    // Shadows QQuickItem::palette (Qt 6). Qt 6.10+ warns about a shadowing
+    // property unless it is marked OVERRIDE, which older moc does not know.
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+    Q_PROPERTY(KeelPalette *palette READ palette CONSTANT OVERRIDE)
+#else
     Q_PROPERTY(KeelPalette *palette READ palette CONSTANT)
+#endif
     Q_PROPERTY(QColor color READ color WRITE setColor RESET resetColor NOTIFY colorChanged)
     Q_PROPERTY(QColor highlightColor READ highlightColor WRITE setHighlightColor NOTIFY highlightColorChanged)
     Q_PROPERTY(qreal colorWeight READ colorWeight WRITE setColorWeight NOTIFY colorWeightChanged)

@@ -42,7 +42,13 @@ class KeelSilicaText : public QQuickText
     Q_PROPERTY(bool __keel_silica_style READ silicaStyle CONSTANT FINAL)
     Q_PROPERTY(bool highlighted READ highlighted WRITE setHighlighted RESET resetHighlighted
                        NOTIFY highlightedChanged)
+    // Shadows QQuickItem::palette (Qt 6). Qt 6.10+ warns about a shadowing
+    // property unless it is marked OVERRIDE, which older moc does not know.
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+    Q_PROPERTY(KeelPalette *palette READ silicaPalette CONSTANT OVERRIDE)
+#else
     Q_PROPERTY(KeelPalette *palette READ silicaPalette CONSTANT)
+#endif
     Q_PROPERTY(int _defaultLabelFormat READ defaultLabelFormat NOTIFY defaultLabelFormatChanged FINAL)
 
 public:

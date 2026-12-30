@@ -49,7 +49,6 @@ Item {
         // The names of the signals' parameters, for a handler that uses them.
         function test_inverseMouseAreaNames() {
             ignoreWarning(/Parameter "mouseX" is not declared/)
-            ignoreWarning(/Parameter "mouseY" is not declared/)
             var o = make("Item { width: 540; height: 960; property var at;"
                          + " InverseMouseArea { width: 50; height: 50;"
                          + " onPressedOutside: at = [mouseX, mouseY] } }")
