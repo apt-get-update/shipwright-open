@@ -18,7 +18,8 @@
 //     _keelOptionalObject(key, imports, body, parent) (Keel's own) an object
 //     of a type from a module that may be missing, compiled once per engine.
 //   Config (singleton): desktop (true unless running on Sailfish OS),
-//     wayland (the Qt platform is Wayland), layoutGrid (KEEL_LAYOUT_GRID set),
+//     wayland (the Qt platform is Wayland), layoutGrid (guide lines over the
+//     app: dconf's /sailfish/silica/layoutgrid, or KEEL_LAYOUT_GRID set),
 //     demoMode (always Config.None) and the DemoMode enum;
 //     _keelImmediatePageTransitions (Keel's own, see misc.cpp).
 //   RemorseCache (attached): `item`, the remorse item cached on an item
@@ -94,7 +95,7 @@ public:
 
     bool desktop() const;
     bool wayland() const;
-    bool layoutGrid() const;
+    bool layoutGrid() const { return m_layoutGrid; }
     bool oldPulley() const;
     int demoMode() const { return None; }
     bool immediatePageTransitions() const { return m_immediatePageTransitions; }
@@ -122,6 +123,7 @@ signals:
 
 private:
     bool m_immediatePageTransitions;
+    const bool m_layoutGrid;
 };
 
 class KeelRemorseCacheAttached : public QObject

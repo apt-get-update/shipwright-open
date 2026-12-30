@@ -71,6 +71,22 @@ foreach(_case IN ITEMS "key:10.1:5" "large:10.1:" "phone:6.3:")
         TIMEOUT 60)
 endforeach()
 
+# The designers' guide lines (Config.layoutGrid, read once per process): from
+# KEEL_LAYOUT_GRID, and from dconf's layoutgrid through a fake dconf.
+foreach(_case IN ITEMS "env:on:KEEL_LAYOUT_GRID=1" "key:on:KEEL_TEST_LAYOUT_GRID=true"
+                       "false:off:KEEL_TEST_LAYOUT_GRID=false" "unset:off:KEEL_TEST_LAYOUT_GRID=")
+    string(REPLACE ":" ";" _parts "${_case}")
+    list(GET _parts 0 _name)
+    list(GET _parts 1 _file)
+    list(GET _parts 2 _env)
+    add_test(NAME keel_silica_layoutgrid_${_name}
+        COMMAND ${KEEL_QMLTESTRUNNER} -import "${KEEL_QML_OUTPUT_DIR}"
+                -input "${CMAKE_CURRENT_SOURCE_DIR}/layoutgrid/tst_layoutgrid_${_file}.qml")
+    set_tests_properties(keel_silica_layoutgrid_${_name} PROPERTIES
+        ENVIRONMENT "${_keel_test_env};KEEL_DCONF=${CMAKE_CURRENT_SOURCE_DIR}/layoutgrid/fake-dconf.sh;${_env}"
+        TIMEOUT 60)
+endforeach()
+
 # Qt's start drag distance set when Sailfish.Silica is imported, before
 # Theme exists (silicaplugin.cpp): alone in its process, at ratio 1.5.
 add_test(NAME keel_silica_startdragdistance

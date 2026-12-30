@@ -752,6 +752,13 @@ Private.Window {
     Component.onDestruction: if (Notices._window === window) Notices._window = null
     Component.onCompleted: {
         Notices._window = window
+        if (Private.Config.layoutGrid) {
+            var grid = Qt.createComponent(Qt.resolvedUrl("private/LayoutGrid.qml"))
+            if (grid.status === Component.Ready)
+                grid.createObject(window)
+            else
+                console.warn("LayoutGrid.qml instantiation failed " + grid.errorString())
+        }
         if (initialPage === undefined || initialPage === null || initialPage === "")
             return
         // A page given by URL is relative to the app's file that declares the

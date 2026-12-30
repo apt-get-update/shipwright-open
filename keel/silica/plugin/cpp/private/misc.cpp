@@ -65,9 +65,19 @@ static bool defaultImmediatePageTransitions()
     return platform == QLatin1String("offscreen") || platform == QLatin1String("minimal");
 }
 
+// The designers' guide lines, as in Silica: a bool in dconf, read once when
+// Config is made, false when unset; a change counts from the app's next start.
+// KEEL_LAYOUT_GRID (any value) shows them without the key.
+static bool readLayoutGrid()
+{
+    return qEnvironmentVariableIsSet("KEEL_LAYOUT_GRID")
+           || keel::dconf::read(QStringLiteral("/sailfish/silica/layoutgrid")) == QLatin1String("true");
+}
+
 KeelPrivateConfig::KeelPrivateConfig(QObject *parent)
     : QObject(parent)
     , m_immediatePageTransitions(defaultImmediatePageTransitions())
+    , m_layoutGrid(readLayoutGrid())
 {
 }
 
@@ -108,11 +118,6 @@ bool KeelPrivateConfig::desktop() const
 bool KeelPrivateConfig::wayland() const
 {
     return QGuiApplication::platformName().startsWith(QLatin1String("wayland"));
-}
-
-bool KeelPrivateConfig::layoutGrid() const
-{
-    return qEnvironmentVariableIsSet("KEEL_LAYOUT_GRID");
 }
 
 int KeelPrivateConfig::defaultAllowedOrientations(const QString &value, int sizeCategory, bool *invalid)
