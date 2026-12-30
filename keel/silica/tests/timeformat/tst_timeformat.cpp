@@ -4,7 +4,8 @@
 // Format's times follow the phone's 24-hour clock setting (dconf
 // /sailfish/i18n/lc_timeformat24h, '24' or '12'), and the locale when it is
 // unset. dconf is a fake program (fake-dconf.sh through KEEL_DCONF) that
-// prints $KEEL_TEST_TIMEFORMAT24H for that key.
+// prints $KEEL_TEST_TIMEFORMAT24H for that key. And the layouts of Format's
+// dates in several languages.
 
 #include <QtTest>
 
@@ -127,6 +128,55 @@ private slots:
         QString relative = f.formatDate(evening(), KeelFormatter::TimepointRelative);
         relative.replace(QChar(0x202f), QLatin1Char(' '));
         QCOMPARE(relative, expected);
+    }
+
+    // The layouts Qt has no format for, cut from the locale's long date.
+    void dateLayouts_data()
+    {
+        QTest::addColumn<QString>("locale");
+        QTest::addColumn<QString>("fullWithoutYear");
+        QTest::addColumn<QString>("medium");
+        QTest::addColumn<QString>("mediumWithoutYear");
+        QTest::newRow("en_US") << "en_US" << "Tuesday, March 3" << "Mar 3, 2026" << "Mar 3";
+        QTest::newRow("en_GB") << "en_GB" << "Tuesday, 3 March" << "3 Mar 2026" << "3 Mar";
+        QTest::newRow("fr_FR") << "fr_FR" << "mardi 3 mars" << "3 mars 2026" << "3 mars";
+        QTest::newRow("de_DE") << "de_DE" << QString::fromUtf8("Dienstag, 3. März") << QString::fromUtf8("3. März 2026")
+                               << QString::fromUtf8("3. März");
+        // A quoted word before the year.
+        QTest::newRow("es_ES") << "es_ES" << "martes, 3 de marzo" << "3 de mar de 2026" << "3 de mar";
+        // The year first, the weekday last.
+        QTest::newRow("ja_JP") << "ja_JP" << QString::fromUtf8("3月3日火曜日") << QString::fromUtf8("2026年3月3日")
+                               << QString::fromUtf8("3月3日");
+    }
+
+    void dateLayouts()
+    {
+        QFETCH(QString, locale);
+        QFETCH(QString, fullWithoutYear);
+        QFETCH(QString, medium);
+        QFETCH(QString, mediumWithoutYear);
+        QLocale::setDefault(QLocale(locale));
+        const QDateTime date(QDate(2026, 3, 3), QTime(12, 0));
+        KeelFormatter f;
+        QCOMPARE(f.formatDate(date, KeelFormatter::DateFullWithoutYear), fullWithoutYear);
+        QCOMPARE(f.formatDate(date, KeelFormatter::DateMedium), medium);
+        QCOMPARE(f.formatDate(date, KeelFormatter::DateMediumWithoutYear), mediumWithoutYear);
+        QCOMPARE(f.formatDate(date, KeelFormatter::DateFull), QLocale().toString(date.date(), QLocale::LongFormat));
+    }
+
+    // A section's text begins with a capital where the language's names do
+    // not; the same date in running text does not.
+    void sectionCapital()
+    {
+        QLocale::setDefault(QLocale(QStringLiteral("fr_FR")));
+        const QDateTime date(QDate(2026, 3, 3), QTime(12, 0)); // a Tuesday
+        KeelFormatter f;
+        f._setReferenceTime(date.addDays(3));
+        QCOMPARE(f.formatDate(date, KeelFormatter::TimepointSectionRelative), QStringLiteral("Mardi"));
+        QCOMPARE(f.formatDate(date, KeelFormatter::TimepointRelative), QStringLiteral("mardi"));
+        f._setReferenceTime(date.addDays(30));
+        QCOMPARE(f.formatDate(date, KeelFormatter::TimepointSectionRelative), QStringLiteral("Mardi 3 mars"));
+        QCOMPARE(f.formatDate(date, KeelFormatter::TimepointSectionHistorical), QStringLiteral("Mars"));
     }
 
     void twentyFourHours()

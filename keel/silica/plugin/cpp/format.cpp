@@ -144,6 +144,102 @@ QDateTime toDateTime(const QVariant &value)
     return QDateTime();
 }
 
+// The fields of a date format, for withoutField().
+enum class Field { None, Weekday, Day, Month, Year };
+
+struct FormatPart
+{
+    Field field;
+    QString text; // the field's letters, or the text between two fields
+};
+
+QList<FormatPart> formatParts(const QString &format)
+{
+    QList<FormatPart> parts;
+    QString between;
+    bool quoted = false;
+    for (qsizetype i = 0; i < format.size();) {
+        const QChar ch = format.at(i);
+        if (ch == QLatin1Char('\''))
+            quoted = !quoted;
+        if (quoted || (ch != QLatin1Char('d') && ch != QLatin1Char('M') && ch != QLatin1Char('y'))) {
+            between += ch;
+            ++i;
+            continue;
+        }
+        const qsizetype start = i;
+        while (i < format.size() && format.at(i) == ch)
+            ++i;
+        if (!between.isEmpty())
+            parts.append({ Field::None, between });
+        between.clear();
+        const Field field = ch == QLatin1Char('y') ? Field::Year
+            : ch == QLatin1Char('M')               ? Field::Month
+            : i - start > 2                        ? Field::Weekday
+                                                   : Field::Day;
+        parts.append({ field, format.mid(start, i - start) });
+    }
+    if (!between.isEmpty())
+        parts.append({ Field::None, between });
+    return parts;
+}
+
+// `format` without one of its fields and what sets it off from the others:
+// the text up to the next field ("dddd, d MMMM", "yyyy-MM-dd"), or, for the last
+// one, from the separator before it on ("d MMMM yyyy" -> "d MMMM", but
+// "dd.MM.yy" -> "dd.MM.").
+QString withoutField(const QString &format, Field field)
+{
+    QList<FormatPart> parts = formatParts(format);
+    qsizetype at = 0;
+    while (at < parts.size() && parts.at(at).field != field)
+        ++at;
+    if (at == parts.size())
+        return format;
+    bool last = true;
+    for (qsizetype i = at + 1; i < parts.size(); ++i)
+        last = last && parts.at(i).field == Field::None;
+    if (last) {
+        parts.resize(at);
+        if (!parts.isEmpty() && parts.constLast().field == Field::None) {
+            static const QRegularExpression separator(QStringLiteral("[\\s,/\\x{60c}-]"));
+            QString &before = parts.last().text;
+            const qsizetype from = before.indexOf(separator);
+            if (from >= 0)
+                before.truncate(from);
+            // Cut inside a quoted text: the whole of it goes.
+            if (before.count(QLatin1Char('\'')) % 2)
+                before.truncate(before.lastIndexOf(QLatin1Char('\'')));
+        }
+    } else {
+        parts.removeAt(at);
+        if (parts.at(at).field == Field::None)
+            parts.removeAt(at);
+    }
+    QString out;
+    for (const FormatPart &part : std::as_const(parts))
+        out += part.text;
+    return out.trimmed();
+}
+
+// The locale's date layouts Qt has no format type for.
+QString dateFormat(const QLocale &locale, int formatType)
+{
+    QString format = locale.dateFormat(QLocale::LongFormat);
+    if (formatType == KeelFormatter::DateMedium || formatType == KeelFormatter::DateMediumWithoutYear) {
+        format = withoutField(format, Field::Weekday);
+        format.replace(QLatin1String("MMMM"), QLatin1String("MMM"));
+    }
+    if (formatType == KeelFormatter::DateMediumWithoutYear || formatType == KeelFormatter::DateFullWithoutYear)
+        format = withoutField(format, Field::Year);
+    return format;
+}
+
+QString capitalized(const QString &text)
+{
+    return text.isEmpty() ? text : text.at(0).toUpper() + text.mid(1);
+}
+
 // The plural strings are tr(..., n) calls with "%n ...(s)" sources, so
 // lupdate extracts them and translations supply every plural form of the
 // language. Without a translation Qt returns the source with "(s)" left in;
@@ -159,6 +255,46 @@ QString englishPlural(QString text, qint64 n)
 QDateTime KeelFormatter::now() const
 {
     return m_now.isValid() ? m_now : QDateTime::currentDateTime();
+}
+
+// The time between a date and now, in the largest whole unit of minutes,
+// hours, days (below 28) and months.
+QString KeelFormatter::elapsed(const QDateTime &from, const QDateTime &to, bool shortForm)
+{
+    const qint64 secs = from.secsTo(to);
+    const bool future = secs < 0;
+    const qint64 minutes = qAbs(secs) / 60;
+    if (minutes == 0)
+        return tr("now");
+    if (minutes < 60) {
+        const int n = static_cast<int>(minutes);
+        if (shortForm)
+            return future ? tr("in %n min", nullptr, n) : tr("%n min", nullptr, n);
+        return englishPlural(future ? tr("in %n minute(s)", nullptr, n) : tr("%n minute(s) ago", nullptr, n), n);
+    }
+    const qint64 hours = minutes / 60;
+    if (hours < 24) {
+        const int n = static_cast<int>(hours);
+        if (shortForm)
+            return future ? tr("in %n h", nullptr, n) : tr("%n h", nullptr, n);
+        return englishPlural(future ? tr("in %n hour(s)", nullptr, n) : tr("%n hour(s) ago", nullptr, n), n);
+    }
+    const qint64 days = hours / 24;
+    if (days < 28) {
+        const int n = static_cast<int>(days);
+        if (shortForm)
+            return future ? tr("in %n d", nullptr, n) : tr("%n d", nullptr, n);
+        return englishPlural(future ? tr("in %n day(s)", nullptr, n) : tr("%n day(s) ago", nullptr, n), n);
+    }
+    const QDate first = future ? to.date() : from.date();
+    const QDate second = future ? from.date() : to.date();
+    int n = (second.year() - first.year()) * 12 + second.month() - first.month();
+    if (second.day() < first.day())
+        --n;
+    n = qMax(1, n);
+    if (shortForm)
+        return future ? tr("in %n mo", nullptr, n) : tr("%n mo", nullptr, n);
+    return englishPlural(future ? tr("in %n month(s)", nullptr, n) : tr("%n month(s) ago", nullptr, n), n);
 }
 
 QString KeelFormatter::formatDate(const QVariant &dateTime, int formatType) const
@@ -180,50 +316,53 @@ QString KeelFormatter::formatDate(const QVariant &dateTime, int formatType) cons
             return tr("Yesterday");
         if (days > 1 && days < 7)
             return locale.standaloneDayName(dt.date().dayOfWeek(), QLocale::LongFormat);
-        return locale.toString(dt.date(), QLocale::ShortFormat);
+        return locale.toString(dt.date(), dateFormat(locale, qAbs(days) < 365 ? DateMediumWithoutYear : DateMedium));
     case TimepointRelativeCurrentDay:
+    case TimepointRelativeCurrentDayDetailed:
+        qWarning("Format.formatDate: Formatter.TimepointRelativeCurrentDay%s is deprecated",
+                 formatType == TimepointRelativeCurrentDayDetailed ? "Detailed" : "");
         if (days == 0)
             return locale.toString(dt.time(), timeFormat(locale, QLocale::ShortFormat));
         return locale.toString(dt.date(), QLocale::ShortFormat);
     case TimepointSectionRelative:
+    case TimepointSectionHistorical:
         if (days == 0)
-            return tr("Today");
+            return QString();
         if (days == 1)
-            return tr("Yesterday");
+            return capitalized(tr("Yesterday"));
         if (days > 1 && days < 7)
-            return locale.standaloneDayName(dt.date().dayOfWeek(), QLocale::LongFormat);
-        return locale.toString(dt.date(), QLocale::LongFormat);
+            return capitalized(locale.standaloneDayName(dt.date().dayOfWeek(), QLocale::LongFormat));
+        if (formatType == TimepointSectionHistorical)
+            return qAbs(days) < 365 ? capitalized(locale.standaloneMonthName(dt.date().month(), QLocale::LongFormat))
+                                    : locale.toString(dt.date(), QStringLiteral("yyyy"));
+        return capitalized(locale.toString(dt.date(), dateFormat(locale, qAbs(days) < 365 ? DateFullWithoutYear : DateFull)));
     case WeekdayNameStandalone:
         return locale.standaloneDayName(dt.date().dayOfWeek(), QLocale::LongFormat);
-    case DurationElapsed: {
-        const qint64 secs = dt.secsTo(current);
-        if (secs < 60)
-            return tr("Just now");
-        if (secs < 3600)
-            return englishPlural(tr("%n minute(s) ago", nullptr, static_cast<int>(secs / 60)), secs / 60);
-        if (secs < static_cast<qint64>(24) * 3600)
-            return englishPlural(tr("%n hour(s) ago", nullptr, static_cast<int>(secs / 3600)), secs / 3600);
-        if (days < 7)
-            return englishPlural(tr("%n day(s) ago", nullptr, static_cast<int>(qMax<qint64>(1, days))), qMax<qint64>(1, days));
-        return locale.toString(dt.date(), QLocale::ShortFormat);
-    }
+    case DurationElapsed:
+    case TimeElapsed:
+        return elapsed(dt, current, false);
+    case DurationElapsedShort:
+    case TimeElapsedShort:
+        return elapsed(dt, current, true);
     case TimeValueTwelveHours:
         return locale.toString(dt.time(), QStringLiteral("h:mm AP"));
     case TimeValueTwentyFourHours:
         return locale.toString(dt.time(), QStringLiteral("HH:mm"));
     case TimeValue:
         return locale.toString(dt.time(), timeFormat(locale, QLocale::ShortFormat));
-    case DurationShort:
-    case DurationLong:
-        return formatDuration(static_cast<int>(dt.secsTo(current)), formatType);
+    case DateFull:
     case DateLong:
-        return locale.toString(dt.date(), QLocale::LongFormat);
+    case DateMedium:
+    case DateMediumWithoutYear:
+    case DateFullWithoutYear:
+        return locale.toString(dt.date(), dateFormat(locale, formatType));
     case MonthNameStandalone:
         return locale.standaloneMonthName(dt.date().month(), QLocale::LongFormat);
     case MonthNameStandaloneShort:
         return locale.standaloneMonthName(dt.date().month(), QLocale::ShortFormat);
     default:
-        return locale.toString(dt, dateTimeFormat(locale, QLocale::ShortFormat));
+        qWarning("Format.formatDate: unknown format type %d", formatType);
+        return QString();
     }
 }
 
@@ -240,36 +379,30 @@ QString KeelFormatter::formatDuration(int seconds, int formatType) const
     const int h = total / 3600;
     const int m = (total % 3600) / 60;
     const int s = total % 60;
-    QString out;
-    if (formatType == DurationLong) {
-        QStringList parts;
-        if (h > 0)
-            parts << englishPlural(tr("%n hour(s)", nullptr, (h)), h);
-        if (m > 0)
-            parts << englishPlural(tr("%n minute(s)", nullptr, (m)), m);
-        if (s > 0 || parts.isEmpty())
-            parts << englishPlural(tr("%n second(s)", nullptr, (s)), s);
-        out = parts.join(QLatin1Char(' '));
-    } else if (h > 0) {
-        out = QStringLiteral("%1:%2:%3").arg(h).arg(m, 2, 10, QLatin1Char('0')).arg(s, 2, 10, QLatin1Char('0'));
-    } else {
-        out = QStringLiteral("%1:%2").arg(m).arg(s, 2, 10, QLatin1Char('0'));
-    }
+    const bool isLong = formatType == DurationLong || (formatType != DurationShort && h > 0);
+    const QString out = isLong
+        ? QStringLiteral("%1:%2:%3").arg(h).arg(m, 2, 10, QLatin1Char('0')).arg(s, 2, 10, QLatin1Char('0'))
+        : QStringLiteral("%1:%2").arg(m).arg(s, 2, 10, QLatin1Char('0'));
     return negative ? QStringLiteral("-") + out : out;
 }
 
-QString KeelFormatter::formatFileSize(qlonglong bytes) const
+QString KeelFormatter::formatFileSize(qlonglong bytes, int precision) const
 {
     const QLocale locale;
-    if (bytes < 1024)
+    if (bytes < 100)
         return tr("%1 B").arg(locale.toString(bytes));
-    // Powers of 1024 with the matching traditional symbols (KB, MB, ...),
-    // localised by QLocale; one decimal below 10 units.
-    auto value = static_cast<double>(bytes);
-    while (value >= 1024.0)
-        value /= 1024.0;
-    const int precision = value < 10.0 ? 1 : 0;
-    return locale.formattedDataSize(bytes, precision, QLocale::DataSizeTraditionalFormat);
+    // kB, MB, GB, TB (powers of 1024): the next one from 99.95 kB, 999.95 MB
+    // and 999.95 GB on.
+    double value = static_cast<double>(bytes) / 1024;
+    int power = 1;
+    while (power < 4 && value >= (power == 1 ? 99.95 : 999.95)) {
+        value /= 1024;
+        ++power;
+    }
+    // The unit's symbol in the language, from QLocale's text for one of it
+    // ("1 kB").
+    const QString one = locale.formattedDataSize(Q_INT64_C(1) << (10 * power), 0, QLocale::DataSizeTraditionalFormat);
+    return locale.toString(value, 'f', qMax(0, precision)) + one.mid(one.indexOf(QLatin1Char(' ')));
 }
 
 QString KeelFormatter::formatText(const QString &input, int formatType) const

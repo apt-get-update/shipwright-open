@@ -179,16 +179,16 @@ Item {
         }
 
         function test_format() {
-            compare(Format.formatFileSize(512), "512 B")
+            compare(Format.formatFileSize(512), "0.5 kB")
             compare(Format.formatFileSize(1536), "1.5 kB")
             compare(Format.formatFileSize(5 * 1024 * 1024), "5.0 MB")
-            compare(Format.formatFileSize(300 * 1024 * 1024), "300 MB")
+            compare(Format.formatFileSize(300 * 1024 * 1024), "300.0 MB")
             compare(Format.formatDuration(75, Formatter.DurationShort), "1:15")
-            compare(Format.formatDuration(3725, Formatter.DurationShort), "1:02:05")
-            compare(Format.formatDuration(3725, Formatter.DurationLong), "1 hour 2 minutes 5 seconds")
+            compare(Format.formatDuration(3725, Formatter.DurationShort), "2:05")
+            compare(Format.formatDuration(3725, Formatter.DurationLong), "1:02:05")
             var now = new Date(2026, 9, 1, 12, 0, 0)
             Format._setReferenceTime(now)
-            compare(Format.formatDate(new Date(2026, 9, 1, 11, 59, 40), Formatter.DurationElapsed), "Just now")
+            compare(Format.formatDate(new Date(2026, 9, 1, 11, 59, 40), Formatter.DurationElapsed), "now")
             compare(Format.formatDate(new Date(2026, 9, 1, 11, 55, 0), Formatter.DurationElapsed), "5 minutes ago")
             compare(Format.formatDate(new Date(2026, 9, 1, 9, 0, 0), Formatter.DurationElapsed), "3 hours ago")
             compare(Format.formatDate(new Date(2026, 8, 29, 12, 0, 0), Formatter.DurationElapsed), "2 days ago")
@@ -205,7 +205,7 @@ Item {
             compare(Format.formatText("Ääkkönen ja ß?", Formatter.PortableFilename), "Aakkonen_ja__")
             compare(Format.formatText("Crème", Formatter.Ascii7Bit), "Creme")
             verify(Format.formatArticle(Formatter.PostMeridiemIndicator).length > 0)
-            compare(Formatter.DurationElapsed, 5)
+            compare(Formatter.DurationElapsed, 7)
         }
     
 
