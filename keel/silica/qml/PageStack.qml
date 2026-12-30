@@ -1306,7 +1306,7 @@ PageStackBase {
                         ? container : null
                 // Modified by Shipwright for Qt 6: Connections handler as a function
                 function onOpacityChanged(): void { // Modified by Shipwright for Qt 6: typed
-                    if (root.opacity === 0.0) // Modified by Shipwright for Qt 6: qualified
+                    if (container.opacity === 0.0) // Modified by Keel: the container's own opacity, qualified for Qt 6
                         container.transitionPartner.animation.complete() // Modified by Shipwright for Qt 6: qualified
                 }
             }
