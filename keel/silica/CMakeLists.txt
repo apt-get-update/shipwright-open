@@ -106,6 +106,7 @@ endfunction()
 set(_keel_plugin_sources
     plugin/cpp/keelplugin.cpp
     plugin/cpp/glyphwarning.cpp
+    plugin/cpp/linemetrics.cpp plugin/cpp/linemetrics.h
     plugin/cpp/shellclient.cpp plugin/cpp/shellclient.h
     plugin/cpp/coveractions.cpp plugin/cpp/coveractions.h
     plugin/cpp/dconfambience.cpp plugin/cpp/dconfambience.h

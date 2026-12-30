@@ -88,6 +88,17 @@ set_tests_properties(keel_silica_themeattach PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_RUNTIME_DIR=${CMAKE_CURRENT_BINARY_DIR}/runtime;KEEL_THEME_PIXEL_RATIO=1.5;KEEL_THEME_HIGHLIGHT_COLOR=#00ff00"
     TIMEOUT 60)
 
+# Qt 5's line heights and baselines (plugin/cpp/linemetrics.h,
+# plugin/cpp/private/documentlines.h), without font hinting. One process per
+# file: each measures the font before Keel is loaded.
+foreach(_case IN ITEMS text)
+    add_test(NAME keel_silica_textlines_${_case}
+        COMMAND ${KEEL_QMLTESTRUNNER} -import "${KEEL_QML_OUTPUT_DIR}"
+                -input "${CMAKE_CURRENT_SOURCE_DIR}/textlines/tst_textlines_${_case}.qml")
+    set_tests_properties(keel_silica_textlines_${_case} PROPERTIES
+        ENVIRONMENT "${_keel_test_env};FONTCONFIG_FILE=${CMAKE_CURRENT_SOURCE_DIR}/textlines/fonts.conf" TIMEOUT 60)
+endforeach()
+
 # Theme's paddings and cover sizes on the Jolla Phone (JP2601: 1032 px,
 # 6.36", pixelRatio 1.5) and on a large screen (1536 px, 10.1", ratio 2).
 add_test(NAME keel_silica_themegeometry
