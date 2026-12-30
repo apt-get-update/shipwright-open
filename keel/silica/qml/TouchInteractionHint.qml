@@ -111,10 +111,8 @@ Icon {
     // Modified by Shipwright for Qt 6: starts the group with the resume
     // pause set while it is stopped.
     function _startGroup(): void { // Modified by Shipwright for Qt 6: typed
-        if (animationGroup.running) {
-            animationGroup.restart()
+        if (animationGroup.running) // Modified by Keel: as start() on a running animation, the loop goes on
             return
-        }
         resumePause.duration = _interrupted ? 800 : 0
         animationGroup.start()
     }
