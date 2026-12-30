@@ -95,7 +95,7 @@ bool KeelInverseMouseArea::handlePress(const QPointF &scenePos)
     m_pressPos = scenePos;
     setPressed(true);
     m_stealing = m_stealPress;
-    emit pressedOutside();
+    emit pressedOutside(scenePos.x(), scenePos.y());
     return m_stealing;
 }
 
@@ -108,7 +108,7 @@ bool KeelInverseMouseArea::handleRelease(const QPointF &scenePos)
     setPressed(false);
     const qreal threshold = QGuiApplication::styleHints()->startDragDistance();
     if (isEnabled() && outside(scenePos) && (scenePos - m_pressPos).manhattanLength() < 2 * threshold)
-        emit clickedOutside();
+        emit clickedOutside(scenePos.x(), scenePos.y());
     updateFilter();
     return stolen;
 }

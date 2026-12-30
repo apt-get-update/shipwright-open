@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Patrick Quinn
 // SPDX-License-Identifier: MIT
 //
-// InverseMouseArea (Sailfish.Silica.private): reports presses and clicks
-// outside its own bounds anywhere in its window. API inferred from Silica's
-// BSD QML (ContextMenu, DockedPanel, PulleyMenuBase, TextBase):
-// `pressedOutside()`, `clickedOutside()`, `stealPress`, `cancelTouch()`.
+// InverseMouseArea, public in Sailfish.Silica (it lives in Keel.SilicaCore,
+// which it and Sailfish.Silica.private re-export): reports presses and clicks
+// outside its own bounds anywhere in its window. API: `stealPress`,
+// `cancelTouch()`, `pressedOutside(mouseX, mouseY)` and
+// `clickedOutside(mouseX, mouseY)`, the point in the window's coordinates.
 // Clean-room behaviour: while enabled and visible, the item watches its
 // window's pointer events. A press outside emits pressedOutside(); with
 // stealPress the press is not delivered to the item under it (nor the rest
@@ -42,8 +43,8 @@ public:
 signals:
     void stealPressChanged();
     void pressedChanged();
-    void pressedOutside();
-    void clickedOutside();
+    void pressedOutside(qreal mouseX, qreal mouseY);
+    void clickedOutside(qreal mouseX, qreal mouseY);
 
 protected:
     void itemChange(ItemChange change, const ItemChangeData &data) override;

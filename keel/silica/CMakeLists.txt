@@ -236,7 +236,10 @@ keel_qml_discard_sources(${_silica_public_qml} ${_silica_public_js} ${_silica_pr
 # Keel.SilicaCore 1.0: Sailfish.Silica's Theme singleton (C++), which
 # Sailfish.Silica re-exports (IMPORTS). A module of its own so that it is
 # built before Sailfish.Silica.private, whose QML reads it: with its type
-# known, qmlcachegen compiles that QML's Theme bindings to C++.
+# known, qmlcachegen compiles that QML's Theme bindings to C++. Also the
+# native types that are public in Silica and used by its private QML:
+# InverseMouseArea, VerticalAutoScroll, HorizontalAutoScroll, BounceEffect
+# (one type under both module names, so one attached object).
 # ---------------------------------------------------------------------------
 qt_add_qml_module(silicacoreplugin
     URI Keel.SilicaCore
@@ -252,8 +255,12 @@ qt_add_qml_module(silicacoreplugin
     SOURCES
         plugin/cpp/coreplugin.cpp
         plugin/cpp/theme.cpp plugin/cpp/theme.h
+        plugin/cpp/private/keeltheme.h
+        plugin/cpp/private/inversemousearea.cpp plugin/cpp/private/inversemousearea.h
+        plugin/cpp/private/autoscroll.cpp plugin/cpp/private/autoscroll.h
+        plugin/cpp/private/bounceeffect.cpp plugin/cpp/private/bounceeffect.h
 )
-target_include_directories(silicacoreplugin PRIVATE plugin/cpp)
+target_include_directories(silicacoreplugin PRIVATE plugin/cpp plugin/cpp/private)
 target_link_libraries(silicacoreplugin PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
 add_dependencies(silicacoreplugin keelplugin)
 
@@ -273,6 +280,7 @@ qt_add_qml_module(silicaprivateplugin
     OUTPUT_DIRECTORY "${KEEL_QML_OUTPUT_DIR}/Sailfish/Silica/private"
     RESOURCE_PREFIX /qt/qml
     DEPENDENCIES Keel Keel.SilicaCore QtQuick
+    IMPORTS Keel.SilicaCore
     QML_FILES ${_silica_private_qml} ${_silica_private_js}
     RESOURCES ambience/overlay-noise.png
     SOURCES
@@ -283,7 +291,6 @@ qt_add_qml_module(silicaprivateplugin
         plugin/cpp/private/keeltheme.h
         plugin/cpp/private/dragfilter.cpp plugin/cpp/private/dragfilter.h
         plugin/cpp/private/windowitem.cpp plugin/cpp/private/windowitem.h
-        plugin/cpp/private/inversemousearea.cpp plugin/cpp/private/inversemousearea.h
         plugin/cpp/private/glassitem.cpp plugin/cpp/private/glassitem.h
         plugin/cpp/private/background.cpp plugin/cpp/private/background.h
         plugin/cpp/private/filters.cpp plugin/cpp/private/filters.h

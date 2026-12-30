@@ -5,7 +5,9 @@
 // a module of its own that Sailfish.Silica re-exports (its qmldir imports
 // this one). Sailfish.Silica.private's QML reads Theme too, and is compiled
 // before Sailfish.Silica: with the type here, qmlcachegen knows it when it
-// compiles both modules' QML to C++. (Screen stays in Sailfish.Silica: which
+// compiles both modules' QML to C++. InverseMouseArea, VerticalAutoScroll,
+// HorizontalAutoScroll and BounceEffect are here for the same reason: public
+// in Silica, used by its private QML. (Screen stays in Sailfish.Silica: which
 // `Screen` a document gets depends on its import order, screen.h.)
 
 #include <QQmlEngine>
