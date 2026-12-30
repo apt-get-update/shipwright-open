@@ -86,14 +86,14 @@ SilicaFlickable {
 
     visible: expanded
 
-    function show(immediate: var): void { // Modified by Shipwright for Qt 6: typed
+    function show(immediate): void { // Modified by Keel: only the result typed, so that arguments may be left out
         _initialized = true
         _immediate = !!immediate
         open = true
         _immediate = false
     }
 
-    function hide(immediate: var): void { // Modified by Shipwright for Qt 6: typed
+    function hide(immediate): void { // Modified by Keel: only the result typed, so that arguments may be left out
         _immediate = !!immediate
         open = false
         _immediate = false

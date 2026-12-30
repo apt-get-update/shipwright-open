@@ -49,7 +49,7 @@ ViewItem {
     // deprecated
     property alias showMenuOnPressAndHold: listItem.openMenuOnPressAndHold
 
-    function animateRemoval(delegate: var): void { // Modified by Shipwright for Qt 6: typed
+    function animateRemoval(delegate): void { // Modified by Keel: only the result typed, so that arguments may be left out
         if (delegate === undefined) {
             delegate = listItem
         }
@@ -68,11 +68,11 @@ ViewItem {
         closeMenu()
     }
 
-    function remorseDelete(action: var, timeout: var): var { // Modified by Shipwright for Qt 6: typed
+    function remorseDelete(action, timeout): var { // Modified by Keel: only the result typed, so that arguments may be left out
         return remorseAction("", action, timeout)
     }
 
-    function remorseAction(text: var, action: var, timeout: var): var { // Modified by Shipwright for Qt 6: typed
+    function remorseAction(text, action, timeout): var { // Modified by Keel: only the result typed, so that arguments may be left out
         return Remorse.itemAction(contentItem, text, action, timeout)
     }
 

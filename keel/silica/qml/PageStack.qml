@@ -151,7 +151,7 @@ PageStackBase {
     // Temporary provision for backward compatibility:
     function pushExtra(page: var, properties: var): var { return pushAttached(page, properties) } // Modified by Shipwright for Qt 6: typed
     function _navigateBack(operationType: var): var { return navigateBack(operationType) } // Modified by Shipwright for Qt 6: typed
-    function _navigateForward(operationType: var): var { return navigateForward(operationType) } // Modified by Shipwright for Qt 6: typed
+    function _navigateForward(operationType): var { return navigateForward(operationType) } // Modified by Keel: only the result typed, so that arguments may be left out
 
     // Clears the page stack.
     function clear(): var { // Modified by Shipwright for Qt 6: typed
@@ -1045,7 +1045,7 @@ PageStackBase {
                     animation = null
                 }
             }
-            function resetPending(noWarnings: var): void { // Modified by Shipwright for Qt 6: typed
+            function resetPending(noWarnings): void { // Modified by Keel: only the result typed, so that arguments may be left out
                 // Ensure that we don't have any actions pending
                 if (animationCompletedTimer.running) {
                     if (!noWarnings) {

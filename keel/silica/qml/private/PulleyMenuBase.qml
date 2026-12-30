@@ -436,7 +436,7 @@ SilicaMouseArea {
         bounceBackAnimation.stop()
     }
 
-    function close(immediate: var): void { // Modified by Shipwright for Qt 6: typed
+    function close(immediate): void { // Modified by Keel: only the result typed, so that arguments may be left out
         if (!active) {
             // can't close what isn't open, and we
             // don't want to reposition unnecessarily
