@@ -38,6 +38,8 @@
 // - Material: the shader texts default to Silica's default pair (not
 //   empty; "" still draws nothing); patternSize invalid (-1 x -1) = the
 //   pattern texture's size;
+//   resetting one of these three restores that default. None of its
+//   properties is FINAL: an app may declare its own (silicaitems.h).
 //   blending true = premultiplied blending, false = opaque; visible false =
 //   nothing drawn. Every extra QML property of the material, and of the
 //   Background that uses it, feeds the uniform of the same name (real ->
@@ -112,21 +114,27 @@ class KeelBackgroundMaterial : public QObject, public QQmlParserStatus
     Q_OBJECT
     Q_INTERFACES(QQmlParserStatus)
     QML_NAMED_ELEMENT(MaterialPrivate)
-    Q_PROPERTY(QString vertexShader READ vertexShader WRITE setVertexShader NOTIFY vertexShaderChanged FINAL)
-    Q_PROPERTY(QString fragmentShader READ fragmentShader WRITE setFragmentShader NOTIFY fragmentShaderChanged FINAL)
-    Q_PROPERTY(QSizeF patternSize READ patternSize WRITE setPatternSize NOTIFY patternSizeChanged FINAL)
-    Q_PROPERTY(bool blending READ blending WRITE setBlending NOTIFY blendingChanged FINAL)
-    Q_PROPERTY(bool visible READ isVisible WRITE setVisible NOTIFY visibleChanged FINAL)
+    Q_PROPERTY(QString vertexShader READ vertexShader WRITE setVertexShader RESET resetVertexShader NOTIFY
+                       vertexShaderChanged)
+    Q_PROPERTY(QString fragmentShader READ fragmentShader WRITE setFragmentShader RESET resetFragmentShader NOTIFY
+                       fragmentShaderChanged)
+    Q_PROPERTY(QSizeF patternSize READ patternSize WRITE setPatternSize RESET resetPatternSize NOTIFY
+                       patternSizeChanged)
+    Q_PROPERTY(bool blending READ blending WRITE setBlending NOTIFY blendingChanged)
+    Q_PROPERTY(bool visible READ isVisible WRITE setVisible NOTIFY visibleChanged)
 
 public:
     explicit KeelBackgroundMaterial(QObject *parent = nullptr);
 
     QString vertexShader() const { return m_vertexShader; }
     void setVertexShader(const QString &source);
+    void resetVertexShader();
     QString fragmentShader() const { return m_fragmentShader; }
     void setFragmentShader(const QString &source);
+    void resetFragmentShader();
     QSizeF patternSize() const { return m_patternSize; }
     void setPatternSize(const QSizeF &size);
+    void resetPatternSize() { setPatternSize(QSizeF()); }
     bool blending() const { return m_blending; }
     void setBlending(bool blending);
     bool isVisible() const { return m_visible; }

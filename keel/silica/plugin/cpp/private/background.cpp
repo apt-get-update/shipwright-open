@@ -725,12 +725,22 @@ void KeelBackgroundMaterial::setVertexShader(const QString &source)
     emit vertexShaderChanged();
 }
 
+void KeelBackgroundMaterial::resetVertexShader()
+{
+    setVertexShader(QString::fromLatin1(defaultVertexShader));
+}
+
 void KeelBackgroundMaterial::setFragmentShader(const QString &source)
 {
     if (m_fragmentShader == source)
         return;
     m_fragmentShader = source;
     emit fragmentShaderChanged();
+}
+
+void KeelBackgroundMaterial::resetFragmentShader()
+{
+    setFragmentShader(QString::fromLatin1(defaultFragmentShader));
 }
 
 void KeelBackgroundMaterial::setPatternSize(const QSizeF &size)

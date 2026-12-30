@@ -35,7 +35,10 @@
 //   the output is the input size and it acts as a ConvolutionFilter),
 //   fillMode (Fill.Mode, default Stretch: `size`; Fit / ByExpanding: the
 //   input scaled into `size` keeping the aspect, QSize::scaled's rule),
-//   maximumScaleFactor (default 8; <= 1: no multi-pass split).
+//   maximumScaleFactor (default 8; <= 1: no multi-pass split). Resetting
+//   `size` is allowed and does nothing: the size stays.
+// - None of the filters' properties is FINAL: an app may declare its own
+//   (silicaitems.h).
 // - SequenceFilter: its enabled children in order; RepeatFilter (a
 //   SequenceFilter): exactly `repetitions` (default 1, clamped to >= 1)
 //   rounds, each round's output feeding the next (spec B17 Q5).
@@ -160,7 +163,7 @@ class KeelAbstractFilter : public QObject, public QQmlParserStatus
     Q_OBJECT
     Q_INTERFACES(QQmlParserStatus)
     QML_ANONYMOUS
-    Q_PROPERTY(bool enabled READ isEnabled WRITE setEnabled NOTIFY enabledChanged FINAL)
+    Q_PROPERTY(bool enabled READ isEnabled WRITE setEnabled NOTIFY enabledChanged)
 
 public:
     explicit KeelAbstractFilter(QObject *parent = nullptr);
@@ -187,7 +190,7 @@ class KeelConvolutionFilter : public KeelAbstractFilter
 {
     Q_OBJECT
     QML_NAMED_ELEMENT(ConvolutionFilterPrivate)
-    Q_PROPERTY(KeelKernel kernel READ kernel WRITE setKernel RESET resetKernel NOTIFY kernelChanged FINAL)
+    Q_PROPERTY(KeelKernel kernel READ kernel WRITE setKernel RESET resetKernel NOTIFY kernelChanged)
 
 public:
     explicit KeelConvolutionFilter(QObject *parent = nullptr);
@@ -207,16 +210,17 @@ class KeelResizeFilter : public KeelConvolutionFilter
 {
     Q_OBJECT
     QML_NAMED_ELEMENT(ResizeFilterPrivate)
-    Q_PROPERTY(QSize size READ size WRITE setSize NOTIFY sizeChanged FINAL)
-    Q_PROPERTY(int fillMode READ fillMode WRITE setFillMode NOTIFY fillModeChanged FINAL)
+    Q_PROPERTY(QSize size READ size WRITE setSize RESET resetSize NOTIFY sizeChanged)
+    Q_PROPERTY(int fillMode READ fillMode WRITE setFillMode NOTIFY fillModeChanged)
     Q_PROPERTY(int maximumScaleFactor READ maximumScaleFactor WRITE setMaximumScaleFactor NOTIFY
-                       maximumScaleFactorChanged FINAL)
+                       maximumScaleFactorChanged)
 
 public:
     explicit KeelResizeFilter(QObject *parent = nullptr);
 
     QSize size() const { return m_size; }
     void setSize(const QSize &size);
+    void resetSize() {}
     int fillMode() const { return m_fillMode; }
     void setFillMode(int mode);
     int maximumScaleFactor() const { return m_maximumScaleFactor; }
@@ -240,7 +244,7 @@ class KeelSequenceFilter : public KeelAbstractFilter
 {
     Q_OBJECT
     QML_NAMED_ELEMENT(SequenceFilterPrivate)
-    Q_PROPERTY(QQmlListProperty<KeelAbstractFilter> filters READ filters NOTIFY filtersChanged FINAL)
+    Q_PROPERTY(QQmlListProperty<KeelAbstractFilter> filters READ filters NOTIFY filtersChanged)
     Q_CLASSINFO("DefaultProperty", "filters")
 
 public:
@@ -265,7 +269,7 @@ class KeelRepeatFilter : public KeelSequenceFilter
 {
     Q_OBJECT
     QML_NAMED_ELEMENT(RepeatFilterPrivate)
-    Q_PROPERTY(int repetitions READ repetitions WRITE setRepetitions NOTIFY repetitionsChanged FINAL)
+    Q_PROPERTY(int repetitions READ repetitions WRITE setRepetitions NOTIFY repetitionsChanged)
 
 public:
     explicit KeelRepeatFilter(QObject *parent = nullptr);
@@ -285,9 +289,9 @@ class KeelShaderFilter : public KeelAbstractFilter
     Q_OBJECT
     QML_NAMED_ELEMENT(ShaderFilterPrivate)
     Q_PROPERTY(QString vertexShader READ vertexShader WRITE setVertexShader RESET resetVertexShader NOTIFY
-                       vertexShaderChanged FINAL)
+                       vertexShaderChanged)
     Q_PROPERTY(QString fragmentShader READ fragmentShader WRITE setFragmentShader RESET resetFragmentShader NOTIFY
-                       fragmentShaderChanged FINAL)
+                       fragmentShaderChanged)
 
 public:
     explicit KeelShaderFilter(QObject *parent = nullptr);
