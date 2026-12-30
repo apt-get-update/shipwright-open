@@ -252,8 +252,10 @@ SilicaItem {
                 }
             }
 
-            var target = (indicator.value + delta)
-            indicator.value += delta
+            // Modified by Keel: rounded to the whole step it stands for. The dot may be on its way,
+            // and -14.000000000000002 would be stored as hour 9, not 10.
+            var target = Math.round(indicator.value + delta)
+            indicator.value = target
 
             if (changingProperty == 1 && timePicker._hoursAndMinutes) { // Modified by Shipwright for Qt 6: qualified
                 if (target < 0) {
