@@ -199,7 +199,7 @@ Item {
                     AnchorChanges {
                         target: titleLabel
                         anchors.right: undefined
-                        anchors.left: root.parent.left // Modified by Shipwright for Qt 6: qualified
+                        anchors.left: titleLabel.parent.left // Modified by Keel: the title's own parent, qualified for Qt 6
                     }
                 }
             ]
