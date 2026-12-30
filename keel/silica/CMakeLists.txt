@@ -302,6 +302,7 @@ qt_add_qml_module(silicaprivateplugin
         plugin/cpp/private/pulleymenulogic.cpp plugin/cpp/private/pulleymenulogic.h
         plugin/cpp/private/textsupport.cpp plugin/cpp/private/textsupport.h
         plugin/cpp/private/textbaseitem.cpp plugin/cpp/private/textbaseitem.h
+        plugin/cpp/private/documentlines.cpp plugin/cpp/private/documentlines.h
         plugin/cpp/private/misc.cpp plugin/cpp/private/misc.h
         plugin/cpp/private/animatedloader.cpp plugin/cpp/private/animatedloader.h
         plugin/cpp/private/wallpaperwindow.cpp plugin/cpp/private/wallpaperwindow.h

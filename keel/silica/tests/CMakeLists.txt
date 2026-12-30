@@ -91,7 +91,7 @@ set_tests_properties(keel_silica_themeattach PROPERTIES
 # Qt 5's line heights and baselines (plugin/cpp/linemetrics.h,
 # plugin/cpp/private/documentlines.h), without font hinting. One process per
 # file: each measures the font before Keel is loaded.
-foreach(_case IN ITEMS text)
+foreach(_case IN ITEMS text editor)
     add_test(NAME keel_silica_textlines_${_case}
         COMMAND ${KEEL_QMLTESTRUNNER} -import "${KEEL_QML_OUTPUT_DIR}"
                 -input "${CMAKE_CURRENT_SOURCE_DIR}/textlines/tst_textlines_${_case}.qml")

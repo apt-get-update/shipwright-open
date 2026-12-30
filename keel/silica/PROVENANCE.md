@@ -952,6 +952,7 @@ says where its names come from.
 | `AnimatedLoader` | private | C++ `plugin/cpp/private/animatedloader.*` | BSD PageStack.qml, TabView.qml, ApplicationWindow.qml; Keel's Silica spec (1-page-stack.adoc: `active`, `transitioning`, `transitionEnabled`, `transitionComplete`, `loaded`, `animate(transition)`) |
 | `BounceEffect` | private | C++ `plugin/cpp/private/pulleymenulogic.*` | BSD private/BoundsBehavior.qml |
 | `Config` (singleton) | private | C++ `plugin/cpp/private/misc.*` | BSD QML (`desktop`, `wayland`, `layoutGrid`, `demoMode`); `_keelImmediatePageTransitions` is Keel's |
+| `DocumentLines` | private (Keel's own) | C++ `plugin/cpp/private/documentlines.*` | Qt 5's and Qt 6's line heights as measured; no Silica type |
 | `DragFilter` (attached) | private | C++ `plugin/cpp/private/dragfilter.*` | BSD BackgroundItem, Button, Switch, TextSwitch, SliderBase |
 | `GlassItem` | private | C++ `plugin/cpp/private/glassitem.*` (QPainter) | BSD Switch, TextSwitch, ProgressBar, PageStackGlassIndicator |
 | `HorizontalAutoScroll`, `VerticalAutoScroll` (attached) | private | C++ `plugin/cpp/private/textsupport.*` | BSD TextBase.qml, ContextMenu.qml |

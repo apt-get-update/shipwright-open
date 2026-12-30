@@ -35,6 +35,7 @@
 ****************************************************************************************/
 // Upstream: sailfishsilica-qt5-1.2.156 (Sailfish OS 5.2.0.15) TextArea.qml
 // Modified by Shipwright for Qt 6: directory imports ("private", "..") import the module by name.
+// Modified by Keel for Qt 6: DocumentLines (C++) gives a wrapped paragraph Qt 5's distance from line to line.
 // Modified by Shipwright for Qt 6: compiled to C++ by qmlcachegen: `pragma ComponentBehavior: Bound` (its inner components are made only in this file).
 
 pragma ComponentBehavior: Bound // Modified by Shipwright for Qt 6: ids of outer objects used in inner components
@@ -110,6 +111,12 @@ TextBase {
             id: preeditText
 
             onTextChanged: textArea._fixupScrollPosition()
+        }
+
+        // Keel: Qt 5's distance between the lines of a wrapped paragraph.
+        DocumentLines {
+            editor: textEdit
+            font: textArea.font
         }
     }
 }
