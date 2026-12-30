@@ -404,6 +404,15 @@ target_link_libraries(tst_keel_timeformat PRIVATE Qt6::Core Qt6::Qml Qt6::Test)
 add_test(NAME keel_silica_timeformat COMMAND tst_keel_timeformat)
 set_tests_properties(keel_silica_timeformat PROPERTIES ENVIRONMENT "${_keel_test_env}" TIMEOUT 60)
 
+# TimePickerDialog's clock follows the same setting while it is open, through
+# Nemo.Configuration's host store in a file of the test's own.
+add_test(NAME keel_silica_clocksetting
+    COMMAND ${KEEL_QMLTESTRUNNER} -import "${KEEL_QML_OUTPUT_DIR}"
+            -input "${CMAKE_CURRENT_SOURCE_DIR}/clocksetting")
+set_tests_properties(keel_silica_clocksetting PROPERTIES
+    ENVIRONMENT "${_keel_test_env};KEEL_DCONF_FILE=${CMAKE_CURRENT_BINARY_DIR}/runtime/clocksetting.json"
+    TIMEOUT 60)
+
 # The theme image provider (colour scheme variants, substitutes, monochrome
 # tint) and theme icons in a light ambience, on icons the test writes.
 qt_add_executable(tst_keel_themeicons themeicons/tst_themeicons.cpp ../plugin/cpp/themeimageprovider.cpp
