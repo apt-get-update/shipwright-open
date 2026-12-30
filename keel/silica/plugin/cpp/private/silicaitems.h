@@ -140,6 +140,9 @@ class KeelSilicaMouseArea : public QQuickMouseArea
 #else
     Q_PROPERTY(KeelPalette *palette READ silicaPalette CONSTANT)
 #endif
+    // Keel's: `canceled` is the item's own signal and MouseArea's (another
+    // item took the touch) does not reach it (RemorseBase.qml).
+    Q_PROPERTY(bool _keelOwnCanceled MEMBER m_ownCanceled)
     KEEL_SILICA_STYLE_ACCESSORS(KeelSilicaMouseArea)
 
 public:
@@ -147,10 +150,17 @@ public:
 
 signals:
     void highlightedChanged();
+    // Hides MouseArea's, which is passed on unless _keelOwnCanceled is set.
+    // (`signal canceled` in QML over MouseArea's works too, but Qt 6 warns
+    // about it in every app and means to refuse it.)
+    void canceled();
 
 protected:
     void classBegin() override;
     void componentComplete() override;
+
+private:
+    bool m_ownCanceled = false;
 };
 
 class KeelSilicaRectangle : public QQuickRectangle

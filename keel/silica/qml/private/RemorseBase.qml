@@ -36,7 +36,7 @@
 **
 ****************************************************************************************/
 // Upstream: sailfishsilica-qt5-1.2.156 (Sailfish OS 5.2.0.15) private/RemorseBase.qml
-// Modified by Shipwright for Qt 6: `Screen.` qualified as `KeelSilica.Screen.` (1 places; Qt Quick's attached Screen shadows Silica's in Qt 6); `signal canceled` removed, MouseArea's is used (a redeclared superclass signal is an invalid override in Qt 6).
+// Modified by Shipwright for Qt 6: `Screen.` qualified as `KeelSilica.Screen.` (1 places; Qt Quick's attached Screen shadows Silica's in Qt 6).
 // Modified by Shipwright for Qt 6: compiled to C++ by qmlcachegen: names qualified with their object's id.
 
 import QtQuick 2.6
@@ -80,10 +80,14 @@ SwipeItem {
     readonly property bool _narrowMode: width <= KeelSilica.Screen.width/2
     readonly property alias _labels: labels
 
-    // canceled() is MouseArea's (SilicaMouseArea is one): upstream declared
-    // its own here, which shadowed MouseArea's in Qt 5 and is an invalid
-    // override in Qt 6 ("Duplicate signal name", to become an error).
-    // cancel() emits it, as before.
+    // Modified by Keel: canceled() is sent by cancel() alone. Upstream declares
+    // `signal canceled` here, a signal of its own in Qt 5 (Qt 6 warns about
+    // it); MouseArea's, sent also when a list drag takes the touch, is kept
+    // from the app instead. BackgroundItem ends its DragFilter on MouseArea's,
+    // so that is done here.
+    _keelOwnCanceled: true
+    onPressedChanged: if (!pressed) DragFilter.end()
+
     signal triggered
 
     onClicked: cancel()

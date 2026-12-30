@@ -89,6 +89,10 @@ KeelSilicaMouseArea::KeelSilicaMouseArea(QQuickItem *parent)
     setFlag(ItemIsFocusScope);
     followParentHighlight(this, m_style.palette(), &m_style);
     setHighlighted(false);
+    connect(this, &QQuickMouseArea::canceled, this, [this] {
+        if (!m_ownCanceled)
+            emit canceled();
+    });
 }
 
 void KeelSilicaMouseArea::classBegin()
