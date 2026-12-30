@@ -35,8 +35,10 @@
 ****************************************************************************************/
 // Upstream: sailfishsilica-qt5-1.2.156 (Sailfish OS 5.2.0.15) private/BoundsBehavior.qml
 // Modified by Shipwright for Qt 6: imports Sailfish.Silica.private for the module's native types.
+// Modified by Keel: the opacity stays where it was when the Binding goes off, as in Qt 5 (restoreMode).
 
 import QtQuick 2.0
+import QtQml 2.14 // Modified by Keel: Binding.restoreMode
 import Sailfish.Silica 1.0
 import Sailfish.Silica.private 1.0 // Modified by Shipwright for Qt 6: native types of this module
 
@@ -57,6 +59,10 @@ BounceEffect {
                                           Theme.itemSizeExtraLarge * 2)
                            / (Theme.itemSizeExtraLarge * 2)),
                           1.5)
+        // Modified by Keel: Qt 5's Binding left the value where it was; Qt 6's
+        // default puts back the one from before the pull, a bright frame
+        // before fadeInAnimation starts.
+        restoreMode: Binding.RestoreBinding
     }
     FadeAnimation {
         id: fadeInAnimation
