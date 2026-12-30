@@ -33,15 +33,27 @@
 **
 ****************************************************************************************/
 // Upstream: sailfishsilica-qt5-1.2.156 (Sailfish OS 5.2.0.15) Separator.qml
+// Modified by Keel: a SilicaItem that holds the Underline (upstream it is the Underline, a Silica item there): `palette` has Silica's colours, `highlighted` can be reset, and it takes no width by itself.
 
 import QtQuick 2.0
 import Sailfish.Silica 1.0
 import Sailfish.Silica.private 1.0
 
-Underline {
+SilicaItem {
+    id: separator
+
     property color color
+    property alias primaryColor: line.primaryColor
+    property alias secondaryColor: line.secondaryColor
+    property alias horizontalAlignment: line.horizontalAlignment
 
     implicitHeight: 2
-    primaryColor: Theme.rgba(color, Theme.opacityHigh)
-    secondaryColor: Theme.rgba(color, 0.0)
+
+    Underline {
+        id: line
+
+        anchors.fill: parent
+        primaryColor: Theme.rgba(separator.color, Theme.opacityHigh)
+        secondaryColor: Theme.rgba(separator.color, 0.0)
+    }
 }
