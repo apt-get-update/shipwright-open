@@ -28,7 +28,6 @@
 #include <QQmlListProperty>
 #include <QQuickItem>
 #include <QRectF>
-#include <QTimer>
 #include <QtQml/qqmlregistration.h>
 
 class KeelAutoScrollController;
@@ -179,7 +178,6 @@ private:
         // Those that work now; the first one's outermost is followed.
         QList<KeelAutoScrollAttached *> scrolls;
         QPointer<QQuickItem> followed;
-        QTimer viewSettled;
         qreal rest = 0;
         bool pending = false;
         bool animated = false;

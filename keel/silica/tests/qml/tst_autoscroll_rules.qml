@@ -434,13 +434,12 @@ Item {
             o.resized = 0
             for (var i = 0; i < 12; ++i) {
                 o.height -= 10
-                wait(1)
+                turn()
+                compare(o.contentY, 700 - o.height) // with it at each step
             }
-            compare(moves.count, 0)
             compare(o.resized, 12) // the app's own handler still runs
-            tryCompare(o, "contentY", 700 - 200)
-            wait(150)
-            compare(moves.count, 1)
+            compare(moves.count, 12)
+            compare(o.contentY, 700 - 200)
             // Larger again: in view, nothing to do.
             o.height = 320
             wait(150)

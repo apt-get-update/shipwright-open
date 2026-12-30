@@ -14,10 +14,6 @@
 static const int horizontalFlick = 1;
 static const int verticalFlick = 2;
 
-// The window makes the page shorter in steps while the keyboard slides in, a
-// step a frame: one scroll, once the view has kept its size this long (ms).
-static const int viewSettleTime = 50;
-
 KeelAutoScrollAttached *KeelAutoScrollAttached::attach(QObject *attachee, Qt::Orientation orientation)
 {
     auto *item = qobject_cast<QQuickItem *>(attachee);
@@ -182,12 +178,6 @@ qreal KeelAutoScrollAttached::place(QQuickItem *content, qreal viewSize, qreal p
 KeelAutoScrollController::KeelAutoScrollController(QObject *parent)
     : QObject(parent)
 {
-    for (Qt::Orientation o : { Qt::Horizontal, Qt::Vertical }) {
-        QTimer &settled = axis(o).viewSettled;
-        settled.setSingleShot(true);
-        settled.setInterval(viewSettleTime);
-        connect(&settled, &QTimer::timeout, this, [this, o] { schedule(o, false); });
-    }
 }
 
 KeelAutoScrollController *KeelAutoScrollController::of(QQuickItem *flickable, QQmlEngine *engine)
@@ -310,11 +300,12 @@ void KeelAutoScrollController::refresh()
         emit modalChanged();
 }
 
+// The window makes the page shorter in steps while the keyboard slides in, a
+// step a frame: what is followed rides up with it.
 void KeelAutoScrollController::viewResized(Qt::Orientation orientation)
 {
-    Axis &a = axis(orientation);
-    if (!a.scrolls.isEmpty())
-        a.viewSettled.start();
+    if (!axis(orientation).scrolls.isEmpty())
+        schedule(orientation, false);
 }
 
 void KeelAutoScrollController::movementStarted()

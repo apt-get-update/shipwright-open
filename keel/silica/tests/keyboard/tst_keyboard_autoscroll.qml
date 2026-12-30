@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 //
 // The keyboard slides in under a text field that has the focus. The window
-// makes the page shorter in steps: the page scrolls once, when they are over.
+// makes the page shorter in steps, and the field rides up with each of them.
 // A window that leaves the page alone (_resizeContent false) scrolls nothing.
 import QtQuick 2.6
 import QtTest 1.0
@@ -72,10 +72,10 @@ Item {
             wait(100)
         }
 
-        function test_scrolls_once_after_the_slide() {
-            // The view's height at each move of the page.
-            var heights = []
-            function moved() { heights.push(page.view.height) }
+        function test_rides_up_with_the_slide() {
+            // How far the field's foot is from the view's at each move of the page.
+            var gaps = []
+            function moved() { gaps.push(page.field.y + page.field.height - page.view.contentY - page.view.height) }
             page.view.contentYChanged.connect(moved)
             keyboard(540, 300)
             tryCompare(page.view, "height", 660)
@@ -84,7 +84,9 @@ Item {
             wait(200)
             page.view.contentYChanged.disconnect(moved)
             verify(steps.count > 1, "slides in steps: " + steps.count)
-            compare(heights, [660])
+            verify(gaps.length > 1, "moves: " + gaps.length)
+            for (var i = 0; i < gaps.length; ++i)
+                fuzzyCompare(gaps[i], 0, 0.5)
             verify(page.field._editor.activeFocus)
         }
 
