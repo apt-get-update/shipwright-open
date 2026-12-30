@@ -965,6 +965,7 @@ says where its names come from.
 | `SilicaText` | private (Keel's name) | C++ `plugin/cpp/private/silicatext.*`, a Qt Quick `Text` with `highlighted` and `palette` | BSD Label.qml and LinkedLabel.qml (what they read from their base) |
 | `PulleyMenuLogic` | private | C++ `plugin/cpp/private/pulleymenulogic.*` | BSD private/PulleyMenuBase.qml |
 | `Slide` (attached), `SlideableBase` | private | C++ `plugin/cpp/private/slide.*`, `slideable.*` (standalone: Keel's QML does not use them yet) | Keel's Silica spec (1-page-stack.adoc, 0-api-reference.adoc); Silica's BSD QML does not use them |
+| `DragDetectorItem` | private | C++ `plugin/cpp/private/dragdetector.*`, used by `qml/private/ZoomableFlickable.qml` | Keel's Silica spec (7-closed-qml.adoc, section 6); Silica's BSD QML does not use it |
 | `QuickScrollDirection`, `TimePickerMode` (enums) | private | C++ `plugin/cpp/private/misc.*` | BSD QuickScroll*.qml, TimePicker.qml |
 | `RemorseCache` (attached) | private | C++ `plugin/cpp/private/misc.*` | BSD Remorse.qml |
 | `Util` (singleton) | private | C++ `plugin/cpp/private/misc.*` | BSD QML (`asyncInvoke`, `instanceOf`, `weekNumberList`) |
@@ -997,6 +998,7 @@ BSD QML uses; Silica's own files are proprietary or native.
   `QuickScrollButtonBase`, `TextEditorLabel`,
   `TimePickerGlassItem`, `Underline`, `VariantInterpolator`
   (`qml/private/`); `PageStackBase`, `TextBaseItem`, `ApplicationBackground` (`plugin/cpp/private/windowbackground.*`, in Sailfish.Silica).
+- Private, not used by Silica's BSD QML but importable by apps (`qml/private/`, from Keel's Silica spec, 7-closed-qml.adoc): `FadeGradient`, `IconGridViewBase` (with Keel's `IconGridViewConfig`), `LayoutGrid`, `ShowMoreButton`, `Slideable`, `WindowGestureOverride`, `ZoomableFlickable`.
 - `Sailfish.Silica.Background`: `ColorBackground`, `Corners`, `ImageWallpaper`,
   `ThemeImageWallpaper`, `WallpaperLoader` and the
   `silica-square` image provider (`background/`, `plugin/cpp/`; Silica's
