@@ -35,16 +35,19 @@
 ****************************************************************************************/
 // Upstream: sailfishsilica-qt5-1.2.156 (Sailfish OS 5.2.0.15) private/AutoScrollController.qml
 // Modified by Shipwright for Qt 6: imports Sailfish.Silica.private for the module's native types.
+// Modified by Keel: the native type under this file has a name of its own (this file is the module's AutoScrollController), and the handlers declare their signal's parameters.
+// Modified by Keel: the native type follows the flickable's size itself, so the flickable keeps its own size handlers, and the keyboard's slide ends in one scroll.
 
 import QtQuick 2.6
 import Sailfish.Silica 1.0
 import Sailfish.Silica.private 1.0 as Private
 import Sailfish.Silica.private 1.0 // Modified by Shipwright for Qt 6: native types of this module
 
-Private.AutoScrollController {
+Private.KeelAutoScrollController { // Modified by Keel: see above
     id: attached
 
-    onScrollHorizontally: {
+    // Modified by Keel: signal parameters declared
+    onScrollHorizontally: function(x, animated) {
         if (Math.abs(flickable.contentX - x) < 5) {
             flickable.contentX = x
             contentXAnimation.stop()
@@ -56,7 +59,8 @@ Private.AutoScrollController {
         }
     }
 
-    onScrollVertically: {
+    // Modified by Keel: signal parameters declared
+    onScrollVertically: function(y, animated) {
         if (Math.abs(flickable.contentY - y) < 5) {
             flickable.contentY = y
             contentYAnimation.stop()
@@ -98,16 +102,7 @@ Private.AutoScrollController {
                 PropertyChanges {
                     target: attached.flickable
                     interactive: false
-                    onWidthChanged: attached.scheduleHorizontalScroll()
-                    onHeightChanged: attached.scheduleVerticalScroll()
-                }
-            }, State {
-                when: attached.active
-
-                PropertyChanges {
-                    target: attached.flickable
-                    onWidthChanged: attached.scheduleHorizontalScroll()
-                    onHeightChanged: attached.scheduleVerticalScroll()
+                    // Modified by Keel: no onWidthChanged, onHeightChanged, nor a state for them alone; see above
                 }
             }
         ]

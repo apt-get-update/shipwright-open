@@ -59,6 +59,7 @@ Item {
         function test_autoScroll() {
             var o = make("SilicaFlickable { width: 540; height: 300; contentHeight: 2000; property alias item: i;"
                          + " Item { id: i; y: 1000; width: 100; height: 40; VerticalAutoScroll.animated: false;"
+                         + " VerticalAutoScroll.keepVisible: true;"
                          + " VerticalAutoScroll.bottomMargin: 10; HorizontalAutoScroll.leftMargin: 3 } }")
             o.item.height = 50
             tryCompare(o, "contentY", 1000 + 50 + 10 - 300)
