@@ -19,7 +19,7 @@
 
 Name:       shipwright-keel-silica
 Version:    0.1.0
-Release:    36.18
+Release:    36.19
 Summary:    Sailfish.Silica compatibility module for Qt6 apps (Keel)
 # Clean-room QML and C++ are Shipwright's; most QML files are Silica's own
 # BSD-3-Clause QML (Jolla Ltd), ported to Qt 6: keel/silica/PROVENANCE.md
@@ -152,6 +152,13 @@ systemctl-user try-restart 'booster-keel@*.service' >/dev/null 2>&1 || :
 %{_datadir}/doc/%{name}
 
 %changelog
+* Wed Dec 30 2026 apt-get-update <spam@neptune.one> - 0.1.0-36.19
+- Text has the line heights and baselines of Silica on Qt 5, so long pages no longer drift.
+- A list goes back to its place after a context menu, and glides to a new current item.
+- A focused text field rides up with the keyboard and stays in view.
+- Dragging a list while a remorse runs no longer sends canceled.
+- Undo strip in grids, clock, time picker and expander look and act as Silica's; functions work without their optional arguments.
+
 * Tue Dec 29 2026 apt-get-update <spam@neptune.one> - 0.1.0-36.18
 - Pulley and context menus take the old look (the line of light) when the phone's Silica has it, from the Patchmanager patch "Return old pulley menu".
 
