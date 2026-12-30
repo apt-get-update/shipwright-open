@@ -5,9 +5,9 @@
 // `primaryColor` to `secondaryColor`; the base of Silica's BSD
 // Separator.qml (names inferred from it). Keel's stand-in: a gradient whose
 // `primaryColor` end follows `horizontalAlignment` (left, centre or right).
+// As in Silica it takes no width by itself.
 import QtQuick
 import Sailfish.Silica 1.0
-import Sailfish.Silica 1.0 as S // Silica's Screen (an unqualified Screen is Qt Quick's)
 
 Item {
     id: line
@@ -15,9 +15,6 @@ Item {
     property color primaryColor
     property color secondaryColor
     property int horizontalAlignment: Qt.AlignLeft
-
-    width: parent ? parent.width : S.Screen.width
-    height: implicitHeight
 
     Rectangle {
         anchors.fill: parent
