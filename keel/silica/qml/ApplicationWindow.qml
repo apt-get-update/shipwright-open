@@ -32,7 +32,9 @@ Private.Window {
 
     // --- Public API ------------------------------------------------------------
     property var initialPage
-    property var cover
+    // As in Silica: its default cover until the app sets one; none for null,
+    // undefined or "".
+    property var cover: Qt.resolvedUrl("private/DefaultCover.qml")
     readonly property alias pageStack: stack
     default property alias _contentChildren: content.data
     readonly property alias contentItem: content
@@ -546,8 +548,10 @@ Private.Window {
     QtObject {
         id: _coverHolder
         property Item coverItem: null
+        // Made here from a component or a file: not the app's own item.
+        property bool made: false
         function load(): var {
-            if (coverItem || window.cover === undefined || window.cover === null || window.cover === "")
+            if (coverItem || !window.cover)
                 return coverItem
             var c = window.cover
             var item = null
@@ -562,9 +566,27 @@ Private.Window {
                 else
                     console.warn("ApplicationWindow: cannot load cover", c, comp.errorString())
             }
+            made = item !== null && item !== c
             coverItem = item
             return item
         }
+        function unload(): void {
+            var old = coverItem
+            coverItem = null
+            if (old && made) {
+                old.destroy()
+            } else if (old) {
+                old.visible = false
+                old.parent = null
+            }
+        }
+    }
+    // Another cover takes the place of the one shown (as in Silica's BSD
+    // ApplicationWindow.qml).
+    onCoverChanged: {
+        _coverHolder.unload()
+        if (_coverWindow && cover)
+            _coverWindow._showCover()
     }
     function _loadCover(): var { return _coverHolder.load() }
 
@@ -668,8 +690,7 @@ Private.Window {
 
     Loader {
         id: coverWindowLoader
-        active: Shell.coverEnabled && window.cover !== undefined && window.cover !== null
-                && window._coverWanted
+        active: Shell.coverEnabled && !!window.cover && window._coverWanted
         sourceComponent: QtWindow.Window {
             id: coverWindow
             // PROTOCOL.md section 3: the title carries the marker and is set
@@ -683,6 +704,21 @@ Private.Window {
                 Shell.setCoverPrimary(coverWindow, window.QtWindow.Window.window, _primary)
             }
             on_PrimaryChanged: _link()
+            // Lipstick draws the cover background behind a transparent
+            // cover (CoverBackground), as for Silica's covers.
+            readonly property bool _transparent: !!(window._coverItem && window._coverItem.transparent)
+            on_TransparentChanged: _sendTransparent()
+            function _sendTransparent(): void {
+                Shell.setLipstickProperty(coverWindow, "TRANSPARENT", _transparent)
+            }
+            function _showCover(): void {
+                var item = window._loadCover()
+                if (item) {
+                    item.parent = coverWindow.contentItem
+                    item.visible = true
+                    window._layoutCover(item, coverWindow.contentItem)
+                }
+            }
             title: Shell.coverTitle + (Qt.application.name !== "" ? ":" + Qt.application.name : "")
             transientParent: null
             width: Theme.coverSizeLarge.width
@@ -692,14 +728,8 @@ Private.Window {
             Component.onCompleted: {
                 Shell.prepareCoverWindow(coverWindow)
                 coverWindow._link()
-                var item = window._loadCover()
-                if (item) {
-                    item.parent = coverWindow.contentItem
-                    window._layoutCover(item, coverWindow.contentItem)
-                }
-                // Lipstick draws the cover background behind a transparent
-                // cover (CoverBackground), as for Silica's covers.
-                Shell.setLipstickProperty(coverWindow, "TRANSPARENT", !!(item && item.transparent))
+                coverWindow._showCover()
+                coverWindow._sendTransparent()
                 _prepared = true
             }
         }

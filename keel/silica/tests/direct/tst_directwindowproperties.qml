@@ -19,6 +19,7 @@ TestCase {
     ApplicationWindow {
         id: app
         anchors.fill: parent
+        cover: null // none: the default cover is tst_app_windowcover.qml's
     }
 
     function prop(name) {
