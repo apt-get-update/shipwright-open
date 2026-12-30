@@ -446,29 +446,36 @@ PageStackBase {
         }
     }
 
+    // Modified by Keel: one of these goes on while another has it true (the
+    // finger turned back). Qt 6's default would put that true back when the
+    // finger lifts and start a new drag direction; Qt 5's Binding did not.
     Binding {
         target: root
         property: 'dragInvalidated'
         when: root.dragDirection === PageNavigation.Right // Modified by Shipwright for Qt 6: qualified
         value: root._leftFlickDifference > 0 // Modified by Shipwright for Qt 6: qualified
+        restoreMode: Binding.RestoreBinding // Modified by Keel: see above
     }
     Binding {
         target: root
         property: 'dragInvalidated'
         when: root.dragDirection === PageNavigation.Left // Modified by Shipwright for Qt 6: qualified
         value: root._rightFlickDifference > 0 // Modified by Shipwright for Qt 6: qualified
+        restoreMode: Binding.RestoreBinding // Modified by Keel: see above
     }
     Binding {
         target: root
         property: 'dragInvalidated'
         when: root.dragDirection === PageNavigation.Up // Modified by Shipwright for Qt 6: qualified
         value: root._downFlickDifference > 0 // Modified by Shipwright for Qt 6: qualified
+        restoreMode: Binding.RestoreBinding // Modified by Keel: see above
     }
     Binding {
         target: root
         property: 'dragInvalidated'
         when: root.dragDirection === PageNavigation.Down // Modified by Shipwright for Qt 6: qualified
         value: root._upFlickDifference > 0 // Modified by Shipwright for Qt 6: qualified
+        restoreMode: Binding.RestoreBinding // Modified by Keel: see above
     }
 
     function updatePeekContainer(): void { // Modified by Shipwright for Qt 6: typed
