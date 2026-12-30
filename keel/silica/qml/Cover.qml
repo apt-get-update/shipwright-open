@@ -9,11 +9,13 @@
 // calls back when one is tapped (Shell.setCoverActions, coveractions.h): taps
 // on them never reach the cover window. Under keel-shell they are drawn in
 // coverActionArea and triggered by taps, which keel-shell forwards to the
-// cover window (PROTOCOL.md section 3).
+// cover window (PROTOCOL.md section 3). As in Silica the cover is a Silica
+// item: `palette` has Silica's colours, for the cover's own items too, and
+// `highlighted` can be reset.
 import QtQuick
 import Keel 1.0
 
-Item {
+SilicaControl {
     id: cover
 
     enum Status { Inactive, Activating, Active, Deactivating }
@@ -44,7 +46,15 @@ Item {
         onTriggered: cover._status = cover._shown ? Cover.Active : Cover.Inactive
     }
     readonly property Item coverActionArea: actionArea
-    property bool highlighted: false
+
+    // Silica's request for another cover size: allowResize first, then
+    // the request itself.
+    signal requestResize(real w, real h)
+    signal applicationWindowChanged()
+    function tryResize(w: real, h: real, allowResize: bool): void {
+        cover.allowResize = allowResize
+        requestResize(w, h)
+    }
 
     // The enabled CoverActionList among the cover's non-visual children.
     property var _actionLists: []
@@ -54,7 +64,7 @@ Item {
                 return _actionLists[i]
         return null
     }
-    readonly property var _actions: _actionList ? _actionList._actionObjects : []
+    readonly property var _actions: _actionList ? _actionList.actions : []
 
     // Direct mode: the actions go to Lipstick, which draws them over the
     // cover (with its own background when iconBackground is set).
@@ -76,10 +86,11 @@ Item {
     on_CoverWindowChanged: _publishActions()
     Connections {
         target: Shell
-        enabled: cover._lipstickDraws
+        // A cover taken out of its window (another took its place) gets no taps.
+        enabled: cover._lipstickDraws && !!cover._coverWindow
         function onCoverActionTriggered(index) {
-            if (index >= 0 && index < cover._actions.length)
-                cover._actions[index].trigger()
+            if (cover._actionList)
+                cover._actionList.trigger(index)
         }
     }
 
