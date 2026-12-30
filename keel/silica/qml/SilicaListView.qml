@@ -35,7 +35,7 @@
 ****************************************************************************************/
 // Upstream: sailfishsilica-qt5-1.2.156 (Sailfish OS 5.2.0.15) SilicaListView.qml
 // Modified by Shipwright for Qt 6: directory imports ("private", "..") import the module by name.
-// Modified by Shipwright for Qt 6: without a highlight component, the highlight moves and resizes at once (Qt 6 animates an invisible highlight item).
+// Modified by Shipwright for Qt 6: without a highlight component, the highlight resizes at once (Qt 6 animates an invisible highlight item).
 // Modified by Shipwright for Qt 6: compiled to C++ by qmlcachegen: functions typed `var` (unchanged behaviour).
 
 import QtQuick 2.5
@@ -91,7 +91,9 @@ ListView {
     // On touch devices highlightMoveDuration is not in use, but with strict highlight range mode
     // the highlight move transition may be triggered by ListView, so better to have sane
     // value here to avoid super slow default transition velocity
-    highlightMoveDuration: highlight ? 300 : 0
+    // Modified by Keel: also without a highlight: the list glides to a new
+    // currentIndex with it, whether or not a highlight is shown.
+    highlightMoveDuration: 300
     // Modified by Shipwright for Qt 6: without a highlight component ListView still
     // makes a plain highlight item and animates its size to the current
     // item's at 400 px/s. Nothing shows it, yet every window frame is drawn
