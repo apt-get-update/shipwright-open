@@ -23,6 +23,10 @@
 //                                applies only while it is not explicit (the
 //                                editor's own alignment, e.g. right-to-left
 //                                text)
+//   HAlignment                   the values of horizontalAlignment, those of
+//                                TextInput: TextField.AlignHCenter
+//
+// None of these is FINAL: an app may declare its own (silicaitems.h).
 //
 // Focus: the item keeps its editor's focus inside it (a focus scope), which
 // TextBase.qml relies on: clearing the item's focus takes the editor's
@@ -39,15 +43,18 @@ class KeelTextBaseItem : public KeelSilicaControl
 {
     Q_OBJECT
     QML_NAMED_ELEMENT(TextBaseItem)
-    Q_PROPERTY(QQuickItem *_editor READ editor WRITE setEditor NOTIFY editorChanged FINAL)
+    Q_PROPERTY(QQuickItem *_editor READ editor WRITE setEditor NOTIFY editorChanged)
     Q_PROPERTY(QString _keyboardPalette READ keyboardPalette WRITE setKeyboardPalette
-                       NOTIFY keyboardPaletteChanged FINAL)
+                       NOTIFY keyboardPaletteChanged)
     Q_PROPERTY(int horizontalAlignment READ horizontalAlignment WRITE setHorizontalAlignment
-                       RESET resetHorizontalAlignment NOTIFY horizontalAlignmentChanged FINAL)
+                       RESET resetHorizontalAlignment NOTIFY horizontalAlignmentChanged)
     Q_PROPERTY(bool explicitHorizontalAlignment READ explicitHorizontalAlignment
-                       NOTIFY explicitHorizontalAlignmentChanged FINAL)
+                       NOTIFY explicitHorizontalAlignmentChanged)
 
 public:
+    enum HAlignment { AlignLeft = Qt::AlignLeft, AlignRight = Qt::AlignRight, AlignHCenter = Qt::AlignHCenter };
+    Q_ENUM(HAlignment)
+
     explicit KeelTextBaseItem(QQuickItem *parent = nullptr);
 
     QQuickItem *editor() const { return m_editor.data(); }
