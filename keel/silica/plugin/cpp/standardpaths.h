@@ -2,11 +2,15 @@
 // SPDX-License-Identifier: MIT
 //
 // StandardPaths singleton (Silica public API: cache, data, documents,
-// download, genericData, home, music, pictures, temporary, videos).
-// Clean-room over QStandardPaths.
+// download, genericData, home, music, pictures, qmlImportPath, temporary,
+// videos; resolveImport(name)). Clean-room over QStandardPaths;
+// qmlImportPath is where Qt keeps the QML modules, and resolveImport() gives
+// the path of a name under it, its dots as folders ("Sailfish.Silica" ->
+// <qmlImportPath>/Sailfish/Silica).
 #ifndef KEEL_STANDARDPATHS_H
 #define KEEL_STANDARDPATHS_H
 
+#include <QLibraryInfo>
 #include <QObject>
 #include <QStandardPaths>
 #include <QtQml/qqmlregistration.h>
@@ -24,6 +28,7 @@ class KeelStandardPaths : public QObject
     Q_PROPERTY(QString home READ home CONSTANT)
     Q_PROPERTY(QString music READ music CONSTANT)
     Q_PROPERTY(QString pictures READ pictures CONSTANT)
+    Q_PROPERTY(QString qmlImportPath READ qmlImportPath CONSTANT)
     Q_PROPERTY(QString temporary READ temporary CONSTANT)
     Q_PROPERTY(QString videos READ videos CONSTANT)
 
@@ -39,8 +44,14 @@ public:
     QString home() const { return location(QStandardPaths::HomeLocation); }
     QString music() const { return location(QStandardPaths::MusicLocation); }
     QString pictures() const { return location(QStandardPaths::PicturesLocation); }
+    QString qmlImportPath() const { return QLibraryInfo::path(QLibraryInfo::QmlImportsPath); }
     QString temporary() const { return location(QStandardPaths::TempLocation); }
     QString videos() const { return location(QStandardPaths::MoviesLocation); }
+
+    Q_INVOKABLE QString resolveImport(const QString &name) const
+    {
+        return qmlImportPath() + QLatin1Char('/') + QString(name).replace(QLatin1Char('.'), QLatin1Char('/'));
+    }
 };
 
 #endif
