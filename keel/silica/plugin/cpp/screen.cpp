@@ -43,11 +43,25 @@ const DisplayShape &displayShape()
 
 } // namespace
 
+void KeelRoundedCorner::set(QPoint position, int radius)
+{
+    if (m_position != position) {
+        m_position = position;
+        emit positionChanged();
+    }
+    if (m_radius != radius) {
+        m_radius = radius;
+        emit radiusChanged();
+    }
+}
+
 KeelScreen::KeelScreen(QObject *parent)
     : QObject(parent)
 {
     track(QGuiApplication::primaryScreen());
-    // The cutouts are in logical pixels: they follow the device pixel ratio.
+    // The cutouts and corners are in logical pixels: they follow the device
+    // pixel ratio.
+    connect(this, &KeelScreen::geometryChanged, this, &KeelScreen::updateCorners);
     connect(this, &KeelScreen::geometryChanged, this, &KeelScreen::cutoutsChanged);
     if (auto *app = qobject_cast<QGuiApplication *>(QGuiApplication::instance()))
         connect(app, &QGuiApplication::primaryScreenChanged, this, [this](QScreen *s) {
@@ -199,9 +213,26 @@ QRect KeelScreen::topCutout() const
                  qRound(device.height() / r));
 }
 
-QVariantMap KeelScreen::corner(bool right, bool bottom) const
+KeelRoundedCorner *KeelScreen::corner(int index)
 {
+    if (!m_corners[0]) {
+        for (KeelRoundedCorner *&c : m_corners)
+            c = new KeelRoundedCorner(this);
+        updateCorners();
+    }
+    return m_corners[index];
+}
+
+void KeelScreen::updateCorners()
+{
+    if (!m_corners[0])
+        return;
     const qreal r = ratio();
     const QSize device(qRound(width() * r), qRound(height() * r));
-    return cornerOf(parseIntArrays(displayShape().corners, 3), device, right, bottom, r);
+    const QList<QList<int>> entries = parseIntArrays(displayShape().corners, 3);
+    for (int i = 0; i < 4; ++i) {
+        const QVariantMap c = cornerOf(entries, device, i % 2, i / 2, r);
+        m_corners[i]->set(QPoint(c.value(QStringLiteral("x")).toInt(), c.value(QStringLiteral("y")).toInt()),
+                          c.value(QStringLiteral("radius")).toInt());
+    }
 }

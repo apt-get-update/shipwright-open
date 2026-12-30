@@ -365,6 +365,7 @@ qt_add_qml_module(silicaplugin
         plugin/cpp/clipboard.cpp plugin/cpp/clipboard.h
         plugin/cpp/screen.cpp plugin/cpp/screen.h
         plugin/cpp/keeldconf.cpp plugin/cpp/keeldconf.h
+        plugin/cpp/roundedcornertype.h
         plugin/cpp/standardpaths.h
         plugin/cpp/buttonlayout.cpp plugin/cpp/buttonlayout.h
         plugin/cpp/enterkey.cpp plugin/cpp/enterkey.h

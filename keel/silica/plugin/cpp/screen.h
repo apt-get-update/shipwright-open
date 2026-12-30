@@ -21,6 +21,7 @@
 
 #include <QObject>
 #include <QList>
+#include <QPoint>
 #include <QPointer>
 #include <QRect>
 #include <QScreen>
@@ -29,6 +30,32 @@
 #include <QtQml/qqmlregistration.h>
 
 #include <cmath>
+
+// RoundedCorner: a corner of the display. Sailfish.Silica exports the name
+// (roundedcornertype.h); QML cannot create one.
+class KeelRoundedCorner : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(int x READ x NOTIFY positionChanged FINAL)
+    Q_PROPERTY(int y READ y NOTIFY positionChanged FINAL)
+    Q_PROPERTY(int radius READ radius NOTIFY radiusChanged FINAL)
+
+public:
+    using QObject::QObject;
+
+    int x() const { return m_position.x(); }
+    int y() const { return m_position.y(); }
+    int radius() const { return m_radius; }
+    void set(QPoint position, int radius);
+
+signals:
+    void positionChanged();
+    void radiusChanged();
+
+private:
+    QPoint m_position;
+    int m_radius = 0;
+};
 
 class KeelScreen : public QObject
 {
@@ -42,8 +69,8 @@ class KeelScreen : public QObject
     // The display's cutouts and rounded corners, as Silica's BSD QML reads
     // them: topCutout is the rectangle of the cutout at the top edge in
     // portrait (its height is the clearance a notch needs; empty without
-    // one), each corner a map with x, y (the centre of its arc, in portrait
-    // screen coordinates) and radius. From the adaptation's dconf, where
+    // one), each corner a RoundedCorner with x, y (the centre of its arc, in
+    // portrait screen coordinates) and radius. From the adaptation's dconf, where
     // Sailfish OS keeps them (/desktop/sailfish/silica/cutouts: [x, y,
     // width, height] each; rounded_corners: [x, y, radius] each, a negative
     // x or y counted from the right or bottom edge), in device pixels,
@@ -52,10 +79,10 @@ class KeelScreen : public QObject
     // Without them: no cutouts, square corners.
     Q_PROPERTY(QRect topCutout READ topCutout NOTIFY cutoutsChanged FINAL)
     Q_PROPERTY(bool hasCutouts READ hasCutouts NOTIFY cutoutsChanged FINAL)
-    Q_PROPERTY(QVariantMap topLeftCorner READ topLeftCorner NOTIFY cutoutsChanged FINAL)
-    Q_PROPERTY(QVariantMap topRightCorner READ topRightCorner NOTIFY cutoutsChanged FINAL)
-    Q_PROPERTY(QVariantMap bottomLeftCorner READ bottomLeftCorner NOTIFY cutoutsChanged FINAL)
-    Q_PROPERTY(QVariantMap bottomRightCorner READ bottomRightCorner NOTIFY cutoutsChanged FINAL)
+    Q_PROPERTY(KeelRoundedCorner *topLeftCorner READ topLeftCorner CONSTANT FINAL)
+    Q_PROPERTY(KeelRoundedCorner *topRightCorner READ topRightCorner CONSTANT FINAL)
+    Q_PROPERTY(KeelRoundedCorner *bottomLeftCorner READ bottomLeftCorner CONSTANT FINAL)
+    Q_PROPERTY(KeelRoundedCorner *bottomRightCorner READ bottomRightCorner CONSTANT FINAL)
     Q_PROPERTY(qreal diagonalInches READ diagonalInches NOTIFY geometryChanged FINAL)
     // Qt Quick's attached Screen members (QQuickScreenInfo), for the primary
     // screen: where Keel.SilicaScreen makes `Screen` Silica's (the Qt Quick
@@ -87,10 +114,10 @@ public:
     int sizeCategory() const;
     QRect topCutout() const;
     bool hasCutouts() const { return !cutouts().isEmpty(); }
-    QVariantMap topLeftCorner() const { return corner(false, false); }
-    QVariantMap topRightCorner() const { return corner(true, false); }
-    QVariantMap bottomLeftCorner() const { return corner(false, true); }
-    QVariantMap bottomRightCorner() const { return corner(true, true); }
+    KeelRoundedCorner *topLeftCorner() { return corner(0); }
+    KeelRoundedCorner *topRightCorner() { return corner(1); }
+    KeelRoundedCorner *bottomLeftCorner() { return corner(2); }
+    KeelRoundedCorner *bottomRightCorner() { return corner(3); }
     qreal diagonalInches() const;
 
     QString name() const { return m_screen ? m_screen->name() : QString(); }
@@ -151,10 +178,13 @@ signals:
 private:
     void track(QScreen *screen);
     QList<QList<int>> cutouts() const;
-    QVariantMap corner(bool right, bool bottom) const;
+    KeelRoundedCorner *corner(int index);
+    void updateCorners();
     // Device pixels per logical pixel (the dconf values are device pixels).
     qreal ratio() const { return m_screen && m_screen->devicePixelRatio() > 0 ? m_screen->devicePixelRatio() : 1; }
     QPointer<QScreen> m_screen;
+    // Top left, top right, bottom left, bottom right; made when first read.
+    KeelRoundedCorner *m_corners[4] = {};
 };
 
 #endif // KEEL_SCREEN_H
