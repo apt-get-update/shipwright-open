@@ -135,6 +135,11 @@ Private.Window {
     // The window's palette: a colour scheme set on it goes to Lipstick
     // (BACKGROUND_ATTRIBUTES).
     /*override*/ readonly property Palette palette: Palette { }
+    // As in Silica the window is a control: the items in it take its
+    // palette and its highlight (palette.h).
+    property bool highlighted: false
+    readonly property bool __keel_silica_style: true
+    readonly property bool __keel_highlight_source: true
 
     // --- What Silica's BSD QML reads from the window ---------------------------
     // (names from that QML; Keel's implementation)
@@ -149,7 +154,8 @@ Private.Window {
     readonly property alias _rotatingItem: rotator
     readonly property alias _contentScale: contentScale
     readonly property alias indicatorParentItem: indicatorParent
-    readonly property bool _rotating: false
+    // While the page turns (DialogHeader hides its background then).
+    readonly property alias _rotating: rotationAnimation.running
     // Lipstick draws the wallpaper behind the window (BACKGROUND_VISIBLE).
     property bool _backgroundVisible: true
     // Lipstick may expect a cover window (SAILFISH_HAVE_COVER).
@@ -166,7 +172,7 @@ Private.Window {
     // (DialogHeader fills its band with it over the wallpaper).
     readonly property color _backgroundColor: window._explicitBackgroundColor ? window.background.color
                                                                            : Theme.rgba(Theme.overlayBackgroundColor, 0)
-    property color dimmedRegionColor: Theme.highlightDimmerColor
+    property color dimmedRegionColor: palette.highlightDimmerColor
     // Faded out and in by Silica's page orientation transition. In direct
     // mode Lipstick fades the window (WINDOW_OPACITY); else the content does.
     property real _windowOpacity: 1.0
@@ -465,6 +471,13 @@ Private.Window {
         width: landscape ? window.height : window.width
         height: landscape ? window.width : window.height
         rotation: window.screenRotation
+        Behavior on rotation {
+            SequentialAnimation {
+                id: rotationAnimation
+                PropertyAction {}
+                PauseAnimation { duration: 200 }
+            }
+        }
     }
 
     // Notices, over the pages and turned with them, as in Silica (its BSD
