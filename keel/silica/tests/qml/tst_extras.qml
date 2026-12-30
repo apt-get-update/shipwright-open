@@ -22,7 +22,8 @@ Item {
 
     ButtonLayout {
         id: buttons
-        width: 540
+        // Room for two buttons between the page margins.
+        width: 2 * (Theme.buttonWidthSmall + Theme.horizontalPageMargin) + Theme.paddingLarge
         Button { id: b1; text: "One" }
         Button { id: b2; text: "Two" }
         Button { id: b3; text: "Three"; ButtonLayout.newLine: true }
@@ -94,10 +95,11 @@ Item {
 
         function test_buttonLayout() {
             tryVerify(function() { return buttons.implicitHeight > 0 })
-            // Row 1: One, Two. Row 2 (newLine): Three, Four. Row 3: Five.
+            // Row 1: One, Two. From the new line on, three buttons where two
+            // fit: a row each.
             compare(b1.y, b2.y)
             verify(b3.y > b1.y)
-            compare(b3.y, b4.y)
+            verify(b4.y > b3.y)
             verify(b5.y > b4.y)
             // Equal widths within a row, and for adjacent rows of equal size.
             compare(b1.width, b2.width)
