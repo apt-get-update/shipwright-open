@@ -61,11 +61,11 @@ ViewItem {
         _flickable = Util.findFlickable(gridItem)
     }
 
-    function remorseDelete(action: var, timeout: var): var { // Modified by Shipwright for Qt 6: typed
+    function remorseDelete(action, timeout): var { // Modified by Keel: arguments untyped, callers leave the last ones out
         return remorseAction("", action, timeout)
     }
 
-    function remorseAction(text: var, action: var, timeout: var): var { // Modified by Shipwright for Qt 6: typed
+    function remorseAction(text, action, timeout): var { // Modified by Keel: arguments untyped, callers leave the last ones out
         var previousRemorse = _gridView ? _gridView.__silica_remorse_item : null
         if (previousRemorse && previousRemorse.state == "active") {
             _gridView.__silica_remorse_item._trigger()

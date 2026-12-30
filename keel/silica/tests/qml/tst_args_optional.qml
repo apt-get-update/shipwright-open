@@ -43,6 +43,7 @@ Item {
             menu: Component { ContextMenu { MenuItem { text: "one" } } }
         }
     }
+    Component { id: gridItemComponent; GridItem { width: 270; height: 270 } }
     Component { id: contextMenuComponent; ContextMenu { MenuItem { text: "one" } } }
     Component { id: popupComponent; RemorsePopup { } }
     Component { id: remorseItemComponent; RemorseItem { } }
@@ -107,6 +108,16 @@ Item {
             verify(remorse)
             compare(remorse.pending, true)
             compare(remorse._timeout, 4000)
+            remorse.trigger()
+            tryVerify(function() { return called === 1 })
+        }
+
+        function test_gridItem_remorseDelete() {
+            var item = createTemporaryObject(gridItemComponent, page)
+            var called = 0
+            var remorse = item.remorseDelete(function() { called++ })
+            verify(remorse)
+            compare(remorse.pending, true)
             remorse.trigger()
             tryVerify(function() { return called === 1 })
         }
