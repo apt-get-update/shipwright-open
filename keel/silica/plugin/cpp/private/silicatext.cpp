@@ -5,6 +5,7 @@
 
 #include "silicatext.h"
 
+#include "documentlines.h"
 #include "keeltheme.h"
 #include "palette.h"
 
@@ -12,6 +13,7 @@
 #include <QMetaProperty>
 #include <QQmlContext>
 #include <QQmlEngine>
+#include <QtQuick/private/qquicktext_p_p.h>
 
 namespace {
 
@@ -106,7 +108,36 @@ void KeelSilicaText::classBegin()
 void KeelSilicaText::componentComplete()
 {
     m_palette->componentComplete();
+    // Before the text is put in its document, so that it is laid out once.
+    if (textFormat() == RichText || textFormat() == MarkdownText)
+        followDocument();
     QQuickText::componentComplete();
+}
+
+// A text that became rich later: every new layout ends in a polish.
+void KeelSilicaText::updatePolish()
+{
+    if (!m_documentLines && QQuickTextPrivate::get(this)->richText) {
+        followDocument();
+        QQuickTextPrivate::get(this)->updateLayout();
+    }
+    QQuickText::updatePolish();
+}
+
+void KeelSilicaText::followDocument()
+{
+    QQuickTextPrivate *d = QQuickTextPrivate::get(this);
+    d->ensureDoc();
+    m_documentLines = new KeelDocumentLines(this);
+    m_documentLines->setFont(font());
+    m_documentLines->setDocument(d->extra->doc);
+    // The text is laid out before it says that its font changed.
+    connect(this, &QQuickText::fontChanged, this, [this] {
+        m_documentLines->setFont(font());
+        QQuickTextPrivate *d = QQuickTextPrivate::get(this);
+        if (d->richText)
+            d->updateLayout();
+    });
 }
 
 void KeelSilicaText::followThemeFont()

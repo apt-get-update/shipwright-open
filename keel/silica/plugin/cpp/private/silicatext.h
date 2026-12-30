@@ -18,6 +18,8 @@
 // And, as defaults an app may override, font.family from Theme.fontFamily
 // and linkColor from palette.highlightColor.
 //
+// A rich text's lines are Qt 5's distance apart (documentlines.h).
+//
 // Native rather than QML (it was qml/private/SilicaText.qml): every Label is
 // one, a page has dozens, and the QML version added a component layer, a
 // script binding and two property bindings to each.
@@ -30,6 +32,7 @@
 #include <QPointer>
 #include <QtQml/qqmlregistration.h>
 
+class KeelDocumentLines;
 class KeelPalette;
 
 class KeelSilicaText : public QQuickText
@@ -59,6 +62,7 @@ signals:
 protected:
     void classBegin() override;
     void componentComplete() override;
+    void updatePolish() override;
 
 private Q_SLOTS:
     void followThemeFont();
@@ -66,8 +70,10 @@ private Q_SLOTS:
 
 private:
     void followPalette();
+    void followDocument();
 
     KeelPalette *m_palette;
+    KeelDocumentLines *m_documentLines = nullptr; // rich text only
     bool m_highlightedSet = false;
     bool m_highlighted = false;
     // The defaults this item last applied: replaced on a change only while
