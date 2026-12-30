@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: MIT
 //
 // Provenance: clean-room from the Sailfish Silica public documentation
-// (enumeration names). Numeric values are Keel's own unless noted.
+// (enumeration names). The two enumerations and their numbers are Silica's.
 
 import QtQml
 
 QtObject {
-    enum Action { Animated, Immediate, Push, Pop, Replace }
+    enum Action { Push, Replace, Pop }
+    enum OperationType { Animated, Immediate }
 }
