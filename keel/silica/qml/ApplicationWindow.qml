@@ -465,6 +465,57 @@ Private.Window {
         rotation: window.screenRotation
     }
 
+    // Notices, over the pages and turned with them, as in Silica (its BSD
+    // ApplicationWindow.qml): the current one, cross-faded with the one it
+    // replaces, and faded out and in when the page turns.
+    Item {
+        anchors.centerIn: parent
+        width: rotator.width
+        height: rotator.height
+        // The orientation the page turns to, from the start of its turn.
+        rotation: window._degrees(stack.currentPage ? stack.currentPage._windowOrientation : window.orientation)
+        Behavior on rotation {
+            enabled: window.visible
+            SequentialAnimation {
+                FadeAnimation { target: noticeLoader; to: 0 }
+                PropertyAction {}
+                FadeAnimation { target: noticeLoader; to: 1 }
+            }
+        }
+
+        AnimatedLoader {
+            id: noticeLoader
+
+            property var notice: Notices._currentNotice
+
+            width: rotator.width
+            height: rotator.height - Math.max(window.bottomMargin, stack.panelSize)
+            animating: noticeAnimation.running
+
+            onNoticeChanged: {
+                if (notice.empty)
+                    source = undefined
+                else
+                    load(Qt.resolvedUrl("private/NoticeItem.qml"), "",
+                         { "notice": notice, "applicationWindow": window })
+            }
+            onAnimate: {
+                if (replacedItem)
+                    replacedItem.enabled = false
+                if (item)
+                    item.opacity = 0
+                noticeAnimation.restart()
+            }
+            onCompleteAnimation: noticeAnimation.complete()
+
+            ParallelAnimation {
+                id: noticeAnimation
+                FadeAnimation { target: noticeLoader.replacedItem; to: 0 }
+                FadeAnimation { target: noticeLoader.item; to: 1 }
+            }
+        }
+    }
+
     // The window's corners cut round over everything else, where the screen
     // has rounded corners (Screen's corners, from the adaptation's dconf).
     // RoundedWindowCorners has one radius: the smallest of the screen's
@@ -654,7 +705,7 @@ Private.Window {
         }
     }
 
-    // Notices are shown in this window's indicator layer.
+    // Notices are shown in this window (noticeLoader above).
     Component.onDestruction: if (Notices._window === window) Notices._window = null
     Component.onCompleted: {
         Notices._window = window

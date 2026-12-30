@@ -37,6 +37,7 @@
 // Modified by Shipwright for Qt 6: imports Sailfish.Silica.private for the module's native types.
 // Modified by Shipwright for Qt 6: `Screen.` qualified as `KeelSilica.Screen.` (2 places; Qt Quick's attached Screen shadows Silica's in Qt 6).
 // Modified by Shipwright for Qt 6: the landscape cutout margin tests Orientation.LandscapeMask (upstream read LandscapeMask from the int `orientation`, which is undefined, so the margin never applied).
+// Modified by Keel: `parent` is read through _areaWidth and _areaHeight (the loader takes a replaced item out of its parent before it deletes it).
 
 import QtQuick 2.6
 import Sailfish.Silica 1.0
@@ -50,6 +51,10 @@ SilicaControl {
     property ApplicationWindow applicationWindow
     property int orientation: applicationWindow.pageStack.currentOrientation
 
+    // Modified by Keel: see above
+    readonly property real _areaWidth: parent ? parent.width : 0
+    readonly property real _areaHeight: parent ? parent.height : 0
+
     property real horizontalMargin: Theme.horizontalPageMargin
     property real verticalMargin: Theme.paddingLarge
     property real cutoutMargin: (KeelSilica.Screen.topCutout.height > 0)
@@ -60,7 +65,7 @@ SilicaControl {
                             (orientation == Orientation.Landscape)
                             ? cutoutMargin : 0)
 
-        var right = parent.width - width
+        var right = _areaWidth - width
                 - (Math.max(horizontalMargin,
                             (orientation == Orientation.LandscapeInverted)
                             ? cutoutMargin : 0))
@@ -74,7 +79,7 @@ SilicaControl {
             x = right
             break
         default:
-            x = (parent.width - width) / 2
+            x = (_areaWidth - width) / 2
         }
         return Math.max(left, Math.min(right, x + notice.horizontalOffset))
     }
@@ -82,7 +87,7 @@ SilicaControl {
     y: {
         var top = Math.max(verticalMargin,
                            orientation == Orientation.Portrait ? cutoutMargin : 0)
-        var bottom = parent.height - height
+        var bottom = _areaHeight - height
                 - ((orientation == Orientation.PortraitInverted)
                    ? cutoutMargin : verticalMargin)
 
@@ -95,14 +100,14 @@ SilicaControl {
             y = bottom
             break
         default:
-            y = (parent.height - height) / 2
+            y = (_areaHeight - height) / 2
         }
         return Math.max(top, Math.min(bottom, y + notice.verticalOffset))
     }
 
     implicitHeight: Math.max(Theme.itemSizeExtraSmall, label.implicitHeight)
     implicitWidth: Math.min(label.implicitWidth,
-                            parent.width
+                            _areaWidth
                             - horizontalMargin
                             - (Math.max(horizontalMargin,
                                         // Modified by Shipwright for Qt 6: Orientation.LandscapeMask (was orientation.LandscapeMask, undefined on an int)
