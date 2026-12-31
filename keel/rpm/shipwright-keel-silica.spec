@@ -19,7 +19,7 @@
 
 Name:       shipwright-keel-silica
 Version:    0.1.0
-Release:    36.19
+Release:    36.20
 Summary:    Sailfish.Silica compatibility module for Qt6 apps (Keel)
 # Clean-room QML and C++ are Shipwright's; most QML files are Silica's own
 # BSD-3-Clause QML (Jolla Ltd), ported to Qt 6: keel/silica/PROVENANCE.md
@@ -152,6 +152,9 @@ systemctl-user try-restart 'booster-keel@*.service' >/dev/null 2>&1 || :
 %{_datadir}/doc/%{name}
 
 %changelog
+* Thu Dec 31 2026 apt-get-update <spam@neptune.one> - 0.1.0-36.20
+- A hidden FilteredImage over a live source no longer makes its window draw without end (battery, and a rougher scroll).
+
 * Wed Dec 30 2026 apt-get-update <spam@neptune.one> - 0.1.0-36.19
 - Text has the line heights and baselines of Silica on Qt 5, so long pages no longer drift.
 - A list goes back to its place after a context menu, and glides to a new current item.

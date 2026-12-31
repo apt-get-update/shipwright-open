@@ -27,6 +27,7 @@
 #include <cstring>
 #include <functional>
 #include <memory>
+#include <utility>
 
 #ifdef KEEL_HAVE_RHI
 #include <rhi/qrhi.h>
@@ -585,7 +586,10 @@ public:
         QObject::connect(
                 window, &QQuickWindow::afterRendering, m_watch.get(),
                 [this] {
-                    if (m_sourceChanged.load())
+                    // Only of an item in this frame: a hidden one has no
+                    // preprocess to clear the report, and its window would
+                    // draw for ever. It runs when it is shown again.
+                    if (std::exchange(m_preprocessed, false) && m_sourceChanged.load())
                         m_window->update();
                 },
                 Qt::DirectConnection);
@@ -740,6 +744,7 @@ public:
 
     void preprocess() override
     {
+        m_preprocessed = true;
         // Before each use of the result, a dynamic source (a layer, a
         // ShaderEffectSource) is asked to update: true = a new picture.
         // A run when that says so, the source reported a change, it is
@@ -793,6 +798,7 @@ private:
     QPointer<QSGTextureProvider> m_sourceProvider;
     QMetaObject::Connection m_sourceWatch;
     std::atomic<bool> m_sourceChanged { false };
+    bool m_preprocessed = false;  // in this frame
     QSGTexture *m_lastSource = nullptr;  // compared only
     bool m_opaque = false;
     std::unique_ptr<QSGTexture> m_imageTexture;

@@ -236,6 +236,16 @@ Item {
         sourceItem: zeroBlur
     }
 
+    // Hidden after its source changed (test_live_hidden_draws_nothing).
+    ShaderEffectSource { id: sesHidden; sourceItem: liveContent; live: true; width: 0; height: 0 }
+    FilteredImage {
+        id: hiddenBlur
+        x: 120; y: 90; width: 32; height: 8
+        sourceItem: sesHidden
+        Private.ConvolutionFilterPrivate { kernel: root.blurKernel }
+    }
+    SignalSpy { id: frames; target: root.Window.window; signalName: "frameSwapped" }
+
     // Fit 128 of the 32 x 8 capture = a 128 x 32 result, drawn at its size.
     FilteredImage {
         id: glassLight
@@ -892,6 +902,22 @@ Item {
             checkEdge(grabImage(layerBlur), 8, 4, 13, "the same frame, edge at 8")
             layerMover.x = 16
             tryVerify(function() { return grabImage(layerBlur).red(12, 4) < 64 }, 3000, "edge back at 16")
+        }
+
+        function test_live_hidden_draws_nothing() {
+            // Hidden with its source's report unread, it asked for a frame
+            // after each frame: the window drew at the screen's rate for ever.
+            gpuOnly()
+            tryVerify(function() { return !empty(grabImage(hiddenBlur), 16, 4) }, 5000, "drawn once")
+            hiddenBlur.visible = false
+            liveMover.x = 8
+            wait(300)
+            frames.clear()
+            wait(500)
+            verify(frames.count < 5, frames.count + " frames in 0.5 s with nothing to draw")
+            liveMover.x = 16
+            hiddenBlur.visible = true
+            tryVerify(function() { return !empty(grabImage(hiddenBlur), 16, 4) }, 3000, "drawn again")
         }
 
         function test_live_zero_size_provides_texture() {
