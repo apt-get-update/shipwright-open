@@ -293,6 +293,7 @@ void prepareApplicationDefaults()
     // over 20 ms, where Settings (Qt 5) and the same app with this set run
     // at 11 ms and 4% (27 October 2026, Reef's home page). Minimised to its
     // cover and back, nothing blocks. Set in the environment, it is kept.
+    // Qt still waits for that callback before its next step: framepacing.cpp.
     if (!qEnvironmentVariableIsSet("QT_WAYLAND_FORCE_NONBLOCKING_SWAP_SUPPORT"))
         qputenv("QT_WAYLAND_FORCE_NONBLOCKING_SWAP_SUPPORT", "0");
 }

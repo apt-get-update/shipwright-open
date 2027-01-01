@@ -12,6 +12,8 @@
 #include <QTest>
 #include <QWindow>
 
+#include <dlfcn.h>
+
 class tst_SailfishApp : public QObject
 {
     Q_OBJECT
@@ -27,6 +29,7 @@ private slots:
     void mainFailsWithoutQml();
     void quitEndsOwnLoop();
     void headlessForKeelActions();
+    void framePacingFindsQt();
 };
 
 void tst_SailfishApp::applicationIsSingleAndNamed()
@@ -162,6 +165,21 @@ void tst_SailfishApp::headlessForKeelActions()
     Keel::showMainWindow(&window);
     QVERIFY(!window.isVisible());
     qunsetenv("KEEL_ACTIONS_HEADLESS");
+}
+
+// src/framepacing.cpp stands in for a function of QtWaylandClient by its name:
+// Keel's comes first, and Qt still has one of that name to hand over to.
+void tst_SailfishApp::framePacingFindsQt()
+{
+    const char *name = "_ZN15QtWaylandClient14QWaylandWindow12handleUpdateEv";
+    void *qt = ::dlopen("libQt6WaylandClient.so.6", RTLD_LAZY);
+    if (!qt)
+        QSKIP("no QtWaylandClient here");
+    void *ours = ::dlsym(RTLD_DEFAULT, name);
+    void *theirs = ::dlsym(qt, name);
+    QVERIFY(ours);
+    QVERIFY(theirs);
+    QVERIFY(ours != theirs);
 }
 
 int main(int argc, char **argv)

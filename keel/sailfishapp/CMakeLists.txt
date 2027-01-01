@@ -13,7 +13,8 @@ set(KEEL_SAILFISHAPP_SHARE_DIR "${CMAKE_INSTALL_FULL_DATADIR}" CACHE PATH
     "Parent of the per-app data directories that SailfishApp::pathTo() resolves into")
 
 add_library(keel-sailfishapp SHARED src/sailfishapp.cpp include/sailfishapp.h
-    src/keellauncher.cpp src/keellauncher_p.h include/keellauncher.h src/keyboardlink.cpp)
+    src/keellauncher.cpp src/keellauncher_p.h include/keellauncher.h src/keyboardlink.cpp
+    src/framepacing.cpp)
 set_target_properties(keel-sailfishapp PROPERTIES
     VERSION 1.0.0 SOVERSION 1
     # Installed as Keel::SailfishApp, the name keel/README.md documents.
@@ -30,6 +31,7 @@ target_link_libraries(keel-sailfishapp PUBLIC Qt6::Core Qt6::Gui Qt6::Qml Qt6::Q
 # Qt 5 source rewrite for the app's QML (keel/qt5compat/src/qt5source.h),
 # linked in statically.
 target_link_libraries(keel-sailfishapp PRIVATE $<BUILD_INTERFACE:keel-qt5compat-source>)
+target_link_libraries(keel-sailfishapp PRIVATE ${CMAKE_DL_LIBS}) # framepacing.cpp
 add_library(Keel::SailfishApp ALIAS keel-sailfishapp)
 
 install(TARGETS keel-sailfishapp EXPORT KeelSailfishAppTargets

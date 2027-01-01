@@ -9,6 +9,7 @@ class QByteArray;
 class QCoreApplication;
 class QString;
 class QQuickView;
+class QQuickWindow;
 
 namespace Keel::detail {
 
@@ -32,6 +33,10 @@ QQuickView *takeBoosterView();
 // keellauncher.cpp: what direct mode sets before the application exists
 // (default surface format and alpha); called by SailfishApp::application().
 void prepareApplicationDefaults();
+
+// framepacing.cpp: direct mode's main window waits for the display once per
+// frame, in the swap, not for Lipstick's frame callback too.
+void waitOncePerFrame(QQuickWindow *window);
 
 // keyboardlink.cpp: direct mode's keyboard link (org.container, which
 // Sailfish's Qt 6 Maliit plugin reads at $FLATPAK_MALIIT_CONTAINER_DBUS),

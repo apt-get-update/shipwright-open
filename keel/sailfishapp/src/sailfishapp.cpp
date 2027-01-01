@@ -303,6 +303,7 @@ QQuickView *createView()
     view->setFormat(format);
     view->setColor(Qt::transparent);
     view->setTitle(appName());
+    Keel::detail::waitOncePerFrame(view);
     // The app's QML is Qt 5 Sailfish QML: what Qt 6 cannot compile of it
     // (keel/qt5compat/src/qt5source.h) is loaded rewritten. Only the app's
     // own data directory, never Keel's or Qt's modules; code that compiles

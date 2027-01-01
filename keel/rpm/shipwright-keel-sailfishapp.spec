@@ -8,7 +8,7 @@
 
 Name:       shipwright-keel-sailfishapp
 Version:    0.1.0
-Release:    17.1
+Release:    17.2
 Summary:    SailfishApp library for Qt6 apps (Keel)
 # keel-wl-shell's protocol code is generated from Qt's BSD-3-Clause
 # surface-extension.xml (keel/shell/PROVENANCE.md).
@@ -105,6 +105,8 @@ systemctl-user try-restart 'booster-keel@*.service' >/dev/null 2>&1 || :
 %{_libdir}/cmake/KeelSailfishApp
 
 %changelog
+* Fri Jan 01 2027 apt-get-update <spam@neptune.one> - 0.1.0-17.2
+- Lists scroll evenly: a frame waits for the screen once, not for the home screen's go-ahead too (on the Jolla Phone, a list moves 78 to 88 times a second, from 55 to 63).
 * Fri Dec 11 2026 apt-get-update <spam@neptune.one> - 0.1.0-17.1
 - The keyboard follows the app's orientation (its container link is served in direct mode).
 - Qt's colour scheme follows the ambience: the keel platform theme.
