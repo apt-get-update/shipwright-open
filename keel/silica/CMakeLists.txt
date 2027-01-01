@@ -313,6 +313,7 @@ qt_add_qml_module(silicaprivateplugin
         plugin/cpp/private/slide.cpp plugin/cpp/private/slide.h
         plugin/cpp/private/slideable.cpp plugin/cpp/private/slideable.h
         plugin/cpp/private/dragdetector.cpp plugin/cpp/private/dragdetector.h
+        plugin/cpp/private/quickscrollbuttonbase.cpp plugin/cpp/private/quickscrollbuttonbase.h
 )
 target_include_directories(silicaprivateplugin PRIVATE plugin/cpp plugin/cpp/private)
 # Config._keelDefaultAllowedOrientations reads dconf (plugin/cpp/private/misc.cpp).

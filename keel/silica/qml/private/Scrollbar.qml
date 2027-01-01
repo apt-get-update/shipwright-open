@@ -95,6 +95,7 @@ VerticalScrollBase {
         id: mouse
 
         property real startY
+        property Flickable flickable: scrollbar.flickable // Modified by Shipwright for Qt 6: QuickScrollButtonBase asks whose it is
 
         z: 1000
         x: scrollbar.x
