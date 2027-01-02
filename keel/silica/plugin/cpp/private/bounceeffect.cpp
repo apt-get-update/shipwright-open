@@ -199,9 +199,12 @@ static bool foreignKeptGrab(const QPointerEvent *event, const QQuickItem *flicka
 // window gets, never consumed:
 //  - with the view at no bound (on an axis that may bounce) an active effect
 //    is cancelled and the event goes no further: a press there is not
-//    recorded, so a drag that starts mid-list never bounces;
+//    recorded, so a drag that starts mid-list never bounces. Not as in
+//    Silica: P is cleared too. A release there left it set, so the next press,
+//    at the other end, counted from the old place: a list swiped up and then
+//    down went dim at once and came back;
 //  - with the press flag P clear only a press counts, with P set a press
-//    does not (the first recorded press holds until P is cleared);
+//    does not;
 //  - another item keeping its grab of the pointer cancels and clears P;
 //  - a press records the baseline and sets P when it lands in the view; a
 //    move follows the move rule; a release or cancel clears P and cancels.
@@ -238,6 +241,7 @@ bool KeelBounceEffect::eventFilter(QObject *watched, QEvent *event)
         return false;
     const auto *pe = static_cast<QPointerEvent *>(event);
     if (!m_flickable || !m_window || pe->points().isEmpty() || !atBound()) {
+        m_pressed = false;
         cancel();
         return false;
     }

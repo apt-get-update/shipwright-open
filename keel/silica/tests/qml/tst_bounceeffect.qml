@@ -144,11 +144,46 @@ Item {
             verify(!bounce.active, "off the bound: cancelled")
             compare(bounce.difference, 0)
             mouseRelease(root, 100, 60)
-            // As in Silica, that release away from the bound left the press
-            // flag set; a release at the bound clears it for the next tests.
+            tryCompare(flick, "moving", false)
             flick.contentY = 0
-            mousePress(root, 100, 300)
-            mouseRelease(root, 100, 300)
+        }
+
+        // A drag that leaves its bound is over for the effect: the next press,
+        // at the other end, counts from its own place. It counted from the
+        // first one, so a list swiped up and then down again went dim at once,
+        // text and pictures, and came back.
+        function test_next_press_counts_from_itself() {
+            var v = createTemporaryObject(viewComponent, root, { "flick.contentHeight": 1400 })
+            var seen = false
+            v.bounce.activeChanged.connect(function() { seen = true })
+            var t = touchEvent(root)
+            function swipe(from, to) {
+                t.press(0, root, 270, from).commit()
+                for (var i = 1; i <= 8; ++i) {
+                    wait(10)
+                    t.move(0, root, 270, from + (to - from) * i / 8).commit()
+                }
+                t.release(0, root, 270, to).commit()
+            }
+            swipe(800, 300)
+            v.flick.cancelFlick()
+            v.flick.contentY = 440 // where the throw ends
+            verify(v.flick.atYEnd)
+            swipe(300, 800)
+            verify(!seen, "no pull past an end")
+        }
+
+        // The same within one drag: from the top to the bottom end.
+        function test_drag_from_end_to_end_never_bounces() {
+            var v = createTemporaryObject(viewComponent, root, { "flick.contentHeight": 1160 })
+            var seen = false
+            v.bounce.activeChanged.connect(function() { seen = true })
+            mousePress(root, 270, 800)
+            for (var y = 780; y >= 400; y -= 20)
+                mouseMove(root, 270, y, 10)
+            verify(v.flick.atYEnd, "the drag reached the bottom")
+            mouseRelease(root, 270, 400)
+            verify(!seen, "never active")
         }
 
         // As in Silica: only a press inside the view arms the effect.

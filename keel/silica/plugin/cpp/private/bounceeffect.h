@@ -8,7 +8,8 @@
 // Clean-room, as in Silica: from mouse and touch alike, and
 // only while the view is at a bound (atYBeginning/End, atXBeginning/End):
 // a press away from every bound is not recorded (a drag that starts
-// mid-list never bounces), and leaving the bound cancels the effect. A
+// mid-list never bounces), and leaving the bound cancels the effect until
+// the next press. A
 // recorded press inside the view sets the baseline to the press point and
 // arms the effect until the release; the overscroll is the pointer's travel
 // from the baseline beyond the bound. Once that reaches the start
